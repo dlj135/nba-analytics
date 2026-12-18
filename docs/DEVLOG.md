@@ -5,6 +5,25 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Backfilled 2024-25, three seasons in
+
+**Data**
+- `python update.py --season 2024-25` ran clean in about 52 minutes, no failures:
+  1,230 games (full season), 219,527 shots, 606,536 plays (every game),
+  4,040 play type rows, 145,782 matchup rows (all 30 defenses).
+- The database now holds three seasons (2024-25, 2025-26, 2026-27 so far):
+  2,858 games, ~508,000 shots, ~1.43 million plays. About 420 MB, local only.
+- Season picker and player season-by-season history now have real data behind them.
+
+**Notes**
+- Data doesn't update itself. Run `python update.py` (or the dashboard's button) before
+  using it. Skipped days get caught up automatically.
+- Each computer keeps its own database. To get it onto another machine, copy
+  `data/nba.db` (USB / cloud drive; too big for GitHub) or rebuild with `update.py`.
+- Automatic daily updates: planned for the homelab (one always-on box, one database).
+
+---
+
 ## 2026-12-18: Backfilled 2025-26, locked the dashboard to this computer
 
 **Data**

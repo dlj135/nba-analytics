@@ -73,7 +73,8 @@ the **showcase** (stuff people can see and use).
 - [x] Renamed: celtics-analytics → **nba-analytics**, Celtics Lab → **NBA Lab**
 - [x] Data dictionary (`docs/DATA.md`)
 - [x] Backfill 2025-26 (full season: 1,230 games, checked)
-- [ ] Backfill 2024-25
+- [x] Backfill 2024-25 (full season: 1,230 games, checked)
+- [ ] Home PC: clone repo, copy `data/nba.db` over
 - [x] Dashboard locked to this computer (`.streamlit/config.toml`)
 - [x] **Player pages:** any player in the league, with percentile, trends, play types, matchups, on/off, season-by-season
 - [ ] **Shareable exports:** one-click branded image of a chart / scouting report
