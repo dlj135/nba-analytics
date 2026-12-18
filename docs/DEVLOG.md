@@ -5,6 +5,33 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: The Corner Mystery
+
+**Found**
+- Points per shot by zone: left corner 3 = **1.40**, restricted area 1.34, right corner 3 1.08,
+  above the break 3 1.08, paint 0.88, mid-range **0.80**. 49% of Boston's shots are threes.
+- Boston takes the same number of corner threes from each side (144 each) but hits
+  **46.5%** from the left and **36.1%** from the right.
+- Not one player: almost everyone is better from the left. Jordan Walsh lives in the left
+  corner (26 vs 10 attempts) and hits 53.8% there.
+- The gap is all in plain "Jump Shot" (mostly catch-and-shoot): .508 vs .345 on 120/119 attempts.
+- Shuffle test: a gap this big happens by chance 9% of the time. Can't rule out luck.
+
+**Verdict:** a lead, not a conclusion. Team-wide catch-and-shoot gap, maybe about how open
+shooters are on each side. Full write-up in `notebooks/corners.ipynb`.
+
+**Learned**
+- Points per shot (FG% x shot value) is a better way to compare zones than FG% alone.
+- Shuffle (permutation) test: check if a gap could be luck with zero formulas.
+- Garden of forking paths: slice data enough ways and something always looks weird.
+- Reusable code goes in `.py` files (`court.py`), not copied between notebooks.
+
+**Next**
+- Play-by-play collector, to see who assisted each corner three.
+- Re-run the corners notebook every couple weeks and watch whether the gap holds.
+
+---
+
 ## 2026-12-18: Day one
 
 **Built**

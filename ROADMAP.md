@@ -32,6 +32,8 @@ the **showcase** (stuff people can see and use).
 - [x] Notebook reading from the database instead of NBA.com
 - [ ] How Boston does against good teams vs. bad teams
 - [ ] Back-to-backs: does the second night hurt?
+- [x] Points per shot by zone (left corner 3 = 1.40, mid-range = 0.80)
+- [ ] **The Corner Mystery** (`notebooks/corners.ipynb`): why is Boston 46.5% from the left corner but 36.1% from the right?
 
 ## Phase 2: Data foundation (the factory)
 - [x] `update.py` collector: every team, every game, saved to SQLite, skips duplicates
@@ -43,6 +45,7 @@ the **showcase** (stuff people can see and use).
 
 ## Phase 3: Visuals
 - [x] Shot chart drawn on a real court diagram (`notebooks/shot_chart.ipynb`)
+- [x] `court.py`: court drawing as a reusable module
 - [ ] Shot chart polish: hexbin/heat map, league-average comparison, export as image for posting
 - [ ] Lineup comparison chart
 - [ ] Rolling trends (last 10 games, not just season averages)
