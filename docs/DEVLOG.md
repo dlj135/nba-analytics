@@ -5,6 +5,39 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Dashboard v2, toward schemes
+
+**Goal:** get from "what happened" to "how they play": actions, matchups, switching, and
+how Boston stacks up against a specific opponent.
+
+**Built**
+- `update.py` now also pulls:
+  - shots for **all 30 teams** (league averages + opponents' shots against Boston)
+  - **Synergy play types** for every team, offense and defense, plus every player's offense
+  - **matchups**: who guarded whom, both directions
+  - each step fails on its own without killing the whole run
+- `metrics.py`: possessions (FGA - OREB + TOV + 0.44 x FTA), offensive/defensive/net rating
+  per lineup, score flow per game. Checked: lineup points and +/- add up exactly to the box
+  scores (3,039 points, +252).
+- `app.py` new tabs:
+  - **Game:** lead/deficit over the whole game, shots for both teams, lineup +/- that night
+  - **Lineups:** net rating leaderboard with a minimum-minutes slider (on/off explorer kept)
+  - **Schemes:** play type frequency + points per possession vs league, offense and defense;
+    matchup preview vs any opponent with an "edge" per action; who runs each action;
+    who guards whom, with # of defenders as a switching signal
+  - **Defense:** every opponent shot against Boston, zone by zone vs the league
+- Zone tables now show **vs League** when league shots exist.
+
+**Found**
+- Boston: 114.5 offensive rating, 105.0 defensive, +9.5 net through 27 games.
+- Starting group (George / Queta / Tatum / Walsh / White): 70 minutes, +23.9 net.
+
+**Honest limit**
+- True positioning and spacing (where all 10 guys stand) is optical tracking data, not public.
+  Play types + matchups + shot locations get close. Video tracking (Phase 6) is the real thing.
+
+---
+
 ## 2026-12-18: The dashboard
 
 **Why:** notebooks felt like work. I want something I *want* to open.

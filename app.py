@@ -7,6 +7,7 @@ everything updates.
 Run it:   streamlit run app.py
 Stop it:  Ctrl+C in Terminal
 """
+import math
 import sqlite3
 from pathlib import Path
 
@@ -15,11 +16,21 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from lineups import build_lineups
+from metrics import game_flow, lineup_stats
 
 PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
 TEAM = "BOS"
 TEAM_ID = 1610612738
+
+GREEN, RED, INK = "#2a9d8f", "#d1495b", "#222"
+
+PLAY_TYPE_NAMES = {
+    "Transition": "Transition", "Isolation": "Isolation",
+    "PRBallHandler": "Pick & roll: ball handler", "PRRollman": "Pick & roll: roll man",
+    "Postup": "Post-up", "Spotup": "Spot-up", "Handoff": "Handoff", "Cut": "Cut",
+    "OffScreen": "Off screen", "OffRebound": "Putbacks", "Misc": "Misc",
+}
 
 st.set_page_config(page_title="Celtics Lab", page_icon="🍀", layout="wide")
 
@@ -28,29 +39,42 @@ st.set_page_config(page_title="Celtics Lab", page_icon="🍀", layout="wide")
 # Loading data (cached, so it only reads the database once per refresh)
 # ---------------------------------------------------------------------------
 
+def _read(conn, sql):
+    """Read a table, or return an empty table if it doesn't exist yet."""
+    try:
+        return pd.read_sql(sql, conn)
+    except Exception:
+        return pd.DataFrame()
+
+
 @st.cache_data
 def load_data():
     conn = sqlite3.connect(DB_PATH)
-    games = pd.read_sql(
-        f"SELECT * FROM team_games WHERE TEAM_ABBREVIATION = '{TEAM}' ORDER BY GAME_DATE", conn
-    )
-    shots = pd.read_sql("SELECT * FROM shots", conn)
-    pbp = pd.read_sql("SELECT * FROM play_by_play", conn)
-    log = pd.read_sql("SELECT * FROM update_log ORDER BY ran_at DESC", conn)
+    all_games = _read(conn, "SELECT * FROM team_games")
+    all_shots = _read(conn, "SELECT * FROM shots")
+    pbp = _read(conn, "SELECT * FROM play_by_play")
+    log = _read(conn, "SELECT * FROM update_log ORDER BY ran_at DESC")
+    play_types = _read(conn, "SELECT * FROM play_types")
+    matchups = _read(conn, "SELECT * FROM matchups")
     conn.close()
 
-    # home or road: "BOS vs. X" = home, "BOS @ X" = road
+    games = all_games[all_games["TEAM_ABBREVIATION"] == TEAM].sort_values("GAME_DATE").copy()
     games["HOME"] = games["MATCHUP"].str.contains("vs.")
     games["OPP"] = games["MATCHUP"].str[-3:]
 
-    # attach the five Celtics on the floor to every shot (same trick as lineups.ipynb)
+    all_shots["VALUE"] = all_shots["SHOT_TYPE"].str[0].astype(int)  # "3PT Field Goal" -> 3
+    all_shots["DATE"] = pd.to_datetime(all_shots["GAME_DATE"], format="%Y%m%d")
+    our_game_ids = set(games["GAME_ID"])
+
+    # attach the five Celtics on the floor to every Celtics shot (same trick as lineups.ipynb)
     lineups = build_lineups(pbp, TEAM_ID)
     fg = pbp[pbp["isFieldGoal"] == 1].copy()
     clock = fg["clock"].str.extract(r"PT(\d+)M(\d+)")
     fg["MIN_LEFT"] = clock[0].astype(int)
     fg["SEC_LEFT"] = clock[1].astype(int)
     shots = (
-        shots.merge(
+        all_shots[all_shots["TEAM_ID"] == TEAM_ID]
+        .merge(
             fg[["gameId", "period", "personId", "MIN_LEFT", "SEC_LEFT", "actionId", "description"]],
             left_on=["GAME_ID", "PERIOD", "PLAYER_ID", "MINUTES_REMAINING", "SECONDS_REMAINING"],
             right_on=["gameId", "period", "personId", "MIN_LEFT", "SEC_LEFT"],
@@ -61,10 +85,19 @@ def load_data():
     )
     shots["LINEUP_IDS"] = shots["LINEUP_IDS"].apply(lambda x: x if isinstance(x, tuple) else ())
     shots["ASSISTER"] = shots["description"].str.extract(r"\(([^()]+?) \d+ AST\)")[0]
-    shots["VALUE"] = shots["SHOT_TYPE"].str[0].astype(int)  # "3PT Field Goal" -> 3
     shots["HOME"] = shots["HTM"] == TEAM
-    shots["DATE"] = pd.to_datetime(shots["GAME_DATE"], format="%Y%m%d")
-    return games, shots, log
+
+    # opponents' shots in our games = our defense
+    opp_shots = all_shots[(all_shots["GAME_ID"].isin(our_game_ids)) & (all_shots["TEAM_ID"] != TEAM_ID)].copy()
+    has_league = all_shots["TEAM_ID"].nunique() > 2
+
+    flow = game_flow(pbp, TEAM)
+    lu_season = lineup_stats(pbp, lineups, TEAM)
+    return dict(
+        games=games, all_games=all_games, shots=shots, all_shots=all_shots, opp_shots=opp_shots,
+        has_league=has_league, pbp=pbp, lineups=lineups, flow=flow, lu_season=lu_season,
+        log=log, play_types=play_types, matchups=matchups,
+    )
 
 
 def refresh_data():
@@ -75,8 +108,16 @@ def refresh_data():
 
 
 # ---------------------------------------------------------------------------
-# Court drawing (Plotly version of court.py, so charts are hoverable)
+# Court drawing (Plotly, so charts are hoverable)
 # ---------------------------------------------------------------------------
+
+def _arc(cx, cy, r, start_deg, end_deg, steps=60):
+    pts = []
+    for i in range(steps + 1):
+        a = math.radians(start_deg + (end_deg - start_deg) * i / steps)
+        pts.append(f"{cx + r * math.cos(a):.1f},{cy + r * math.sin(a):.1f}")
+    return "M " + " L ".join(pts)
+
 
 def court_figure(height=620):
     line = dict(color="#555", width=1.5)
@@ -103,18 +144,11 @@ def court_figure(height=620):
     return fig
 
 
-def _arc(cx, cy, r, start_deg, end_deg, steps=60):
-    import math
-    pts = []
-    for i in range(steps + 1):
-        a = math.radians(start_deg + (end_deg - start_deg) * i / steps)
-        pts.append(f"{cx + r * math.cos(a):.1f},{cy + r * math.sin(a):.1f}")
-    return "M " + " L ".join(pts)
-
-
 def shot_chart(df, height=620):
     fig = court_figure(height)
-    for made, name, color, symbol in [(0, "Miss", "#d1495b", "x"), (1, "Make", "#2a9d8f", "circle")]:
+    if "ASSISTER" not in df:
+        df = df.assign(ASSISTER="-")
+    for made, name, color, symbol in [(0, "Miss", RED, "x"), (1, "Make", GREEN, "circle")]:
         part = df[df["SHOT_MADE_FLAG"] == made]
         fig.add_trace(go.Scatter(
             x=part["LOC_X"], y=part["LOC_Y"], mode="markers", name=name,
@@ -128,20 +162,30 @@ def shot_chart(df, height=620):
     return fig
 
 
-def zone_table(df):
+def zone_table(df, league=None):
+    """Shots by zone. If league shots are given, add league FG% and the difference."""
     z = df.groupby("SHOT_ZONE_BASIC").agg(
-        att=("SHOT_MADE_FLAG", "size"),
-        made=("SHOT_MADE_FLAG", "sum"),
-        value=("VALUE", "first"),
+        att=("SHOT_MADE_FLAG", "size"), made=("SHOT_MADE_FLAG", "sum"), value=("VALUE", "first"),
     )
     z["FG%"] = z["made"] / z["att"]
     z["Pts/shot"] = z["FG%"] * z["value"]
     z["Share"] = z["att"] / z["att"].sum()
-    return (
-        z.drop(columns="value").sort_values("att", ascending=False)
-        .style.format({"FG%": "{:.1%}", "Pts/shot": "{:.2f}", "Share": "{:.1%}"})
-        .background_gradient(subset=["Pts/shot"], cmap="RdYlGn", vmin=0.7, vmax=1.4)
-    )
+    fmt = {"FG%": "{:.1%}", "Pts/shot": "{:.2f}", "Share": "{:.1%}"}
+    if league is not None and len(league):
+        lg = league.groupby("SHOT_ZONE_BASIC")["SHOT_MADE_FLAG"].mean()
+        z["League FG%"] = lg
+        z["vs League"] = z["FG%"] - z["League FG%"]
+        fmt |= {"League FG%": "{:.1%}", "vs League": "{:+.1%}"}
+    z = z.drop(columns=["value", "made"]).sort_values("att", ascending=False)
+    styled = z.style.format(fmt, na_rep="-").background_gradient(subset=["Pts/shot"], cmap="RdYlGn", vmin=0.7, vmax=1.4)
+    if "vs League" in z:
+        styled = styled.background_gradient(subset=["vs League"], cmap="RdYlGn", vmin=-0.08, vmax=0.08)
+    return styled
+
+
+def small_sample(n, limit=100):
+    if n < limit:
+        st.caption(f"Only {n} shots: small sample, don't read too much into it (rule #5).")
 
 
 # ---------------------------------------------------------------------------
@@ -152,9 +196,11 @@ if not DB_PATH.exists():
     st.error("No database yet. Run `python update.py` in Terminal first.")
     st.stop()
 
-games, shots, log = load_data()
+D = load_data()
+games, shots, log = D["games"], D["shots"], D["log"]
 players = shots["PLAYER_NAME"].value_counts().index.tolist()
 name_to_id = shots.drop_duplicates("PLAYER_NAME").set_index("PLAYER_NAME")["PLAYER_ID"].to_dict()
+league = D["all_shots"] if D["has_league"] else None
 
 with st.sidebar:
     st.title("🍀 Celtics Lab")
@@ -163,33 +209,38 @@ with st.sidebar:
     last_run = log["ran_at"].iloc[0] if len(log) else "never"
     st.caption(f"Data last updated: {last_run}")
     if st.button("🔄 Pull latest games", width="stretch"):
-        with st.spinner("Talking to NBA.com... (about a minute)"):
+        with st.spinner("Talking to NBA.com... (a few minutes the first time)"):
             refresh_data()
         st.rerun()
+    if not D["has_league"]:
+        st.warning("Only Celtics shots so far. Run `python update.py` to pull all 30 teams "
+                   "and unlock league averages + the Defense tab.")
 
-tab_overview, tab_shots, tab_lineups, tab_players = st.tabs(
-    ["📊 Season", "🎯 Shot Chart", "👥 Lineups", "🧑 Players"]
-)
+tabs = st.tabs(["📊 Season", "🏀 Game", "🎯 Shot Chart", "👥 Lineups", "🧠 Schemes", "🛡️ Defense", "🧑 Players"])
+tab_season, tab_game, tab_shots, tab_lineups, tab_schemes, tab_defense, tab_players = tabs
 
 # ---------- Season ----------
-with tab_overview:
+with tab_season:
     c1, c2, c3, c4 = st.columns(4)
     home, road = games[games["HOME"]], games[~games["HOME"]]
     c1.metric("Home", f"{(home['WL'] == 'W').sum()}-{(home['WL'] == 'L').sum()}", f"{home['PLUS_MINUS'].mean():+.1f} per game")
     c2.metric("Road", f"{(road['WL'] == 'W').sum()}-{(road['WL'] == 'L').sum()}", f"{road['PLUS_MINUS'].mean():+.1f} per game")
-    c3.metric("Points per game", f"{games['PTS'].mean():.1f}")
-    c4.metric("3PT%", f"{games['FG3M'].sum() / games['FG3A'].sum():.1%}")
+    lu = D["lu_season"]
+    off_rtg = lu["PTS_FOR"].sum() / lu["POSS"].sum() * 100
+    def_rtg = lu["PTS_AGAINST"].sum() / lu["POSS"].sum() * 100
+    c3.metric("Offensive rating", f"{off_rtg:.1f}", help="Points scored per 100 possessions")
+    c4.metric("Defensive rating", f"{def_rtg:.1f}", f"Net {off_rtg - def_rtg:+.1f}", help="Points allowed per 100 possessions")
 
     st.subheader("Every game, by point margin")
     margin = go.Figure(go.Bar(
         x=games["GAME_DATE"], y=games["PLUS_MINUS"],
-        marker_color=["#2a9d8f" if v > 0 else "#d1495b" for v in games["PLUS_MINUS"]],
+        marker_color=[GREEN if v > 0 else RED for v in games["PLUS_MINUS"]],
         customdata=games[["MATCHUP", "PTS"]],
         hovertemplate="%{x}<br>%{customdata[0]}<br>%{customdata[1]} pts, %{y:+} margin<extra></extra>",
     ))
     margin.add_trace(go.Scatter(
         x=games["GAME_DATE"], y=games["PLUS_MINUS"].rolling(5, min_periods=1).mean(),
-        mode="lines", name="5-game average", line=dict(color="#222", width=2),
+        mode="lines", name="5-game average", line=dict(color=INK, width=2),
     ))
     margin.update_layout(height=360, margin=dict(t=10), showlegend=False, yaxis_title="Point margin")
     st.plotly_chart(margin, width="stretch", key="margin_chart")
@@ -201,6 +252,60 @@ with tab_overview:
         ],
         hide_index=True, width="stretch",
     )
+
+# ---------- Game ----------
+with tab_game:
+    g = games.sort_values("GAME_DATE", ascending=False).copy()
+    g["LABEL"] = (
+        pd.to_datetime(g["GAME_DATE"]).dt.strftime("%b %d") + "  " + g["MATCHUP"].str.replace("BOS ", "")
+        + "  (" + g["WL"] + " " + g["PTS"].astype(str) + "-" + (g["PTS"] - g["PLUS_MINUS"]).astype(int).astype(str) + ")"
+    )
+    label = st.selectbox("Pick a game", g["LABEL"])
+    game = g[g["LABEL"] == label].iloc[0]
+    gid = game["GAME_ID"]
+
+    flow = D["flow"][D["flow"]["gameId"] == gid]
+    if flow.empty:
+        st.info("No play-by-play for this game yet. Run `python update.py`.")
+    else:
+        st.subheader("How the game went")
+        fig = go.Figure(go.Scatter(
+            x=flow["T"] / 60, y=flow["MARGIN"], mode="lines", line=dict(shape="hv", color=INK, width=2),
+            fill="tozeroy", fillcolor="rgba(42,157,143,0.15)",
+            customdata=flow[["US", "THEM", "period"]],
+            hovertemplate="Q%{customdata[2]}, %{x:.1f} min in<br>BOS %{customdata[0]:.0f} - %{customdata[1]:.0f}<extra></extra>",
+        ))
+        for q in [12, 24, 36]:
+            fig.add_vline(x=q, line=dict(color="#bbb", dash="dot"))
+        fig.add_hline(y=0, line=dict(color="#888"))
+        fig.update_layout(height=300, margin=dict(t=10), xaxis_title="Minutes into the game",
+                          yaxis_title="Celtics lead (+) / trail (-)")
+        st.plotly_chart(fig, width="stretch", key="flow_chart")
+        biggest_lead, biggest_hole = flow["MARGIN"].max(), flow["MARGIN"].min()
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Final", f"{game['WL']} {game['PTS']}-{int(game['PTS'] - game['PLUS_MINUS'])}")
+        m2.metric("Biggest lead", f"{biggest_lead:+.0f}")
+        m3.metric("Biggest deficit", f"{biggest_hole:+.0f}")
+
+        left, right = st.columns([3, 2])
+        with left:
+            st.subheader("Shots")
+            who = st.radio("Show", ["Celtics", "Opponent"], horizontal=True, key="game_who")
+            gs = shots[shots["GAME_ID"] == gid] if who == "Celtics" else D["opp_shots"][D["opp_shots"]["GAME_ID"] == gid]
+            if gs.empty:
+                st.info("No opponent shots yet: run `python update.py` to pull all 30 teams.")
+            else:
+                st.markdown(f"**{gs['SHOT_MADE_FLAG'].sum()}/{len(gs)} ({gs['SHOT_MADE_FLAG'].mean():.1%})**")
+                st.plotly_chart(shot_chart(gs, 520), width="stretch", key="game_shot_chart")
+        with right:
+            st.subheader("Lineups this game")
+            lg = lineup_stats(D["pbp"][D["pbp"]["gameId"] == gid], D["lineups"][D["lineups"]["gameId"] == gid], TEAM)
+            st.dataframe(
+                lg[lg["MIN"] >= 1].sort_values("MIN", ascending=False)[["LINEUP", "MIN", "PTS_FOR", "PTS_AGAINST", "PLUS_MINUS"]]
+                .style.format({"MIN": "{:.1f}", "PTS_FOR": "{:.0f}", "PTS_AGAINST": "{:.0f}", "PLUS_MINUS": "{:+.0f}"})
+                .background_gradient(subset=["PLUS_MINUS"], cmap="RdYlGn", vmin=-8, vmax=8),
+                hide_index=True, width="stretch", height=480,
+            )
 
 # ---------- Shot Chart ----------
 with tab_shots:
@@ -233,21 +338,35 @@ with tab_shots:
             st.plotly_chart(shot_chart(df), width="stretch", key="shot_tab_chart")
     with right:
         if not df.empty:
-            st.markdown("**By zone**: points per shot = FG% x shot value. Green is good.")
-            st.dataframe(zone_table(df), width="stretch")
+            st.markdown("**By zone**: points per shot = FG% x shot value. "
+                        + ("*vs League* compares to every NBA shot from that zone." if league is not None else ""))
+            st.dataframe(zone_table(df, league), width="stretch")
+            small_sample(len(df))
             if df["ASSISTER"].notna().any():
                 st.markdown("**Who set up the makes**")
-                st.dataframe(
-                    df["ASSISTER"].value_counts().rename("assists").head(8),
-                    width="stretch",
-                )
+                st.dataframe(df["ASSISTER"].value_counts().rename("assists").head(8), width="stretch")
 
 # ---------- Lineups ----------
 with tab_lineups:
+    st.subheader("Lineup leaderboard")
     st.markdown(
-        "Pick who must be **on** the floor and who must be **off**. "
-        "Every shot taken under those conditions shows up below."
+        "Every five-man group Boston has used. **Net rating** = points scored minus points allowed "
+        "per 100 possessions. +5 is very good, +10 is elite. Click a column to sort."
     )
+    min_minutes = st.slider("Minimum minutes together", 0, 60, 15)
+    board = D["lu_season"][D["lu_season"]["MIN"] >= min_minutes].sort_values("NET_RTG", ascending=False)
+    st.dataframe(
+        board[["LINEUP", "MIN", "GAMES", "POSS", "PLUS_MINUS", "OFF_RTG", "DEF_RTG", "NET_RTG"]]
+        .style.format({"MIN": "{:.1f}", "POSS": "{:.0f}", "PLUS_MINUS": "{:+.0f}",
+                       "OFF_RTG": "{:.1f}", "DEF_RTG": "{:.1f}", "NET_RTG": "{:+.1f}"})
+        .background_gradient(subset=["NET_RTG"], cmap="RdYlGn", vmin=-15, vmax=15),
+        hide_index=True, width="stretch",
+    )
+    st.caption("Lineups with few minutes swing wildly. Raise the minimum to see who's really good.")
+
+    st.divider()
+    st.subheader("On / off explorer")
+    st.markdown("Pick who must be **on** the floor and who must be **off**. Every shot under those conditions shows up below.")
     l1, l2 = st.columns(2)
     on = l1.multiselect("On the floor", players)
     off = l2.multiselect("Off the floor", [p for p in players if p not in on])
@@ -276,35 +395,186 @@ with tab_lineups:
             st.plotly_chart(shot_chart(sel), width="stretch", key="lineup_tab_chart")
         with right:
             st.markdown("**By zone**")
-            st.dataframe(zone_table(sel), width="stretch")
-            st.markdown("**Most-used lineups in this selection**")
-            st.dataframe(
-                sel.groupby("LINEUP").agg(shots=("SHOT_MADE_FLAG", "size"), fg_pct=("SHOT_MADE_FLAG", "mean"))
-                .sort_values("shots", ascending=False).head(8)
-                .style.format({"fg_pct": "{:.1%}"}),
-                width="stretch",
-            )
-        if len(sel) < 100:
-            st.caption("Under 100 shots: small sample, don't read too much into it (rule #5).")
+            st.dataframe(zone_table(sel, league), width="stretch")
+        small_sample(len(sel))
+
+# ---------- Schemes ----------
+with tab_schemes:
+    pt = D["play_types"]
+    if pt.empty:
+        st.info("No play type data yet. Run `python update.py` to pull it.")
+    else:
+        st.markdown(
+            "**How Boston plays**, from NBA.com's Synergy play type data: every possession is tagged with the "
+            "action that ended it (pick-and-roll, isolation, spot-up...). **Frequency** = how often they run it. "
+            "**PPP** = points per possession. **Percentile** = rank vs. the league (100 = best)."
+        )
+        teams_pt = pt[pt["LEVEL"] == "team"].copy()
+        teams_pt["PLAY"] = teams_pt["PLAY_TYPE"].map(PLAY_TYPE_NAMES).fillna(teams_pt["PLAY_TYPE"])
+        off_pt = teams_pt[teams_pt["TYPE_GROUPING"].str.lower() == "offensive"]
+        def_pt = teams_pt[teams_pt["TYPE_GROUPING"].str.lower() == "defensive"]
+
+        def profile(df, team):
+            mine = df[df["TEAM_ABBREVIATION"] == team].set_index("PLAY")
+            lg = df.groupby("PLAY").apply(lambda x: x["PTS"].sum() / x["POSS"].sum(), include_groups=False)
+            return pd.DataFrame({
+                "Frequency": mine["POSS_PCT"], "PPP": mine["PPP"], "League PPP": lg,
+                "Percentile": mine["PERCENTILE"] * 100,
+            }).dropna(subset=["Frequency"]).sort_values("Frequency", ascending=False)
+
+        def bar_vs_league(prof, title, key, lower_is_better=False):
+            better = (prof["PPP"] < prof["League PPP"]) if lower_is_better else (prof["PPP"] > prof["League PPP"])
+            fig = go.Figure()
+            fig.add_trace(go.Bar(y=prof.index, x=prof["PPP"], orientation="h", name="Boston",
+                                 marker_color=[GREEN if b else RED for b in better]))
+            fig.add_trace(go.Scatter(y=prof.index, x=prof["League PPP"], mode="markers", name="League average",
+                                     marker=dict(symbol="line-ns", size=18, line=dict(width=3, color=INK))))
+            fig.update_layout(title=title, height=420, margin=dict(t=40, l=10), xaxis_title="Points per possession",
+                              yaxis=dict(autorange="reversed"), legend=dict(orientation="h", y=-0.15))
+            st.plotly_chart(fig, width="stretch", key=key)
+
+        fmt = {"Frequency": "{:.1%}", "PPP": "{:.2f}", "League PPP": "{:.2f}", "Percentile": "{:.0f}"}
+        a, b = st.columns(2)
+        with a:
+            st.subheader("Offense")
+            prof_o = profile(off_pt, TEAM)
+            bar_vs_league(prof_o, "Boston offense: green = better than league", "pt_off")
+            st.dataframe(prof_o.style.format(fmt), width="stretch")
+        with b:
+            st.subheader("Defense")
+            prof_d = profile(def_pt, TEAM)
+            bar_vs_league(prof_d, "Boston defense: green = holds teams below league", "pt_def", lower_is_better=True)
+            st.dataframe(prof_d.style.format(fmt), width="stretch")
+
+        st.divider()
+        st.subheader("Matchup preview: Boston vs. an opponent")
+        opps = sorted(t for t in teams_pt["TEAM_ABBREVIATION"].unique() if t != TEAM)
+        opp = st.selectbox("Opponent", opps, key="scheme_opp")
+        x, y = st.columns(2)
+        with x:
+            st.markdown(f"**When Boston has the ball**: Boston offense vs. {opp} defense")
+            bo, od = profile(off_pt, TEAM), profile(def_pt, opp)
+            t = pd.DataFrame({"BOS runs it": bo["Frequency"], "BOS PPP": bo["PPP"], f"{opp} allows": od["PPP"]}).dropna()
+            t["Edge"] = t["BOS PPP"] - t[f"{opp} allows"]
+            st.dataframe(t.sort_values("BOS runs it", ascending=False).style
+                         .format({"BOS runs it": "{:.1%}", "BOS PPP": "{:.2f}", f"{opp} allows": "{:.2f}", "Edge": "{:+.2f}"})
+                         .background_gradient(subset=["Edge"], cmap="RdYlGn", vmin=-0.25, vmax=0.25), width="stretch")
+        with y:
+            st.markdown(f"**When {opp} has the ball**: {opp} offense vs. Boston defense")
+            oo, bd = profile(off_pt, opp), profile(def_pt, TEAM)
+            t = pd.DataFrame({f"{opp} runs it": oo["Frequency"], f"{opp} PPP": oo["PPP"], "BOS allows": bd["PPP"]}).dropna()
+            t["BOS edge"] = t[f"{opp} PPP"] - t["BOS allows"]
+            st.dataframe(t.sort_values(f"{opp} runs it", ascending=False).style
+                         .format({f"{opp} runs it": "{:.1%}", f"{opp} PPP": "{:.2f}", "BOS allows": "{:.2f}", "BOS edge": "{:+.2f}"})
+                         .background_gradient(subset=["BOS edge"], cmap="RdYlGn", vmin=-0.25, vmax=0.25), width="stretch")
+        st.caption("Edge = how much better one side's number is. Green means Boston has the advantage in that action.")
+
+        st.divider()
+        st.subheader("Who runs what")
+        ppl = pt[(pt["LEVEL"] == "player") & (pt["TEAM_ABBREVIATION"] == TEAM)].copy()
+        if ppl.empty:
+            st.info("No player play type data yet.")
+        else:
+            ppl["PLAY"] = ppl["PLAY_TYPE"].map(PLAY_TYPE_NAMES).fillna(ppl["PLAY_TYPE"])
+            choice = st.selectbox("Play type", list(prof_o.index), key="who_runs")
+            w = ppl[ppl["PLAY"] == choice].sort_values("POSS", ascending=False)
+            st.dataframe(w[["PLAYER_NAME", "GP", "POSS", "PPP", "FG_PCT", "TOV_POSS_PCT", "PERCENTILE"]]
+                         .rename(columns={"TOV_POSS_PCT": "TOV%", "FG_PCT": "FG%"})
+                         .style.format({"POSS": "{:.0f}", "PPP": "{:.2f}", "FG%": "{:.1%}", "TOV%": "{:.1%}", "PERCENTILE": "{:.0%}"}),
+                         hide_index=True, width="stretch")
+
+    st.divider()
+    st.subheader("Who guards whom")
+    mu = D["matchups"]
+    if mu.empty:
+        st.info("No matchup data yet. Run `python update.py` to pull it.")
+    else:
+        st.markdown(
+            "NBA.com tracks who was guarding whom on every possession. A player guarded by **lots of "
+            "different defenders** is usually a sign of **switching**. One defender taking most of the "
+            "possessions means a **set matchup**."
+        )
+        side = st.radio("View", ["Boston on defense", "Boston on offense"], horizontal=True, key="mu_side")
+        m = mu[mu["SIDE"] == ("defense" if side == "Boston on defense" else "offense")]
+        per_off = m.groupby("OFF_PLAYER_NAME").agg(
+            poss=("PARTIAL_POSS", "sum"), pts=("PLAYER_PTS", "sum"), defenders=("DEF_PLAYER_NAME", "nunique"),
+        )
+        top = m.sort_values("PARTIAL_POSS", ascending=False).drop_duplicates("OFF_PLAYER_NAME").set_index("OFF_PLAYER_NAME")
+        per_off["main_defender"] = top["DEF_PLAYER_NAME"]
+        per_off["main_share"] = top["PARTIAL_POSS"] / per_off["poss"]
+        per_off["pts_per_100"] = per_off["pts"] / per_off["poss"] * 100
+        per_off = per_off.sort_values("poss", ascending=False).head(25)
+        st.dataframe(
+            per_off.rename(columns={"poss": "Possessions", "pts": "Points", "defenders": "# defenders",
+                                    "main_defender": "Main defender", "main_share": "Main defender share",
+                                    "pts_per_100": "Pts per 100 poss"})
+            .style.format({"Possessions": "{:.0f}", "Points": "{:.0f}", "Main defender share": "{:.0%}", "Pts per 100 poss": "{:.1f}"}),
+            width="stretch",
+        )
+        pick = st.selectbox("Break down one player", per_off.index, key="mu_pick")
+        detail = m[m["OFF_PLAYER_NAME"] == pick].sort_values("PARTIAL_POSS", ascending=False)
+        st.dataframe(
+            detail[["DEF_PLAYER_NAME", "GP", "PARTIAL_POSS", "PLAYER_PTS", "MATCHUP_FGM", "MATCHUP_FGA", "MATCHUP_FG3M", "MATCHUP_FG3A"]]
+            .rename(columns={"DEF_PLAYER_NAME": "Defender", "PARTIAL_POSS": "Possessions", "PLAYER_PTS": "Points allowed"}),
+            hide_index=True, width="stretch",
+        )
+
+    with st.expander("What about positioning and spacing on the floor?"):
+        st.markdown(
+            "True positioning (where all 10 players stand on every frame) comes from optical tracking "
+            "cameras. The NBA and its teams have it, but it isn't public. Two ways to get closer:\n\n"
+            "1. **What's here now:** play types (which actions), shot locations (where shots come from), "
+            "lineups (who's out there) and matchups (who guards whom, switching).\n"
+            "2. **Later on the roadmap:** computer vision on game video to track player positions yourself. "
+            "That's Phase 6, and it's where this project gets really unique."
+        )
+
+# ---------- Defense ----------
+with tab_defense:
+    opp_shots = D["opp_shots"]
+    if opp_shots.empty:
+        st.info("No opponent shots yet. Run `python update.py` (it now pulls all 30 teams).")
+    else:
+        st.markdown("Every shot opponents took **against Boston**, compared to how the whole league shoots from each zone.")
+        d1, d2 = st.columns(2)
+        opp_pick = d1.selectbox("Opponent", ["All opponents"] + sorted(opp_shots["TEAM_NAME"].unique()), key="def_opp")
+        kind_d = d2.radio("Shots", ["All", "2s", "3s"], horizontal=True, key="def_kind")
+        od = opp_shots if opp_pick == "All opponents" else opp_shots[opp_shots["TEAM_NAME"] == opp_pick]
+        if kind_d != "All":
+            od = od[od["VALUE"] == (2 if kind_d == "2s" else 3)]
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Opponent FG%", f"{od['SHOT_MADE_FLAG'].mean():.1%}")
+        lg_fg = league["SHOT_MADE_FLAG"].mean() if league is not None else None
+        if lg_fg is not None:
+            m2.metric("League FG%", f"{lg_fg:.1%}")
+        m3.metric("Opponent pts/shot", f"{(od['SHOT_MADE_FLAG'] * od['VALUE']).mean():.2f}")
+        left, right = st.columns([3, 2])
+        with left:
+            st.plotly_chart(shot_chart(od), width="stretch", key="def_chart")
+        with right:
+            st.markdown("**Where opponents shoot against Boston**. For defense, **red in vs League is good** "
+                        "(opponents shooting worse than usual).")
+            st.dataframe(zone_table(od, league), width="stretch")
+            small_sample(len(od))
 
 # ---------- Players ----------
 with tab_players:
     st.markdown("Every Celtic's shooting profile. Click a column header to sort.")
     rows = []
-    for name, g in shots.groupby("PLAYER_NAME"):
-        threes = g[g["VALUE"] == 3]
-        corner = g[g["SHOT_ZONE_BASIC"].str.contains("Corner")]
-        rim = g[g["SHOT_ZONE_BASIC"] == "Restricted Area"]
+    for name, grp in shots.groupby("PLAYER_NAME"):
+        threes = grp[grp["VALUE"] == 3]
+        corner = grp[grp["SHOT_ZONE_BASIC"].str.contains("Corner")]
+        rim = grp[grp["SHOT_ZONE_BASIC"] == "Restricted Area"]
         rows.append({
             "Player": name,
-            "Shots": len(g),
-            "FG%": g["SHOT_MADE_FLAG"].mean(),
+            "Shots": len(grp),
+            "FG%": grp["SHOT_MADE_FLAG"].mean(),
             "3PA": len(threes),
             "3P%": threes["SHOT_MADE_FLAG"].mean() if len(threes) else None,
             "Corner 3%": corner["SHOT_MADE_FLAG"].mean() if len(corner) else None,
             "Rim FG%": rim["SHOT_MADE_FLAG"].mean() if len(rim) else None,
-            "% of shots that are 3s": len(threes) / len(g),
-            "Pts/shot": (g["SHOT_MADE_FLAG"] * g["VALUE"]).mean(),
+            "% of shots that are 3s": len(threes) / len(grp),
+            "Pts/shot": (grp["SHOT_MADE_FLAG"] * grp["VALUE"]).mean(),
         })
     table = pd.DataFrame(rows).sort_values("Shots", ascending=False)
     pct_cols = ["FG%", "3P%", "Corner 3%", "Rim FG%", "% of shots that are 3s"]

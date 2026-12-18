@@ -24,8 +24,9 @@ data, Python, automation, AI, and a lot more basketball.
 
 | Path | What it is |
 |---|---|
-| `update.py` | **The collector.** Pulls games (all 30 teams), Celtics shots, and Celtics play-by-play into `data/nba.db`. Only grabs what's new. Run it whenever. |
-| `app.py` | **The dashboard.** Point-and-click Celtics Lab: season, shot charts, lineups, players. `streamlit run app.py` |
+| `update.py` | **The collector.** Pulls games and shots (all 30 teams), Celtics play-by-play, Synergy play types, and who-guarded-whom matchups into `data/nba.db`. Run it whenever. |
+| `app.py` | **The dashboard.** Point-and-click Celtics Lab: Season, Game, Shot Chart, Lineups, Schemes, Defense, Players. `streamlit run app.py` |
+| `metrics.py` | Analyst math: possessions, offensive/defensive/net rating per lineup, score flow per game. |
 | `lineups.py` | Rebuilds who was on the floor for every play from the substitution log. |
 | `court.py` | Draws an NBA court and shot charts. Any notebook can import it. |
 | `first_pull.py` | My very first script. Prints the Celtics' last 10 games. Kept for nostalgia. |

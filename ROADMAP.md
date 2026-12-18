@@ -51,12 +51,16 @@ the **showcase** (stuff people can see and use).
 - [x] Shot chart drawn on a real court diagram (`notebooks/shot_chart.ipynb`)
 - [x] `court.py`: court drawing as a reusable module
 - [ ] Shot chart polish: hexbin/heat map, league-average comparison, export as image for posting
-- [ ] Lineup comparison chart
+- [x] Lineup comparison (net rating leaderboard)
 - [ ] Rolling trends (last 10 games, not just season averages)
 
 ## Phase 4: The showcase
 - [x] Streamlit dashboard v1 (`app.py`): Season, Shot Chart, Lineups on/off, Players tabs + a refresh button
-- [ ] Dashboard v2 ideas: game-by-game view, compare two players, opponent tab, hexbin heat maps
+- [x] Dashboard v2: **Game** tab (score flow, shots both teams, lineup +/-), **lineup net rating leaderboard**, **Schemes** tab (Synergy play types O/D vs league, opponent matchup preview, who runs what, who guards whom + switching), **Defense** tab (opponent shots vs Boston vs league), league-average comparison in every zone table
+- [ ] Clutch filter (last 5 min, within 5)
+- [ ] Player vs player side by side
+- [ ] Rolling 10-game trends
+- [ ] Scouting report generator (pick an opponent, get a one-pager)
 - [ ] Auto-generated recap after every Celtics game
 - [ ] Alerts (Discord/email) when something unusual happens
 - [ ] First LinkedIn post
@@ -65,7 +69,7 @@ the **showcase** (stuff people can see and use).
 - [ ] Ask questions in plain English, get answers from my own database
 - [ ] Bring in Claude Code as a coding partner
 
-## Phase 6: Video
+## Phase 6: Video (true positioning and spacing, the stuff tracking cameras see)
 - [ ] Detect players in broadcast footage (YOLO)
 - [ ] Map them onto a 2D court (homography)
 - [ ] Track spacing and movement on real possessions
