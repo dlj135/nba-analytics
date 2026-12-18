@@ -31,7 +31,17 @@ Newest at the top.
   Lesson: when a row looks weird, find out why.
 - `MIN` = 240 in team stats is 5 players x 48 minutes.
 
+**Later that morning**
+- Ran `update.py` for the first time. `data/nba.db` exists.
+- Collector v2: now also pulls **every Celtics shot** (made and missed, with court x/y)
+  into a `shots` table. Key detail: NBA.com's shot endpoint skips misses unless you
+  ask for `FGA`.
+- `home_vs_road` now reads from my database instead of hitting NBA.com.
+- New notebook: `shot_chart.ipynb`. Draws a real court and plots makes and misses,
+  team-wide and per player, plus a shot zone breakdown.
+- Added "Rules of the road" to the ROADMAP.
+
 **Next**
-- Run `update.py` for the first time.
-- Set up the home PC.
-- Shot charts.
+- Set up the home PC (after 5).
+- Look at the real shot chart and find something interesting in the zone table.
+- Shot chart polish so it's ready to post.

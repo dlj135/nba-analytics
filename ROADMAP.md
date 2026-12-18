@@ -6,6 +6,15 @@ the **showcase** (stuff people can see and use).
 
 `[x]` done, `[ ]` not yet. Newest progress also goes in [docs/DEVLOG.md](docs/DEVLOG.md).
 
+## Rules of the road
+
+1. **Every session ends with a DEVLOG entry and a push.** Future me should never have to guess.
+2. **One question per notebook.** If a notebook starts answering two things, split it.
+3. **Data is never edited by hand.** Everything in `data/` can be rebuilt by running `update.py`.
+4. **New ideas go to the parking lot first,** not straight into the build. Finish what's open.
+5. **Check the sample size** before believing a number. How many games is this based on?
+6. **When a row looks weird, find out why** before working around it.
+
 ---
 
 ## Phase 0: Setup
@@ -20,20 +29,21 @@ the **showcase** (stuff people can see and use).
 - [x] First data pull: Celtics' last 10 games
 - [x] Notebook: home vs. road
 - [ ] Home vs. road three-point shooting (`FG3_PCT`)
-- [ ] Notebook reading from the database instead of NBA.com
+- [x] Notebook reading from the database instead of NBA.com
 - [ ] How Boston does against good teams vs. bad teams
 - [ ] Back-to-backs: does the second night hurt?
 
 ## Phase 2: Data foundation (the factory)
 - [x] `update.py` collector: every team, every game, saved to SQLite, skips duplicates
 - [ ] Player box scores for every game
-- [ ] Shot data with court x/y locations
+- [x] Shot data with court x/y locations (Celtics; add teams via `SHOT_TEAMS`)
 - [ ] Play-by-play
 - [ ] Lineup data (5-man units)
 - [ ] Run `update.py` automatically every morning (homelab or Mac `launchd`)
 
 ## Phase 3: Visuals
-- [ ] Shot chart drawn on a real court diagram
+- [x] Shot chart drawn on a real court diagram (`notebooks/shot_chart.ipynb`)
+- [ ] Shot chart polish: hexbin/heat map, league-average comparison, export as image for posting
 - [ ] Lineup comparison chart
 - [ ] Rolling trends (last 10 games, not just season averages)
 
