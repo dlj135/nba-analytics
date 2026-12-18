@@ -1,5 +1,5 @@
 """
-app.py - Celtics Lab, the dashboard.
+app.py - NBA Lab, the dashboard.
 
 Any team, any season in the database, plus a page for every player.
 Point and click: pick filters, everything updates.
@@ -18,7 +18,7 @@ from lineups import build_lineups
 from metrics import game_flow, lineup_stats, on_off, play_context
 
 GREEN, RED, INK, GOLD = "#2a9d8f", "#d1495b", "#222", "#e9c46a"
-DEFAULT_TEAM = "BOS"
+DEFAULT_TEAM = "BOS"  # the team the app opens on. Change to any abbreviation.
 
 PLAY_TYPE_NAMES = {  # keys lowercase: NBA.com isn't consistent ("PRRollMan" vs "PRRollman")
     "transition": "Transition", "isolation": "Isolation",
@@ -27,7 +27,7 @@ PLAY_TYPE_NAMES = {  # keys lowercase: NBA.com isn't consistent ("PRRollMan" vs 
     "offscreen": "Off screen", "offrebound": "Putbacks", "misc": "Misc",
 }
 
-st.set_page_config(page_title="Celtics Lab", page_icon="🍀", layout="wide")
+st.set_page_config(page_title="NBA Lab", page_icon="🏀", layout="wide")
 
 
 def play_name(series):
@@ -251,7 +251,7 @@ if not db.DB_PATH.exists():
     st.stop()
 
 with st.sidebar:
-    st.title("🍀 Celtics Lab")
+    st.title("🏀 NBA Lab")
     SEASONS = db.seasons()
     season = st.selectbox("Season", SEASONS)
     TEAMS = db.teams_in(season)

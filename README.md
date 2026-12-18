@@ -1,9 +1,10 @@
-# celtics-analytics
+# nba-analytics
 
 A basketball analytics lab built on real NBA data. It pulls every shot, play,
 lineup and matchup from NBA.com for all 30 teams, stores it locally, and turns
 it into a point-and-click dashboard for digging into how teams and players
-actually play. It started with the Celtics, hence the name.
+actually play. (It started as a Celtics project, so Boston is the default team
+and the notebooks are Celtics case studies.)
 
 ## Why
 
@@ -14,7 +15,7 @@ This project is built to answer those questions directly from the raw data.
 
 ## What you can do with it
 
-Run `streamlit run app.py` and you get **Celtics Lab**. Pick any **team** and any
+Run `streamlit run app.py` and you get **NBA Lab**. Pick any **team** and any
 **season** in the sidebar, and every tab follows:
 
 | Tab | What it shows |
@@ -37,6 +38,7 @@ and a **Pull latest games** button to refresh the data without leaving the app.
 
 - **[ROADMAP.md](ROADMAP.md):** what's done, what's next, where it's headed
 - **[docs/DEVLOG.md](docs/DEVLOG.md):** session-by-session notes: what got built, what got found, what went wrong
+- **[docs/DATA.md](docs/DATA.md):** every table in the database, what's in it, and how it gets updated
 - **[docs/CHEATSHEET.md](docs/CHEATSHEET.md):** Git, Python, Jupyter and pandas basics used in this project
 
 ## What's in here
@@ -45,7 +47,7 @@ and a **Pull latest games** button to refresh the data without leaving the app.
 |---|---|
 | `update.py` | **The collector.** Pulls games, shots, play-by-play, Synergy play types and who-guarded-whom matchups for all 30 teams into `data/nba.db`. Safe to run anytime: it only adds what's new. `--season 2025-26` backfills a past season. |
 | `db.py` | Reads from the database one team / season / player at a time, so the app stays fast as the data grows. |
-| `app.py` | **The dashboard.** Celtics Lab, run with `streamlit run app.py`. |
+| `app.py` | **The dashboard.** NBA Lab, run with `streamlit run app.py`. |
 | `metrics.py` | The analyst math: possessions, offensive/defensive/net rating per lineup, score flow, clutch situations. |
 | `lineups.py` | Rebuilds which five players were on the floor for every play, using the substitution log. |
 | `court.py` | Draws an NBA court and shot charts for the notebooks. |
@@ -61,8 +63,8 @@ Once per computer.
 1. Install **Git** and **Python 3** (python.org).
 2. Clone the repo and go into it:
    ```
-   git clone https://github.com/dlj135/celtics-analytics.git
-   cd celtics-analytics
+   git clone https://github.com/dlj135/nba-analytics.git
+   cd nba-analytics
    ```
 3. Create the project's Python environment and install everything:
 
@@ -89,7 +91,7 @@ The password is a **GitHub personal access token**, not an account password
 ## Day to day
 
 ```
-cd ~/Projects/celtics-analytics      # into the project
+cd ~/Projects/nba-analytics          # into the project
 git pull                             # grab changes pushed from another computer
 source .venv/bin/activate            # turn on the environment (Windows: .venv\Scripts\activate)
 python update.py                     # refresh the data

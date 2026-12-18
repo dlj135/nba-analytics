@@ -5,6 +5,29 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Renamed to nba-analytics
+
+**Why:** it covers all 30 teams now, so "celtics-analytics" undersold it.
+
+**Changed**
+- Repo: `celtics-analytics` → `nba-analytics`. Dashboard: Celtics Lab → **NBA Lab** (🏀).
+- Boston is still the default team (`DEFAULT_TEAM` in `app.py`), and the notebooks stay as
+  Celtics case studies.
+- New `docs/DATA.md`: a data dictionary for every table in the database.
+
+**Data status (2026-27)**
+- First league-wide collector run worked: 398 games, 69,663 shots, 204,433 plays
+  (every game, every team), 2,619 play type rows, 62,410 matchup rows (all 30 defenses).
+- No past seasons yet. Next: `python update.py --season 2025-26`.
+
+**Renaming steps (for future reference)**
+1. GitHub: repo Settings > General > Repository name. GitHub redirects the old URL.
+2. Local: `git remote set-url origin https://github.com/dlj135/nba-analytics.git`
+3. Move the folder, then rebuild `.venv` (a venv remembers the folder it was made in,
+   so a moved one breaks).
+
+---
+
 ## 2026-12-18: League-wide, history, player pages
 
 **Goal:** stop being a Celtics-only tool. Any team, any season, any player.

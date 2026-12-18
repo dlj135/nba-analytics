@@ -1,4 +1,4 @@
-# Cheatsheet
+# Cheatsheet: nba-analytics
 
 Stuff I keep needing, plus the *why* so it actually sticks.
 
@@ -26,6 +26,18 @@ If I commit at work and forget to push, home can't see it. **Push before leaving
 | `python update.py --season 2025-26` | Backfill a past season, one time (~20 min) |
 | `python update.py --season 2024-25 --skip-pbp` | Past season without play-by-play (~2 min, no lineups) |
 | `streamlit run app.py` | Open the dashboard |
+
+## If the project folder ever moves
+
+A `.venv` remembers the exact folder it was created in, so after moving or renaming the
+project folder, rebuild it:
+
+```
+rm -rf .venv
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
 
 ## Python environment
 

@@ -1,4 +1,4 @@
-# Roadmap
+# Roadmap: nba-analytics
 
 The big picture: **lab** (notebooks, where I find good questions) feeds the
 **factory** (automation that keeps answering them without me), which feeds
@@ -42,8 +42,8 @@ the **showcase** (stuff people can see and use).
 ## Phase 2: Data foundation (the factory)
 - [x] `update.py` collector: every team, every game, saved to SQLite, skips duplicates
 - [ ] Player box scores for every game
-- [x] Shot data with court x/y locations (Celtics; add teams via `SHOT_TEAMS`)
-- [x] Play-by-play (every Celtics game, one request per new game)
+- [x] Shot data with court x/y locations (all 30 teams)
+- [x] Play-by-play (every game, every team, one request per new game)
 - [x] Lineup data (5-man units): rebuilt from play-by-play subs in `lineups.py`, 100% complete
 - [ ] Run `update.py` automatically every morning (homelab or Mac `launchd`)
 
@@ -63,13 +63,15 @@ the **showcase** (stuff people can see and use).
 - [x] Scouting report (pick an opponent: ratings + NBA ranks, keys to the game, biggest danger, how they shoot, who shoots)
 - [ ] Export a scouting report as a PDF / image to share
 - [ ] Opponent lineups and play types by player for scouting
-- [ ] Auto-generated recap after every Celtics game
+- [ ] Auto-generated recap after every game
 - [ ] Alerts (Discord/email) when something unusual happens
 - [ ] First LinkedIn post
 
 ## Phase 4.5: League-wide (the big product moves)
 - [x] **Any team:** team + season pickers, every tab works for all 30 teams
 - [x] **History:** `update.py --season` backfills past seasons; season picker in the app
+- [x] Renamed: celtics-analytics → **nba-analytics**, Celtics Lab → **NBA Lab**
+- [x] Data dictionary (`docs/DATA.md`)
 - [ ] Backfill 2025-26 and 2024-25 (run it, then check the numbers look right)
 - [x] **Player pages:** any player in the league, with percentile, trends, play types, matchups, on/off, season-by-season
 - [ ] **Shareable exports:** one-click branded image of a chart / scouting report

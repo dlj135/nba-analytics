@@ -1,0 +1,117 @@
+# Data dictionary
+
+Everything lives in one SQLite file: `data/nba.db`. It's **not on GitHub** (too big, and
+rebuildable), so on a new computer run `python update.py` to recreate it.
+
+All data comes from NBA.com's stats site through [`nba_api`](https://github.com/swar/nba_api).
+Regular season only.
+
+## Season codes
+
+NBA.com hides the season inside its IDs:
+
+| Season | `SEASON_ID` | Game IDs start with |
+|---|---|---|
+| 2026-27 | `22026` | `00226` |
+| 2025-26 | `22025` | `00225` |
+| 2024-25 | `22024` | `00224` |
+
+The leading `2` in `SEASON_ID` and the `002` in game IDs both mean "regular season."
+`db.py` has `season_id()` and `game_prefix()` to convert.
+
+## Tables
+
+### `team_games`: one row per team per game
+Box score line for every team in every game (2 rows per game).
+
+| Column | Meaning |
+|---|---|
+| `SEASON_ID`, `GAME_ID`, `GAME_DATE` | Which season / game / day |
+| `TEAM_ID`, `TEAM_ABBREVIATION`, `TEAM_NAME` | Whose row this is |
+| `MATCHUP` | `BOS vs. WAS` = home game, `BOS @ WAS` = road game |
+| `WL`, `PTS`, `PLUS_MINUS` | Result, points, final margin |
+| `FGM`/`FGA`, `FG3M`/`FG3A`, `FTM`/`FTA` | Makes / attempts: all shots, threes, free throws |
+| `OREB`, `DREB`, `REB`, `AST`, `STL`, `BLK`, `TOV`, `PF` | The rest of the box score |
+| `MIN` | Team minutes: 240 (5 players x 48), more with overtime |
+
+**Unique key:** `GAME_ID` + `TEAM_ID`. **Updates:** new rows added, old ones never change.
+
+### `shots`: one row per field goal attempt
+Every shot, made or missed, all 30 teams.
+
+| Column | Meaning |
+|---|---|
+| `GAME_ID`, `GAME_EVENT_ID` | Which game, which play in it |
+| `PLAYER_ID`, `PLAYER_NAME`, `TEAM_ID`, `TEAM_NAME` | Who shot it |
+| `PERIOD`, `MINUTES_REMAINING`, `SECONDS_REMAINING` | When |
+| `LOC_X`, `LOC_Y` | Where, in **tenths of a foot**, hoop at (0, 0). Sidelines at x = +/-250, baseline at y = -47.5 |
+| `SHOT_DISTANCE` | Feet from the hoop |
+| `SHOT_MADE_FLAG` | 1 = make, 0 = miss |
+| `SHOT_TYPE` | `2PT Field Goal` or `3PT Field Goal` |
+| `ACTION_TYPE` | Kind of shot: `Jump Shot` (mostly catch-and-shoot), `Pullup Jump shot`, `Driving Layup Shot`... |
+| `SHOT_ZONE_BASIC` | Restricted Area, In The Paint (Non-RA), Mid-Range, Left/Right Corner 3, Above the Break 3, Backcourt |
+| `HTM`, `VTM` | Home team, visiting team |
+
+**Unique key:** `GAME_ID` + `GAME_EVENT_ID`. **Updates:** new rows added.
+
+### `play_by_play`: one row per event
+Every event in every game: shots, rebounds, fouls, turnovers, subs, timeouts.
+
+| Column | Meaning |
+|---|---|
+| `gameId`, `actionId` | Which game; `actionId` is the play's order in the game (unique) |
+| `actionNumber` | NBA.com's event number. **Not unique**: a steal shares it with the turnover |
+| `period`, `clock` | Quarter and time left, like `PT05M32.00S` (5:32 left) |
+| `teamTricode`, `personId`, `playerName` | Who did it. For subs, this is the player going **out** |
+| `actionType`, `subType` | `Made Shot`, `Missed Shot`, `Rebound`, `Turnover`, `Foul`, `Substitution`... |
+| `description` | Text, like `Hauser 3PT (Pritchard 3 AST)` or `SUB: Queta FOR Robinson` |
+| `scoreHome`, `scoreAway` | Score after the play (only filled in on scoring plays) |
+| `location` | `h` = home team's play, `v` = visitor's |
+| `isFieldGoal`, `shotValue`, `shotResult` | Shot details |
+
+**Unique key:** `gameId` + `actionId`. **Updates:** a game is downloaded once, then skipped.
+**Gotchas:** the player coming **in** on a sub is only in the text. Names in sub text drop
+accents ("Gonzalez") while `playerName` keeps them ("González").
+
+### `play_types`: Synergy play types (season totals)
+How possessions end, by action. Team offense, team defense, and player offense.
+
+| Column | Meaning |
+|---|---|
+| `LEVEL` | `team` or `player` |
+| `TYPE_GROUPING` | `Offensive` or `Defensive` |
+| `PLAY_TYPE` | Transition, Isolation, PRBallHandler, PRRollMan, Postup, Spotup, Handoff, Cut, OffScreen, OffRebound (putbacks), Misc |
+| `POSS`, `POSS_PCT` | Possessions, and share of all possessions (frequency) |
+| `PTS`, `PPP` | Points, points per possession |
+| `PERCENTILE` | 0 to 1 vs. the league (1 = best) |
+| `TEAM_ABBREVIATION` / `PLAYER_ID`, `PLAYER_NAME` | Whose numbers |
+
+**Updates:** season totals, so each run **replaces** that season's rows.
+**Gotcha:** NBA.com spells `PRRollMan` / `PRRollman` both ways. Compare in lowercase.
+
+### `matchups`: who guarded whom (season totals)
+One row per offensive player / defender pair.
+
+| Column | Meaning |
+|---|---|
+| `OFF_PLAYER_ID`, `OFF_PLAYER_NAME` | The scorer |
+| `DEF_PLAYER_ID`, `DEF_PLAYER_NAME`, `DEF_TEAM` | The defender and his team |
+| `PARTIAL_POSS` | Possessions he guarded him (partial: switches split them) |
+| `PLAYER_PTS` | Points the scorer got in those possessions |
+| `MATCHUP_FGM`/`FGA`, `MATCHUP_FG3M`/`FG3A` | Shots in the matchup |
+
+**Updates:** replaces that season's rows each run.
+**Switching signal:** a scorer guarded by many different defenders, none with a big share.
+
+### `update_log`: every collector run
+`ran_at`, `season`, `rows_added`, `source` (which table). Shown in the app's sidebar.
+
+## Derived in code (not stored)
+
+| Thing | Where | How |
+|---|---|---|
+| Lineups (who's on the floor) | `lineups.py` | Period starters + the substitution log |
+| Possessions | `metrics.py` | FGA - offensive rebounds + turnovers + 0.44 x FTA |
+| Off / def / net rating | `metrics.py` | Points per 100 possessions |
+| Clutch | `metrics.py` | Last 5 min of 4th/OT, score within 5 |
+| League ranks, percentiles | `app.py` | Computed from the tables above |
