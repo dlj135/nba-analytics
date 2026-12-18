@@ -2,23 +2,26 @@
 update.py - the collector.
 
 Pulls data from NBA.com and saves it into data/nba.db.
-Safe to run as often as you like.
+Safe to run as often as you like: it only adds what's new.
 
-What it collects:
+Run it:
+    python update.py                       # current season, everything
+    python update.py --season 2025-26      # backfill a past season (one time, ~20+ min)
+    python update.py --season 2024-25 --skip-pbp   # past season without play-by-play (fast)
+
+What it collects (per season):
   team_games    every team's box score line for every regular-season game
-  shots         every field goal attempt (made or missed, with court x/y)
-                for the teams in SHOT_TEAMS (all 30 by default, so we get
-                league averages and opponents' shots against Boston)
-  play_by_play  every event of every game played by the teams in PBP_TEAMS
-  play_types    how every team scores and defends by play type (pick-and-roll,
-                isolation, spot-up...) from NBA.com's Synergy data.
-                Season totals, so this table is REPLACED each run, not added to.
-  matchups      who guarded whom, for every matchup involving MATCHUP_TEAM.
-                Also season totals, also replaced each run.
+  shots         every field goal attempt for all 30 teams (made or missed, with court x/y)
+  play_by_play  every event of every game (one request per game, only new games)
+  play_types    Synergy play types: every team's offense + defense, every player's offense
+  matchups      who guarded whom, for every defender in the league
 
-Run it:    python update.py
-Best time: the morning after games, so nothing is still in progress.
+play_types and matchups are season totals, so each run swaps out that season's
+rows for fresh ones instead of adding to them.
+
+Best time to run: the morning after games, so nothing is still in progress.
 """
+import argparse
 import sqlite3
 import time
 from datetime import datetime
@@ -34,22 +37,30 @@ from nba_api.stats.endpoints import (
 )
 from nba_api.stats.static import teams
 
-SEASON = "2026-27"
-SHOT_TEAMS = "ALL"     # "ALL" for every team, or a list like ["BOS", "NYK"]
-PBP_TEAMS = ["BOS"]    # play-by-play is one request per game, so keep this short
-MATCHUP_TEAM = "BOS"
+CURRENT_SEASON = "2026-27"
 
 PLAY_TYPES = ["Transition", "Isolation", "PRBallHandler", "PRRollman", "Postup",
               "Spotup", "Handoff", "Cut", "OffScreen", "OffRebound", "Misc"]
 
 PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
+ALL_TEAMS = sorted(teams.get_teams(), key=lambda t: t["abbreviation"])
+
+
+def season_id(season):
+    """'2026-27' -> '22026' (how NBA.com labels a regular season)."""
+    return "2" + season[:4]
+
+
+def game_prefix(season):
+    """'2026-27' -> '00226' (every regular-season game ID that season starts with this)."""
+    return "002" + season[2:4]
 
 
 # ---------- Fetching from NBA.com ----------
 
 def fetch_team_games(season):
-    """One request = every team's box score line for every game this season."""
+    """One request = every team's box score line for every game that season."""
     return leaguegamefinder.LeagueGameFinder(
         player_or_team_abbreviation="T",
         season_nullable=season,
@@ -58,11 +69,10 @@ def fetch_team_games(season):
     ).get_data_frames()[0]
 
 
-def fetch_shots(team_abbr, season):
-    """Every shot one team took this season. player_id=0 means all players."""
-    team = teams.find_team_by_abbreviation(team_abbr)
+def fetch_shots(team_id, season):
+    """Every shot one team took that season. player_id=0 means all players."""
     return shotchartdetail.ShotChartDetail(
-        team_id=team["id"],
+        team_id=team_id,
         player_id=0,
         season_nullable=season,
         season_type_all_star="Regular Season",
@@ -93,21 +103,37 @@ def fetch_play_types(season):
             ).get_data_frames()[0]
             df["LEVEL"] = "team" if who == "T" else "player"
             frames.append(df)
-    return pd.concat(frames, ignore_index=True)
+    out = pd.concat(frames, ignore_index=True)
+    out["SEASON_ID"] = season_id(season)
+    return out
 
 
-def fetch_matchups(team_abbr, season):
-    """Season matchups: our players guarding everyone, and everyone guarding our players."""
-    team_id = teams.find_team_by_abbreviation(team_abbr)["id"]
-    d = leagueseasonmatchups.LeagueSeasonMatchups(season=season, def_team_id_nullable=team_id).get_data_frames()[0]
-    time.sleep(0.6)
-    o = leagueseasonmatchups.LeagueSeasonMatchups(season=season, off_team_id_nullable=team_id).get_data_frames()[0]
-    d["SIDE"] = "defense"  # our players guarding opponents
-    o["SIDE"] = "offense"  # opponents guarding our players
-    return pd.concat([d, o], ignore_index=True)
+def fetch_matchups(season):
+    """Who guarded whom, league-wide: one request per defending team."""
+    frames = []
+    for t in ALL_TEAMS:
+        time.sleep(0.6)
+        df = leagueseasonmatchups.LeagueSeasonMatchups(
+            season=season, def_team_id_nullable=t["id"]
+        ).get_data_frames()[0]
+        df["DEF_TEAM"] = t["abbreviation"]
+        frames.append(df)
+        print(f"[matchups] {t['abbreviation']}: {len(df)} rows")
+    out = pd.concat(frames, ignore_index=True)
+    out["SEASON_ID"] = season_id(season)
+    return out
 
 
 # ---------- Saving to the database ----------
+
+def _write(conn, df, table):
+    """Append rows. If NBA.com added a column we've never seen, widen the table first."""
+    have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+    for col in df.columns:
+        if have and col not in have:
+            conn.execute(f'ALTER TABLE {table} ADD COLUMN "{col}"')
+    df.to_sql(table, conn, if_exists="append", index=False)
+
 
 def append_new(conn, df, table, key_cols):
     """Add only the rows whose key isn't in the table yet. Returns how many were added."""
@@ -120,24 +146,28 @@ def append_new(conn, df, table, key_cols):
     keys = zip(*(df[c] for c in key_cols))
     new = df[[k not in seen for k in keys]]
     if not new.empty:
-        new.to_sql(table, conn, if_exists="append", index=False)
+        _write(conn, new, table)
     return len(new)
 
 
-def replace_table(conn, df, table):
-    """For season-total data: throw out the old copy, save the new one."""
-    df.assign(PULLED_AT=datetime.now().isoformat(timespec="seconds")).to_sql(
-        table, conn, if_exists="replace", index=False
-    )
+def replace_season(conn, df, table, season):
+    """For season-total data: delete this season's old rows, save the fresh ones."""
+    df = df.assign(PULLED_AT=datetime.now().isoformat(timespec="seconds"))
+    cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+    old_layout = cols and ("SEASON_ID" not in cols or (table == "matchups" and "DEF_TEAM" not in cols))
+    if old_layout:
+        conn.execute(f"DROP TABLE {table}")  # made by an older version of this script: start over
+    elif cols:
+        conn.execute(f"DELETE FROM {table} WHERE SEASON_ID = ?", (season_id(season),))
+    _write(conn, df, table)
+    conn.commit()
     return len(df)
 
 
-def games_missing_pbp(conn, team_abbrs):
-    """Game IDs for these teams that don't have play-by-play saved yet."""
-    marks = ", ".join("?" for _ in team_abbrs)
+def games_missing_pbp(conn, season):
+    """Game IDs from this season that don't have play-by-play saved yet."""
     all_games = [r[0] for r in conn.execute(
-        f"SELECT DISTINCT GAME_ID FROM team_games WHERE TEAM_ABBREVIATION IN ({marks})",
-        team_abbrs,
+        "SELECT DISTINCT GAME_ID FROM team_games WHERE SEASON_ID = ?", (season_id(season),)
     )]
     try:
         have = {r[0] for r in conn.execute("SELECT DISTINCT gameId FROM play_by_play")}
@@ -146,18 +176,36 @@ def games_missing_pbp(conn, team_abbrs):
     return sorted(g for g in all_games if g not in have)
 
 
-def log_run(conn, table, rows_added):
+def add_indexes(conn):
+    """Indexes = a book's index for the database. Makes 'find this team's shots' instant."""
+    for sql in [
+        "CREATE INDEX IF NOT EXISTS idx_games_team ON team_games (TEAM_ABBREVIATION, SEASON_ID)",
+        "CREATE INDEX IF NOT EXISTS idx_games_game ON team_games (GAME_ID)",
+        "CREATE INDEX IF NOT EXISTS idx_shots_game ON shots (GAME_ID)",
+        "CREATE INDEX IF NOT EXISTS idx_shots_team ON shots (TEAM_ID, GAME_ID)",
+        "CREATE INDEX IF NOT EXISTS idx_shots_player ON shots (PLAYER_ID)",
+        "CREATE INDEX IF NOT EXISTS idx_pbp_game ON play_by_play (gameId)",
+        "CREATE INDEX IF NOT EXISTS idx_matchups_off ON matchups (OFF_PLAYER_ID)",
+        "CREATE INDEX IF NOT EXISTS idx_matchups_def ON matchups (DEF_TEAM, SEASON_ID)",
+    ]:
+        try:
+            conn.execute(sql)
+        except sqlite3.OperationalError:
+            pass  # that table doesn't exist yet
+    conn.commit()
+
+
+def log_run(conn, table, rows_added, season):
     conn.execute(
         "CREATE TABLE IF NOT EXISTS update_log "
         "(ran_at TEXT, season TEXT, rows_added INTEGER, source TEXT)"
     )
-    # older versions of this script made the log without a source column
     cols = [row[1] for row in conn.execute("PRAGMA table_info(update_log)")]
-    if "source" not in cols:
+    if "source" not in cols:  # older versions of this script made the log without it
         conn.execute("ALTER TABLE update_log ADD COLUMN source TEXT")
     conn.execute(
         "INSERT INTO update_log (ran_at, season, rows_added, source) VALUES (?, ?, ?, ?)",
-        (datetime.now().isoformat(timespec="seconds"), SEASON, rows_added, table),
+        (datetime.now().isoformat(timespec="seconds"), season, rows_added, table),
     )
     conn.commit()
 
@@ -172,37 +220,34 @@ def step(name, func):
 
 # ---------- The run ----------
 
-def main():
+def main(season=CURRENT_SEASON, skip_pbp=False):
     DB_PATH.parent.mkdir(exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
+    start = time.time()
+    print(f"=== Collecting {season} ===")
     try:
         def games():
-            print(f"[games] Fetching {SEASON} games for all teams...")
-            added = append_new(conn, fetch_team_games(SEASON), "team_games", ["GAME_ID", "TEAM_ID"])
-            log_run(conn, "team_games", added)
+            added = append_new(conn, fetch_team_games(season), "team_games", ["GAME_ID", "TEAM_ID"])
+            log_run(conn, "team_games", added, season)
             print(f"[games] {added} new rows")
 
         def shots():
-            if SHOT_TEAMS == "ALL":
-                abbrs = sorted(t["abbreviation"] for t in teams.get_teams())
-            else:
-                abbrs = SHOT_TEAMS
             total = 0
-            for i, abbr in enumerate(abbrs, start=1):
+            for i, t in enumerate(ALL_TEAMS, start=1):
                 time.sleep(0.8)  # be polite to NBA.com between requests
                 try:
-                    added = append_new(conn, fetch_shots(abbr, SEASON), "shots", ["GAME_ID", "GAME_EVENT_ID"])
+                    added = append_new(conn, fetch_shots(t["id"], season), "shots", ["GAME_ID", "GAME_EVENT_ID"])
                 except Exception as e:
-                    print(f"[shots] {abbr} failed ({type(e).__name__}), will retry next run")
+                    print(f"[shots] {t['abbreviation']} failed ({type(e).__name__}), will retry next run")
                     continue
                 conn.commit()
                 total += added
-                print(f"[shots] {i}/{len(abbrs)} {abbr}: {added} new")
-            log_run(conn, "shots", total)
+                print(f"[shots] {i}/30 {t['abbreviation']}: {added} new")
+            log_run(conn, "shots", total, season)
 
         def pbp():
-            missing = games_missing_pbp(conn, PBP_TEAMS)
-            print(f"[pbp] {len(missing)} games need play-by-play")
+            missing = games_missing_pbp(conn, season)
+            print(f"[pbp] {len(missing)} games need play-by-play (about {len(missing) * 1.2 / 60:.0f} min)")
             total = 0
             for i, game_id in enumerate(missing, start=1):
                 time.sleep(0.6)
@@ -213,37 +258,44 @@ def main():
                     continue
                 total += append_new(conn, df, "play_by_play", ["gameId", "actionNumber"])
                 conn.commit()
-                print(f"[pbp] {i}/{len(missing)} {game_id}: {len(df)} events")
-            log_run(conn, "play_by_play", total)
+                if i % 25 == 0 or i == len(missing):
+                    print(f"[pbp] {i}/{len(missing)} games done")
+            log_run(conn, "play_by_play", total, season)
 
         def play_types():
-            print("[play_types] Fetching Synergy play types (33 requests, about 30 seconds)...")
-            n = replace_table(conn, fetch_play_types(SEASON), "play_types")
-            log_run(conn, "play_types", n)
+            print("[play_types] 33 requests, about 30 seconds...")
+            n = replace_season(conn, fetch_play_types(season), "play_types", season)
+            log_run(conn, "play_types", n, season)
             print(f"[play_types] {n} rows")
 
         def matchups():
-            print(f"[matchups] Fetching who-guarded-whom for {MATCHUP_TEAM}...")
-            n = replace_table(conn, fetch_matchups(MATCHUP_TEAM, SEASON), "matchups")
-            log_run(conn, "matchups", n)
+            print("[matchups] 30 requests, about 30 seconds...")
+            n = replace_season(conn, fetch_matchups(season), "matchups", season)
+            log_run(conn, "matchups", n, season)
             print(f"[matchups] {n} rows")
 
         step("games", games)
         step("shots", shots)
-        step("pbp", pbp)
+        if not skip_pbp:
+            step("pbp", pbp)
         step("play_types", play_types)
         step("matchups", matchups)
+        add_indexes(conn)
 
-        print("\nDatabase now holds:")
+        print(f"\nDone in {(time.time() - start) / 60:.1f} min. Database now holds:")
         for table in ["team_games", "shots", "play_by_play", "play_types", "matchups"]:
             try:
                 n = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
             except sqlite3.OperationalError:
                 n = 0
-            print(f"  {table:<13} {n:>7} rows")
+            print(f"  {table:<13} {n:>9,} rows")
     finally:
         conn.close()
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Collect NBA data into data/nba.db")
+    parser.add_argument("--season", default=CURRENT_SEASON, help='e.g. "2025-26". Default: current season')
+    parser.add_argument("--skip-pbp", action="store_true", help="skip play-by-play (much faster, but no lineups)")
+    args = parser.parse_args()
+    main(args.season, args.skip_pbp)

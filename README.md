@@ -1,8 +1,9 @@
 # celtics-analytics
 
 A basketball analytics lab built on real NBA data. It pulls every shot, play,
-lineup and matchup from NBA.com, stores it locally, and turns it into a
-point-and-click dashboard for digging into how the Celtics actually play.
+lineup and matchup from NBA.com for all 30 teams, stores it locally, and turns
+it into a point-and-click dashboard for digging into how teams and players
+actually play. It started with the Celtics, hence the name.
 
 ## Why
 
@@ -13,7 +14,8 @@ This project is built to answer those questions directly from the raw data.
 
 ## What you can do with it
 
-Run `streamlit run app.py` and you get **Celtics Lab**:
+Run `streamlit run app.py` and you get **Celtics Lab**. Pick any **team** and any
+**season** in the sidebar, and every tab follows:
 
 | Tab | What it shows |
 |---|---|
@@ -23,9 +25,10 @@ Run `streamlit run app.py` and you get **Celtics Lab**:
 | 👥 Lineups | Net rating for every five-man group, plus an on/off explorer (who's on, who's off, what happens) |
 | 🧠 Schemes | Play types (pick-and-roll, spot-up, isolation...) on offense and defense vs. the league, who runs what, who guards whom |
 | 📋 Scouting | Pick an opponent: ratings and NBA ranks, keys to the game, biggest danger, how they shoot |
-| 🛡️ Defense | Every shot opponents took against Boston, zone by zone vs. the league |
-| 🧑 Players | Shooting profiles for every Celtic, rolling 10-game trends |
-| ⚔️ Compare | Two players side by side |
+| 🛡️ Defense | Every shot opponents took against the team, zone by zone vs. the league |
+| 🧑 Roster | Shooting profiles for everyone on the team |
+| 🔎 Player | A page for any player in the league: shot chart, zones vs. league, percentile, trends, play types, who guards him / who he guards, on/off, season-by-season history |
+| ⚔️ Compare | Any two players in the league side by side |
 
 There's also a **clutch switch** in the sidebar (last 5 minutes, within 5 points)
 and a **Pull latest games** button to refresh the data without leaving the app.
@@ -40,7 +43,8 @@ and a **Pull latest games** button to refresh the data without leaving the app.
 
 | Path | What it is |
 |---|---|
-| `update.py` | **The collector.** Pulls games and shots (all 30 teams), Celtics play-by-play, Synergy play types, and who-guarded-whom matchups into `data/nba.db`. Safe to run anytime: it only adds what's new. |
+| `update.py` | **The collector.** Pulls games, shots, play-by-play, Synergy play types and who-guarded-whom matchups for all 30 teams into `data/nba.db`. Safe to run anytime: it only adds what's new. `--season 2025-26` backfills a past season. |
+| `db.py` | Reads from the database one team / season / player at a time, so the app stays fast as the data grows. |
 | `app.py` | **The dashboard.** Celtics Lab, run with `streamlit run app.py`. |
 | `metrics.py` | The analyst math: possessions, offensive/defensive/net rating per lineup, score flow, clutch situations. |
 | `lineups.py` | Rebuilds which five players were on the floor for every play, using the substitution log. |
@@ -74,7 +78,9 @@ Once per computer.
    .venv\Scripts\activate
    pip install -r requirements.txt
    ```
-4. Build the database: `python update.py` (a few minutes the first time)
+4. Build the database: `python update.py` (around 10 minutes the first time)
+5. Optional, for history: `python update.py --season 2025-26` for each past season you want
+   (about 20 minutes each, or add `--skip-pbp` for a 2-minute version without lineups)
 
 The first `git push` from a new machine asks for a username and password.
 The password is a **GitHub personal access token**, not an account password

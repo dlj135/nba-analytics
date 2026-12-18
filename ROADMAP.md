@@ -67,6 +67,18 @@ the **showcase** (stuff people can see and use).
 - [ ] Alerts (Discord/email) when something unusual happens
 - [ ] First LinkedIn post
 
+## Phase 4.5: League-wide (the big product moves)
+- [x] **Any team:** team + season pickers, every tab works for all 30 teams
+- [x] **History:** `update.py --season` backfills past seasons; season picker in the app
+- [ ] Backfill 2025-26 and 2024-25 (run it, then check the numbers look right)
+- [x] **Player pages:** any player in the league, with percentile, trends, play types, matchups, on/off, season-by-season
+- [ ] **Shareable exports:** one-click branded image of a chart / scouting report
+- [ ] **Automatic storytelling:** post-game recap, stat of the night, alerts
+- [ ] **Prediction:** win probability, simple projections
+- [ ] Definitions page (net rating, eFG%, PPP...)
+- [ ] League ranks/percentiles next to more numbers
+- [ ] Pre-compute heavy stuff (lineups) so big seasons stay fast
+
 ## Phase 5: AI layer
 - [ ] Ask questions in plain English, get answers from my own database
 - [ ] Bring in Claude Code as a coding partner

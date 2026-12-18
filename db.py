@@ -1,0 +1,161 @@
+"""
+db.py - reading from data/nba.db.
+
+The database holds every team and (eventually) several seasons. Loading all of
+it at once would get slow, so these helpers only pull what a page needs:
+one team, one season, one player.
+
+Seasons are written like "2026-27". NBA.com's IDs encode them too:
+    season_id("2026-27")   -> "22026"   (SEASON_ID column)
+    game_prefix("2026-27") -> "00226"   (every game ID that season starts with this)
+"""
+import sqlite3
+from pathlib import Path
+
+import pandas as pd
+
+DB_PATH = Path(__file__).parent / "data" / "nba.db"
+
+
+def season_id(season):
+    return "2" + season[:4]
+
+
+def game_prefix(season):
+    return "002" + season[2:4]
+
+
+def season_from_id(sid):
+    """'22026' -> '2026-27'"""
+    year = int(str(sid)[1:])
+    return f"{year}-{str(year + 1)[2:]}"
+
+
+def connect():
+    return sqlite3.connect(DB_PATH)
+
+
+def read(sql, params=()):
+    """Run a query. Returns an empty table if the table doesn't exist yet."""
+    with connect() as conn:
+        try:
+            return pd.read_sql(sql, conn, params=params)
+        except Exception:
+            return pd.DataFrame()
+
+
+def has_table(name):
+    with connect() as conn:
+        return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
+
+
+def columns(table):
+    with connect() as conn:
+        return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
+# ---------- what's available ----------
+
+def seasons():
+    """Seasons in the database, newest first."""
+    df = read("SELECT DISTINCT SEASON_ID FROM team_games")
+    return sorted((season_from_id(s) for s in df["SEASON_ID"]), reverse=True)
+
+
+def teams_in(season):
+    """abbreviation -> (team id, full name) for every team that played that season."""
+    df = read(
+        "SELECT DISTINCT TEAM_ABBREVIATION, TEAM_ID, TEAM_NAME FROM team_games WHERE SEASON_ID = ?",
+        (season_id(season),),
+    )
+    return {r.TEAM_ABBREVIATION: (int(r.TEAM_ID), r.TEAM_NAME) for r in df.itertuples()}
+
+
+# ---------- one season ----------
+
+def all_games(season):
+    return read("SELECT * FROM team_games WHERE SEASON_ID = ?", (season_id(season),))
+
+
+def league_zone_fg(season):
+    """League FG% by zone that season (for 'vs League' columns)."""
+    df = read(
+        "SELECT SHOT_ZONE_BASIC, AVG(SHOT_MADE_FLAG) AS FG FROM shots WHERE GAME_ID LIKE ? GROUP BY SHOT_ZONE_BASIC",
+        (game_prefix(season) + "%",),
+    )
+    return df.set_index("SHOT_ZONE_BASIC")["FG"] if len(df) else None
+
+
+def shot_team_count(season):
+    df = read("SELECT COUNT(DISTINCT TEAM_ID) AS n FROM shots WHERE GAME_ID LIKE ?", (game_prefix(season) + "%",))
+    return int(df["n"].iloc[0]) if len(df) else 0
+
+
+def play_types(season):
+    return read("SELECT * FROM play_types WHERE SEASON_ID = ?", (season_id(season),))
+
+
+def matchups(season):
+    if "DEF_TEAM" not in columns("matchups"):
+        return pd.DataFrame()  # old layout from before the league-wide collector
+    return read("SELECT * FROM matchups WHERE SEASON_ID = ?", (season_id(season),))
+
+
+# ---------- one team ----------
+
+def team_games(team, season):
+    return read(
+        "SELECT * FROM team_games WHERE TEAM_ABBREVIATION = ? AND SEASON_ID = ? ORDER BY GAME_DATE",
+        (team, season_id(season)),
+    )
+
+
+def team_shots(team_id, season):
+    return read("SELECT * FROM shots WHERE TEAM_ID = ? AND GAME_ID LIKE ?", (team_id, game_prefix(season) + "%"))
+
+
+def opponent_shots(team_id, season):
+    """Shots other teams took in this team's games (= this team's defense)."""
+    return read(
+        """SELECT s.* FROM shots s
+           WHERE s.GAME_ID IN (SELECT GAME_ID FROM team_games WHERE TEAM_ID = ? AND SEASON_ID = ?)
+             AND s.TEAM_ID != ?""",
+        (team_id, season_id(season), team_id),
+    )
+
+
+def team_pbp(team, season):
+    return read(
+        """SELECT * FROM play_by_play
+           WHERE gameId IN (SELECT GAME_ID FROM team_games WHERE TEAM_ABBREVIATION = ? AND SEASON_ID = ?)""",
+        (team, season_id(season)),
+    )
+
+
+# ---------- one player ----------
+
+def players_in(season):
+    """Every player who took a shot that season: name, id, team id, shots."""
+    return read(
+        """SELECT PLAYER_NAME, PLAYER_ID, TEAM_ID, TEAM_NAME, COUNT(*) AS SHOTS FROM shots
+           WHERE GAME_ID LIKE ? GROUP BY PLAYER_ID, TEAM_ID ORDER BY SHOTS DESC""",
+        (game_prefix(season) + "%",),
+    )
+
+
+def player_shots(player_id, season=None):
+    if season:
+        return read("SELECT * FROM shots WHERE PLAYER_ID = ? AND GAME_ID LIKE ?", (player_id, game_prefix(season) + "%"))
+    return read("SELECT * FROM shots WHERE PLAYER_ID = ?", (player_id,))
+
+
+def player_matchups(player_id, season):
+    if "DEF_TEAM" not in columns("matchups"):
+        return pd.DataFrame()
+    return read("SELECT * FROM matchups WHERE OFF_PLAYER_ID = ? AND SEASON_ID = ?", (player_id, season_id(season)))
+
+
+def player_defense(player_id, season):
+    if "DEF_TEAM" not in columns("matchups"):
+        return pd.DataFrame()
+    return read("SELECT * FROM matchups WHERE DEF_PLAYER_ID = ? AND SEASON_ID = ?", (player_id, season_id(season)))

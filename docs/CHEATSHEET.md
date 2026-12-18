@@ -18,6 +18,15 @@ If I commit at work and forget to push, home can't see it. **Push before leaving
 
 `origin` = Git's nickname for the copy on GitHub. `main` = the main branch.
 
+## Collecting data
+
+| Command | What it does |
+|---|---|
+| `python update.py` | Refresh the current season (only grabs what's new) |
+| `python update.py --season 2025-26` | Backfill a past season, one time (~20 min) |
+| `python update.py --season 2024-25 --skip-pbp` | Past season without play-by-play (~2 min, no lineups) |
+| `streamlit run app.py` | Open the dashboard |
+
 ## Python environment
 
 | Command | Why |
@@ -60,8 +69,12 @@ data, "how" is what to do (`mean`, `sum`, `size`, `max`...).
 ```python
 import sqlite3, pandas as pd
 conn = sqlite3.connect("../data/nba.db")    # from inside notebooks/
-games = pd.read_sql("SELECT * FROM team_games", conn)
+games = pd.read_sql("SELECT * FROM team_games WHERE TEAM_ABBREVIATION = 'BOS' AND SEASON_ID = '22026'", conn)
 ```
+
+The tables hold every team and season, so always say which ones you want.
+Season codes: `SEASON_ID = '22026'` means 2026-27. Game IDs that season start with `00226`.
+Or skip the SQL: `import db` (from the project folder) and use `db.team_shots(...)`, `db.player_shots(...)`.
 
 ## Terminal
 

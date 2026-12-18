@@ -74,17 +74,10 @@ def play_context(pbp, team):
     return df[["gameId", "actionId", "MARGIN_BEFORE", "SECS_LEFT", "CLUTCH"]]
 
 
-def lineup_stats(pbp, lineups, team, clutch_only=False):
-    """
-    Net rating for every lineup our team used.
-    clutch_only=True counts only clutch minutes (time is still measured correctly,
-    because the math runs on the full game first and filters at the end).
-
-    Returns one row per lineup: minutes, points for/against, possessions,
-    offensive / defensive / net rating, plus/minus.
-    """
+def _possessions(pbp, lineups, team):
+    """Per-play frame with points, seconds and possessions for both sides, plus who was on the floor."""
     df = _with_scores(pbp, team).merge(
-        lineups[["gameId", "actionId", "LINEUP"]], on=["gameId", "actionId"], how="left"
+        lineups[["gameId", "actionId", "LINEUP", "LINEUP_IDS"]], on=["gameId", "actionId"], how="left"
     )
     ours = df["teamTricode"] == team
     theirs = (df["teamTricode"] != team) & (df["teamTricode"] != "")
@@ -108,10 +101,11 @@ def lineup_stats(pbp, lineups, team, clutch_only=False):
 
     df["POSS_US"] = (ours & is_fga) * 1.0 - (ours & is_oreb) + (ours & is_tov) + 0.44 * (ours & is_fta)
     df["POSS_THEM"] = (theirs & is_fga) * 1.0 - (theirs & is_oreb) + (theirs & is_tov) + 0.44 * (theirs & is_fta)
+    return df
 
-    if clutch_only:
-        df = df[df["CLUTCH"]]
-    out = df.groupby("LINEUP").agg(
+
+def _summarize(df, by):
+    out = df.groupby(by).agg(
         MIN=("SECS", lambda s: s.sum() / 60),
         PTS_FOR=("PTS_US", "sum"),
         PTS_AGAINST=("PTS_THEM", "sum"),
@@ -119,13 +113,35 @@ def lineup_stats(pbp, lineups, team, clutch_only=False):
         POSS_AGAINST=("POSS_THEM", "sum"),
         GAMES=("gameId", "nunique"),
     )
-    poss = (out["POSS_FOR"] + out["POSS_AGAINST"]) / 2
-    out["POSS"] = poss
+    out["POSS"] = (out["POSS_FOR"] + out["POSS_AGAINST"]) / 2
     out["PLUS_MINUS"] = out["PTS_FOR"] - out["PTS_AGAINST"]
     out["OFF_RTG"] = out["PTS_FOR"] / out["POSS_FOR"].replace(0, np.nan) * 100
     out["DEF_RTG"] = out["PTS_AGAINST"] / out["POSS_AGAINST"].replace(0, np.nan) * 100
     out["NET_RTG"] = out["OFF_RTG"] - out["DEF_RTG"]
     return out.drop(columns=["POSS_FOR", "POSS_AGAINST"]).reset_index()
+
+
+def lineup_stats(pbp, lineups, team, clutch_only=False):
+    """
+    Net rating for every lineup our team used.
+    clutch_only=True counts only clutch minutes (time is still measured correctly,
+    because the math runs on the full game first and filters at the end).
+    """
+    df = _possessions(pbp, lineups, team)
+    if clutch_only:
+        df = df[df["CLUTCH"]]
+    return _summarize(df, "LINEUP")
+
+
+def on_off(pbp, lineups, team, player_id, clutch_only=False):
+    """Team ratings with one player on the floor vs. off it."""
+    df = _possessions(pbp, lineups, team)
+    if clutch_only:
+        df = df[df["CLUTCH"]]
+    df["ON"] = df["LINEUP_IDS"].apply(lambda ids: isinstance(ids, tuple) and player_id in ids)
+    out = _summarize(df, "ON")
+    out["ON"] = out["ON"].map({True: "On the floor", False: "Off the floor"})
+    return out.set_index("ON")
 
 
 def lineup_stats_by_game(pbp, lineups, team, game_id):

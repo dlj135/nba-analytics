@@ -5,6 +5,39 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: League-wide, history, player pages
+
+**Goal:** stop being a Celtics-only tool. Any team, any season, any player.
+
+**Built**
+- `update.py`:
+  - play-by-play and matchups for **all 30 teams** now (matchups: one request per defending team)
+  - `--season 2025-26` to backfill past seasons, `--skip-pbp` for a fast version
+  - play types / matchups swap out just that season's rows, so seasons stack up
+  - database **indexes** (like a book's index) so finding one team's shots stays instant
+- `db.py`: loads only what a page needs (one team, one season, one player) instead of everything.
+- `metrics.py`: on/off ratings for any player.
+- `app.py`:
+  - **Season + Team pickers** in the sidebar. Every tab follows them.
+  - **🔎 Player page** for anyone in the league: shot chart, zones vs. league, eFG% percentile
+    (vs. players with 150+ shots), rolling trends, play types, who guards him and who he guards,
+    on/off for his team, and season-by-season history once past seasons are pulled.
+  - **Compare** works for any two players in the league now.
+  - Defense tab colors flipped: green = opponents shooting worse than usual.
+- Notebooks now filter to Celtics 2026-27 explicitly, since the tables hold everyone.
+
+**Found**
+- Tatum: 486 shots, 50.3% eFG, 24th percentile among high-volume shooters. On/off is basically
+  even (+8.4 on, +8.3 off). Biggest workload: pick-and-roll ball handler (0.92 PPP) and
+  isolation (0.85).
+
+**Gotcha**
+- The shots table used to be Celtics-only, so old notebook queries like `SELECT * FROM shots`
+  would suddenly pull the whole league. Anything reading the database has to say which team
+  and season it wants now.
+
+---
+
 ## 2026-12-18: Clutch, compare, trends, scouting
 
 **First full collector run with everything:** 69,663 shots (all 30 teams), 2,619 play type
