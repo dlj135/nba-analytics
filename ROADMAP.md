@@ -1,14 +1,18 @@
 # Roadmap: nba-analytics
 
-The big picture: **lab** (notebooks, where I find good questions) feeds the
-**factory** (automation that keeps answering them without me), which feeds
-the **showcase** (stuff people can see and use).
+**The goal:** NBA Lab becomes the one place to go for basketball knowledge: every team,
+player and game, plus the business around it (salaries, the draft, fantasy). Useful, clear
+and good-looking enough that there's no reason to google a stat or open a box score anywhere
+else. Full vision and working agreement: [CLAUDE.md](CLAUDE.md).
+
+How it fits together: the **lab** (notebooks, where good questions get found) feeds the
+**factory** (automation that keeps answering them), which feeds the **showcase** (the app).
 
 `[x]` done, `[ ]` not yet. Newest progress also goes in [docs/DEVLOG.md](docs/DEVLOG.md).
 
 ## Rules of the road
 
-1. **Every session ends with a DEVLOG entry and a push.** Future me should never have to guess.
+1. **Every session ends with the docs updated and a push:** DEVLOG entry, ROADMAP boxes, `CLAUDE.md` "Current state", `docs/DATA.md` if tables changed. Nobody should ever have to guess.
 2. **One question per notebook.** If a notebook starts answering two things, split it.
 3. **Data is never edited by hand.** Everything in `data/` can be rebuilt by running `update.py`.
 4. **New ideas go to the parking lot first,** not straight into the build. Finish what's open.
@@ -22,7 +26,7 @@ the **showcase** (stuff people can see and use).
 - [x] Mac: Git, Python 3.15, `.venv`, `nba_api` + `pandas` + `matplotlib`
 - [x] First commit and push (personal access token in Keychain)
 - [x] Jupyter Lab installed
-- [ ] Home PC set up (clone, venv, `pip install -r requirements.txt`)
+- [x] Home PC set up (clone, venv, `pip install -r requirements.txt`): 2026-12-18
 - [ ] VS Code on both machines
 
 ## Phase 1: Explore (the lab)
@@ -33,11 +37,11 @@ the **showcase** (stuff people can see and use).
 - [ ] How Boston does against good teams vs. bad teams
 - [ ] Back-to-backs: does the second night hurt?
 - [x] Points per shot by zone (left corner 3 = 1.40, mid-range = 0.80)
-- [ ] **The Corner Mystery** (`notebooks/corners.ipynb`): why is Boston 46.5% from the left corner but 36.1% from the right?
+- [x] **The Corner Mystery** (`notebooks/corners.ipynb`): why is Boston 46.5% from the left corner but 36.1% from the right? Verdict: a lead, not a conclusion
 - [x] **Who Sets Up the Corners?** (`notebooks/assists.ipynb`): match shots to play-by-play, find the passer on every corner make
 - [x] **The Pritchard Effect** (`notebooks/lineups.ipynb`): corner threes with each player on vs. off the floor. Verdict: not Pritchard, it's the starters' cold right corner
 - [ ] Starters' right corner deep dive
-- [ ] Draft post: "How I almost fooled myself" (corner mystery write-up)
+- [ ] Write-up: "How I almost fooled myself" (corner mystery). Optional, not a priority
 
 ## Phase 2: Data foundation (the factory)
 - [x] `update.py` collector: every team, every game, saved to SQLite, skips duplicates
@@ -50,9 +54,10 @@ the **showcase** (stuff people can see and use).
 ## Phase 3: Visuals
 - [x] Shot chart drawn on a real court diagram (`notebooks/shot_chart.ipynb`)
 - [x] `court.py`: court drawing as a reusable module
-- [ ] Shot chart polish: hexbin/heat map, league-average comparison, export as image for posting
+- [x] League-average comparison + image export
+- [ ] Heat maps (hexbin) as an option on shot charts
 - [x] Lineup comparison (net rating leaderboard)
-- [ ] Rolling trends (last 10 games, not just season averages)
+- [x] Rolling trends (Player page)
 
 ## Phase 4: The showcase
 - [x] Streamlit dashboard v1 (`app.py`): Season, Shot Chart, Lineups on/off, Players tabs + a refresh button
@@ -61,11 +66,10 @@ the **showcase** (stuff people can see and use).
 - [x] Player vs player side by side (Compare tab)
 - [x] Rolling 10-game trends (Players tab)
 - [x] Scouting report (pick an opponent: ratings + NBA ranks, keys to the game, biggest danger, how they shoot, who shoots)
-- [ ] Export a scouting report as a PDF / image to share
+- [x] Export a scouting report (HTML, print to PDF)
 - [ ] Opponent lineups and play types by player for scouting
-- [ ] Auto-generated recap after every game
+- [x] Auto-generated recap for every game (Game tab)
 - [ ] Alerts (Discord/email) when something unusual happens
-- [ ] First LinkedIn post
 
 ## Phase 4.5: League-wide (the big product moves)
 - [x] **Any team:** team + season pickers, every tab works for all 30 teams
@@ -74,7 +78,8 @@ the **showcase** (stuff people can see and use).
 - [x] Data dictionary (`docs/DATA.md`)
 - [x] Backfill 2025-26 (full season: 1,230 games, checked)
 - [x] Backfill 2024-25 (full season: 1,230 games, checked)
-- [ ] Home PC: clone repo, copy `data/nba.db` over
+- [x] Home PC: repo cloned, collecting 2026-27
+- [ ] Home PC: backfill 2025-26 and 2024-25 (overnight)
 - [x] Dashboard locked to this computer (`.streamlit/config.toml`)
 - [x] **Player pages:** any player in the league, with percentile, trends, play types, matchups, on/off, season-by-season
 - [x] **Shareable exports:** branded 2x PNG on every chart, player card image, downloadable scouting report (HTML/PDF), recap text
@@ -84,6 +89,22 @@ the **showcase** (stuff people can see and use).
 - [x] Glossary tab (net rating, eFG%, PPP, play types, zones, matchups, reading numbers honestly)
 - [ ] League ranks/percentiles next to more numbers
 - [ ] Pre-compute heavy stuff (lineups) so big seasons stay fast
+
+## Phase 4.6: Everyday use (make it the first place to look)
+- [ ] Home page: last night's games, standings, league leaders, today's schedule
+- [ ] Player box scores for every game (points, rebounds, assists...) and player game logs
+- [ ] Global search: type any player or team, jump straight to their page
+- [ ] Mobile-friendly layouts
+- [ ] Faster loads as data grows (pre-computed tables)
+
+## Phase 4.7: Beyond the game
+Public data only, collected responsibly (check terms, go slow, don't republish wholesale).
+- [ ] **Salaries and contracts:** player salaries, team payroll, cap space, contract length
+- [ ] **Draft:** draft history by pick, prospects, mock-draft style tools, draft pick value
+- [ ] **Fantasy:** fantasy points by scoring format, trends, waiver-wire risers, schedule strength
+- [ ] **Injuries and availability:** who's out, games missed, how teams play without them
+- [ ] **Transactions:** trades, signings, waivers, with how the numbers changed after
+- [ ] **Awards and history:** MVP/ROY races, all-time comparisons
 
 ## Phase 5: AI layer
 - [ ] Ask questions in plain English, get answers from my own database
@@ -102,5 +123,4 @@ Ideas that aren't scheduled yet. Throw anything here.
 - A stat I invent and name myself
 - Bench lead protection: when do leads get lost and who's on the floor?
 - Pick-and-roll defense by lineup
-- Clutch performance (last 5 minutes, within 5 points)
 - Connect it to the basketball deckbuilder: real player tendencies as card stats?

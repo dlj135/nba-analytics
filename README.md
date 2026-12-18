@@ -11,7 +11,9 @@ and the notebooks are Celtics case studies.)
 Box scores and standings are easy to find. The interesting stuff isn't:
 which lineups actually win their minutes, where a team gets its best looks,
 what a team does in close games, how two teams match up action by action.
-This project is built to answer those questions directly from the raw data.
+This project is built to answer those questions directly from the raw data,
+and to grow into the one place to go for everything around the league:
+salaries, the draft, fantasy, injuries and more.
 
 ## What you can do with it
 
@@ -41,6 +43,7 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 
 ## Project docs
 
+- **[CLAUDE.md](CLAUDE.md):** the project brief: vision, principles, architecture, current state. Start here.
 - **[ROADMAP.md](ROADMAP.md):** what's done, what's next, where it's headed
 - **[docs/DEVLOG.md](docs/DEVLOG.md):** session-by-session notes: what got built, what got found, what went wrong
 - **[docs/DATA.md](docs/DATA.md):** every table in the database, what's in it, and how it gets updated

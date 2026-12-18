@@ -5,6 +5,34 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Home PC, the bigger vision, CLAUDE.md
+
+**Home PC (Windows)**
+- Cloned with `git clone` (not "Download ZIP": a clone keeps the link to GitHub so it can
+  push and pull). Created `.venv` with `py -m venv .venv`, installed `requirements.txt`.
+  Everything installed cleanly on Windows, including Python 3.15 wheels.
+- "Add Python to PATH" wasn't checked in the installer. Doesn't matter: the `py` launcher
+  works without it, and inside an activated `.venv` plain `python` / `pip` work.
+- Collecting 2026-27 from scratch with `update.py`. Past seasons: run overnight.
+  (Windows has no `caffeinate`: set Sleep to Never, then
+  `python update.py --season 2025-26; python update.py --season 2024-25`.)
+
+**The vision got bigger**
+- NBA Lab should become the one place to go for ball knowledge: user-friendly, visually
+  appealing, accessible. Posting it is not the main goal; growing it is.
+- Beyond the game: salaries, draft, fantasy, injuries, transactions, awards. New ROADMAP
+  phases 4.6 (everyday use) and 4.7 (beyond the game).
+
+**New: `CLAUDE.md`, the project brief**
+- One file with the vision, principles, working agreement, machines, architecture, current
+  state and known gotchas. Start of any session: "read CLAUDE.md, ROADMAP and DEVLOG."
+- Named `CLAUDE.md` on purpose: Claude Code reads that file automatically when it opens a
+  project, so it's ready for Phase 5.
+- ROADMAP cleanup: checked off work that was already done (trends, recaps, scouting export,
+  corner verdict, PC setup).
+
+---
+
 ## 2026-12-18: Exports, recaps, glossary
 
 **Built**
