@@ -35,7 +35,9 @@ the **showcase** (stuff people can see and use).
 - [x] Points per shot by zone (left corner 3 = 1.40, mid-range = 0.80)
 - [ ] **The Corner Mystery** (`notebooks/corners.ipynb`): why is Boston 46.5% from the left corner but 36.1% from the right?
 - [x] **Who Sets Up the Corners?** (`notebooks/assists.ipynb`): match shots to play-by-play, find the passer on every corner make
-- [ ] **The Pritchard Effect** (`notebooks/lineups.ipynb`): corner threes with each player on vs. off the floor
+- [x] **The Pritchard Effect** (`notebooks/lineups.ipynb`): corner threes with each player on vs. off the floor. Verdict: not Pritchard, it's the starters' cold right corner
+- [ ] Starters' right corner deep dive
+- [ ] Draft post: "How I almost fooled myself" (corner mystery write-up)
 
 ## Phase 2: Data foundation (the factory)
 - [x] `update.py` collector: every team, every game, saved to SQLite, skips duplicates

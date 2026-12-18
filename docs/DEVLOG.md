@@ -20,6 +20,14 @@ Newest at the top.
 - 98.5% of left-corner makes and 94.2% of right-corner makes are assisted.
 - Pritchard assists lean hard left (15 vs 6), George leans right (7 vs 12), Tatum is even.
 
+**Found (lineups)**
+- The Pritchard theory flipped. Corner threes with Pritchard ON: .403 left, .406 right, no gap.
+  With him OFF: .537 left, .320 right, a 21.7-point gap.
+- The gap lives in the starters' minutes (George / Tatum / White / Walsh + a big), and it's
+  mostly a cold right corner, not a hot left one. With Pritchard's units both corners are ~40%.
+- Updated story: left corner hotter -> assists say it's Pritchard -> all shots say it's the
+  starters' cold right corner. Possible first LinkedIn post: "how I almost fooled myself."
+
 **Gotchas**
 - NBA.com writes "González" with the accent in player names but "Gonzalez" without it in the
   sub descriptions. That broke the lineups (only 81% complete) until names were compared
@@ -30,7 +38,13 @@ Newest at the top.
 
 **Learned**
 - Regex: a pattern for pulling text out of text, like the passer from "(Pritchard 3 AST)".
-- Makes-only data (assists) can only tell half the story.
+- Makes-only data (assists) can only tell half the story, and here it told the wrong half.
+- On/off splits get tangled: players who share the floor share numbers.
+
+**Next**
+- Commit this checkpoint.
+- Right corner deep dive for the starters: where exactly are they shooting from, who's passing?
+- Draft the "how I almost fooled myself" post.
 
 ---
 
