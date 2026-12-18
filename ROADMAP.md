@@ -85,7 +85,9 @@ How it fits together: the **lab** (notebooks, where good questions get found) fe
 - [x] **Shareable exports:** branded 2x PNG on every chart, player card image, downloadable scouting report (HTML/PDF), recap text
 - [x] **Game recaps:** scorers, biggest run, comeback / blown lead, lead changes, stat of the night, best lineup
 - [ ] Alerts when something unusual happens (needs automatic updates first)
-- [ ] **Prediction:** win probability, simple projections
+- [x] **Win probability v1:** score + time + home court + pregame strength, logistic regression (`winprob.py`); WP chart, recap lines, comebacks/collapses/drama
+- [ ] Win probability v2: possession, timeouts, fouls (sharpens the last minute)
+- [ ] Pregame predictions for upcoming games (needs the schedule)
 - [x] Glossary tab (net rating, eFG%, PPP, play types, zones, matchups, reading numbers honestly)
 - [ ] League ranks/percentiles next to more numbers
 - [ ] Pre-compute heavy stuff (lineups) so big seasons stay fast

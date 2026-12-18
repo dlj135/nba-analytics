@@ -28,7 +28,7 @@ Box score line for every team in every game (2 rows per game).
 |---|---|
 | `SEASON_ID`, `GAME_ID`, `GAME_DATE` | Which season / game / day |
 | `TEAM_ID`, `TEAM_ABBREVIATION`, `TEAM_NAME` | Whose row this is |
-| `MATCHUP` | `BOS vs. WAS` = home game, `BOS @ WAS` = road game |
+| `MATCHUP` | `BOS vs. WAS` = home game, `BOS @ WAS` = road game. **Quirk:** some home rows read `WAS @ BOS`; use `winprob.is_home()` |
 | `WL`, `PTS`, `PLUS_MINUS` | Result, points, final margin |
 | `FGM`/`FGA`, `FG3M`/`FG3A`, `FTM`/`FTA` | Makes / attempts: all shots, threes, free throws |
 | `OREB`, `DREB`, `REB`, `AST`, `STL`, `BLK`, `TOV`, `PF` | The rest of the box score |
@@ -115,3 +115,4 @@ One row per offensive player / defender pair.
 | Off / def / net rating | `metrics.py` | Points per 100 possessions |
 | Clutch | `metrics.py` | Last 5 min of 4th/OT, score within 5 |
 | League ranks, percentiles | `app.py` | Computed from the tables above |
+| Win probability | `winprob.py` | Logistic regression on lead, time left, home court, pregame strength. Saved to `data/winprob.json` (rebuildable) |

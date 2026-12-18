@@ -23,7 +23,7 @@ Run `streamlit run app.py` and you get **NBA Lab**. Pick any **team** and any
 | Tab | What it shows |
 |---|---|
 | 📊 Season | Record, home/road, offensive/defensive/net rating, every game's margin with a trend line |
-| 🏀 Game | Any game's lead over all 48 minutes, an auto-written **recap** (scorers, biggest run, comebacks, stat of the night), both teams' shot charts, lineup +/- |
+| 🏀 Game | Any game's **win probability** or lead over all 48 minutes, an auto-written **recap** (scorers, biggest run, comebacks, stat of the night), both teams' shot charts, lineup +/- |
 | 🎯 Shot Chart | Every shot, filterable by player, quarter, 2s/3s, home/road, dates. Hover for details. Zone breakdown vs. the league |
 | 👥 Lineups | Net rating for every five-man group, plus an on/off explorer (who's on, who's off, what happens) |
 | 🧠 Schemes | Play types (pick-and-roll, spot-up, isolation...) on offense and defense vs. the league, who runs what, who guards whom |
@@ -56,6 +56,7 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 | `update.py` | **The collector.** Pulls games, shots, play-by-play, Synergy play types and who-guarded-whom matchups for all 30 teams into `data/nba.db`. Safe to run anytime: it only adds what's new. `--season 2025-26` backfills a past season. |
 | `db.py` | Reads from the database one team / season / player at a time, so the app stays fast as the data grows. |
 | `app.py` | **The dashboard.** NBA Lab, run with `streamlit run app.py`. |
+| `winprob.py` | Win probability model. `python winprob.py` trains it and prints how accurate it is. |
 | `metrics.py` | The analyst math: possessions, offensive/defensive/net rating per lineup, score flow, clutch situations. |
 | `lineups.py` | Rebuilds which five players were on the floor for every play, using the substitution log. |
 | `court.py` | Draws an NBA court and shot charts for the notebooks. |

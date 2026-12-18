@@ -11,12 +11,14 @@ import math
 import re
 from datetime import date
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import streamlit as st
 
 import db
+import winprob
 from lineups import build_lineups
 from metrics import game_flow, lineup_stats, on_off, play_context
 
@@ -50,12 +52,36 @@ def _prep_shots(df):
     return df
 
 
+@st.cache_data(show_spinner="Training the win probability model (one time)...")
+def wp_model():
+    return winprob.load_model()
+
+
+def win_probability(pbp, team, season):
+    """Win probability for `team` after every play of its games."""
+    model = wp_model()
+    states = winprob.game_states(pbp, db.all_games(season))
+    if states.empty:
+        return None
+    p_home = winprob.predict(states, model["coef"])
+    we_home = (states["HOME_TEAM"] == team).to_numpy()
+    out = states[["gameId", "actionId", "period", "SECS_LEFT", "description"]].copy()
+    out["WP"] = np.where(we_home, p_home, 1 - p_home)
+    out["US"] = states["scoreHome"].where(we_home, states["scoreAway"])
+    out["THEM"] = states["scoreAway"].where(we_home, states["scoreHome"])
+    elapsed = (2880 - states["SECS_LEFT"]).where(states["period"] <= 4,
+                                                 2880 + (states["period"] - 5) * 300 + (300 - states["SECS_LEFT"]))
+    out["MIN"] = elapsed / 60
+    out["SWING"] = out.groupby("gameId")["WP"].diff().fillna(0)
+    return out
+
+
 @st.cache_data(show_spinner="Loading team...")
 def load_team(team, season):
     teams = db.teams_in(season)
     team_id, team_name = teams[team]
     games = db.team_games(team, season)
-    games["HOME"] = games["MATCHUP"].str.contains("vs.")
+    games["HOME"] = winprob.is_home(games)
     games["OPP"] = games["MATCHUP"].str[-3:]
 
     shots = _prep_shots(db.team_shots(team_id, season))
@@ -63,7 +89,7 @@ def load_team(team, season):
     pbp = db.team_pbp(team, season)
 
     has_pbp = len(pbp) > 0 and pbp["gameId"].nunique() >= max(1, len(games) * 0.9)
-    lineups = flow = lu_season = lu_clutch = None
+    lineups = flow = lu_season = lu_clutch = wp = None
     if len(pbp):
         lineups = build_lineups(pbp, team_id)
         fg = pbp[pbp["isFieldGoal"] == 1].copy()
@@ -86,6 +112,7 @@ def load_team(team, season):
         flow = game_flow(pbp, team)
         lu_season = lineup_stats(pbp, lineups, team)
         lu_clutch = lineup_stats(pbp, lineups, team, clutch_only=True)
+        wp = win_probability(pbp, team, season)
     else:
         shots["ASSISTER"] = None
         shots["LINEUP"] = None
@@ -95,7 +122,7 @@ def load_team(team, season):
     shots["CLUTCH"] = shots["CLUTCH"].fillna(False).astype(bool)
     shots["HOME"] = shots["HTM"] == team
     return dict(team_id=team_id, team_name=team_name, games=games, shots=shots, opp_shots=opp_shots,
-                pbp=pbp, has_pbp=has_pbp, lineups=lineups, flow=flow, lu_season=lu_season, lu_clutch=lu_clutch)
+                pbp=pbp, has_pbp=has_pbp, lineups=lineups, flow=flow, lu_season=lu_season, lu_clutch=lu_clutch, wp=wp)
 
 
 @st.cache_data(show_spinner="Loading league...")
@@ -296,7 +323,7 @@ def player_card(df, name, team_name, season, sl, pct, league_zone):
     return fig
 
 
-def recap(game, flow, gpbp, team, games_season, lineup_game):
+def recap(game, flow, gpbp, team, games_season, lineup_game, gwp=None):
     """Plain-English bullets about one game, built from the numbers."""
     lines = []
     opp_pts = int(game["PTS"] - game["PLUS_MINUS"])
@@ -306,10 +333,14 @@ def recap(game, flow, gpbp, team, games_season, lineup_game):
 
     # comeback / blown lead
     low, high = flow["MARGIN"].min(), flow["MARGIN"].max()
-    if won and low <= -8:
-        lines.append(f"🔄 **Comeback:** came back from down {abs(low):.0f}.")
-    if not won and high >= 8:
-        lines.append(f"😬 **Blown lead:** were up {high:.0f} at one point.")
+    lowest_wp = gwp["WP"].min() if gwp is not None and len(gwp) else None
+    highest_wp = gwp["WP"].max() if gwp is not None and len(gwp) else None
+    if won and (low <= -8 or (lowest_wp is not None and lowest_wp < 0.2)):
+        extra = f", with only a {lowest_wp:.0%} chance to win at their low point" if lowest_wp is not None else ""
+        lines.append(f"🔄 **Comeback:** came back from down {abs(low):.0f}{extra}.")
+    if not won and (high >= 8 or (highest_wp is not None and highest_wp > 0.8)):
+        extra = f", with a {highest_wp:.0%} chance to win at their high point" if highest_wp is not None else ""
+        lines.append(f"😬 **Blown lead:** were up {max(high, 0):.0f}{extra}.")
     signs = flow["MARGIN"].apply(lambda m: (m > 0) - (m < 0))
     signs = signs[signs != 0]
     changes = int((signs != signs.shift()).sum() - 1) if len(signs) else 0
@@ -471,6 +502,32 @@ with tab_season:
     margin.update_layout(height=360, margin=dict(t=10), showlegend=False, yaxis_title="Point margin")
     show(margin, "margin_chart")
 
+    if T["wp"] is not None:
+        st.subheader("Comebacks, collapses and thrillers")
+        per = T["wp"].groupby("gameId").agg(low=("WP", "min"), high=("WP", "max"),
+                                            drama=("SWING", lambda s: s.abs().sum()))
+        gi = games.set_index("GAME_ID")
+        per = per.join(gi[["GAME_DATE", "MATCHUP", "WL", "PTS", "PLUS_MINUS"]], how="inner")
+        per["Result"] = per["WL"] + " " + per["PTS"].astype(str) + "-" + (per["PTS"] - per["PLUS_MINUS"]).astype(int).astype(str)
+        cols = ["GAME_DATE", "MATCHUP", "Result"]
+        k1, k2, k3 = st.columns(3)
+        with k1:
+            st.markdown("**🔄 Best comebacks** (lowest win chance, still won)")
+            st.dataframe(per[per["WL"] == "W"].sort_values("low").head(5)[cols + ["low"]]
+                         .rename(columns={"low": "Low point"}).style.format({"Low point": "{:.0%}"}),
+                         hide_index=True, width="stretch")
+        with k2:
+            st.markdown("**😬 Worst collapses** (highest win chance, still lost)")
+            st.dataframe(per[per["WL"] == "L"].sort_values("high", ascending=False).head(5)[cols + ["high"]]
+                         .rename(columns={"high": "High point"}).style.format({"High point": "{:.0%}"}),
+                         hide_index=True, width="stretch")
+        with k3:
+            st.markdown("**🎢 Most dramatic** (total win probability movement)")
+            st.dataframe(per.sort_values("drama", ascending=False).head(5)[cols + ["drama"]]
+                         .rename(columns={"drama": "Swing"}).style.format({"Swing": "{:.1f}"}),
+                         hide_index=True, width="stretch")
+        st.caption("Open any of these in the 🏀 Game tab to watch the win probability line.")
+
     st.subheader("Game log")
     st.dataframe(
         games.sort_values("GAME_DATE", ascending=False)[
@@ -495,18 +552,41 @@ with tab_game:
         need_pbp(dict(has_pbp=False))
     else:
         st.subheader("How the game went")
-        fig = go.Figure(go.Scatter(
-            x=flow["T"] / 60, y=flow["MARGIN"], mode="lines", line=dict(shape="hv", color=INK, width=2),
-            fill="tozeroy", fillcolor="rgba(42,157,143,0.15)",
-            customdata=flow[["US", "THEM", "period"]],
-            hovertemplate=f"Q%{{customdata[2]}}, %{{x:.1f}} min in<br>{team} %{{customdata[0]:.0f}} - %{{customdata[1]:.0f}}<extra></extra>",
-        ))
-        for q in [12, 24, 36]:
-            fig.add_vline(x=q, line=dict(color="#bbb", dash="dot"))
-        fig.add_hline(y=0, line=dict(color="#888"))
-        fig.update_layout(height=300, margin=dict(t=10), xaxis_title="Minutes into the game",
-                          yaxis_title=f"{team} lead (+) / trail (-)")
-        show(fig, "flow_chart")
+        gwp = T["wp"][T["wp"]["gameId"] == gid] if T["wp"] is not None else pd.DataFrame()
+        view = st.radio("Chart", ["Win probability", "Score margin"], horizontal=True, key="flow_view",
+                        label_visibility="collapsed") if len(gwp) else "Score margin"
+        if view == "Win probability":
+            fig = go.Figure(go.Scatter(
+                x=gwp["MIN"], y=gwp["WP"], mode="lines", line=dict(color=INK, width=2),
+                customdata=gwp[["US", "THEM", "period", "description"]].fillna(""),
+                hovertemplate=(f"<b>{team} %{{y:.0%}}</b><br>Q%{{customdata[2]}}: {team} %{{customdata[0]:.0f}} - "
+                               "%{customdata[1]:.0f}<br>%{customdata[3]}<extra></extra>"),
+            ))
+            fig.add_hrect(y0=0.5, y1=1, fillcolor="rgba(42,157,143,0.08)", line_width=0)
+            fig.add_hrect(y0=0, y1=0.5, fillcolor="rgba(209,73,91,0.06)", line_width=0)
+            for q in [12, 24, 36]:
+                fig.add_vline(x=q, line=dict(color="#bbb", dash="dot"))
+            fig.add_hline(y=0.5, line=dict(color="#888"))
+            fig.update_layout(height=320, margin=dict(t=10), xaxis_title="Minutes into the game",
+                              yaxis=dict(title=f"{team} win probability", tickformat=".0%", range=[0, 1]))
+            show(fig, "wp_chart")
+            swing = gwp.loc[gwp["SWING"].abs().idxmax()]
+            st.caption(f"Biggest single swing: Q{swing['period']}, {swing['description']} "
+                       f"({swing['SWING']:+.0%} for {team}). Hover the line to see every play. "
+                       "How it works: Glossary tab.")
+        else:
+            fig = go.Figure(go.Scatter(
+                x=flow["T"] / 60, y=flow["MARGIN"], mode="lines", line=dict(shape="hv", color=INK, width=2),
+                fill="tozeroy", fillcolor="rgba(42,157,143,0.15)",
+                customdata=flow[["US", "THEM", "period"]],
+                hovertemplate=f"Q%{{customdata[2]}}, %{{x:.1f}} min in<br>{team} %{{customdata[0]:.0f}} - %{{customdata[1]:.0f}}<extra></extra>",
+            ))
+            for q in [12, 24, 36]:
+                fig.add_vline(x=q, line=dict(color="#bbb", dash="dot"))
+            fig.add_hline(y=0, line=dict(color="#888"))
+            fig.update_layout(height=300, margin=dict(t=10), xaxis_title="Minutes into the game",
+                              yaxis_title=f"{team} lead (+) / trail (-)")
+            show(fig, "flow_chart")
         m1, m2, m3 = st.columns(3)
         m1.metric("Final", f"{game['WL']} {game['PTS']}-{int(game['PTS'] - game['PLUS_MINUS'])}")
         m2.metric("Biggest lead", f"{flow['MARGIN'].max():+.0f}")
@@ -515,7 +595,7 @@ with tab_game:
         gpbp = T["pbp"][T["pbp"]["gameId"] == gid]
         lg_game = lineup_stats(gpbp, T["lineups"][T["lineups"]["gameId"] == gid], team)
         st.subheader("📰 Recap")
-        recap_lines = recap(game, flow, gpbp, team, games, lg_game)
+        recap_lines = recap(game, flow, gpbp, team, games, lg_game, gwp)
         st.markdown("\n".join(f"- {line}" for line in recap_lines))
         st.download_button(
             "⬇️ Copy-ready recap (.txt)",
@@ -1164,6 +1244,17 @@ with tab_glossary:
 | **Mid-Range** | Inside the arc, outside the paint |
 | **Corner 3** | The short three from the corners (22 ft) |
 | **Above the Break 3** | Every other three (23.75 ft) |
+
+**Win probability**
+
+| Term | Meaning |
+|---|---|
+| **Win probability** | The chance a team wins from this exact spot: score, time left, home court and how good both teams were coming in. Learned from every play in the database (`winprob.py`). |
+| **Swing** | How much one play moved the win probability. Late, close games have the biggest swings. |
+| **Drama** | All the swings in a game added up. High = lots of back-and-forth. |
+| **Brier score** | How accurate the predictions are: 0 is perfect, 0.25 is a coin flip. Shown when you run `python winprob.py`. |
+
+Not in the model yet: who has the ball, timeouts and fouls. Those matter most in the final minute.
 
 **Matchups**
 

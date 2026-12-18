@@ -282,6 +282,14 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
         step("matchups", matchups)
         add_indexes(conn)
 
+        def win_probability():
+            import winprob
+            print("[winprob] Retraining the win probability model...")
+            winprob.train_and_save(verbose=False)
+            print("[winprob] Done")
+
+        step("winprob", win_probability)
+
         print(f"\nDone in {(time.time() - start) / 60:.1f} min. Database now holds:")
         for table in ["team_games", "shots", "play_by_play", "play_types", "matchups"]:
             try:

@@ -5,6 +5,44 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Win probability v1
+
+**Built**
+- `winprob.py`: for every play, how likely is each team to win from here?
+  - **Inputs:** home team's lead, seconds left, home court, and each team's pregame strength
+    (average margin in earlier games, trusted less early in the season).
+  - **Model:** logistic regression, fit with Newton's method in plain numpy (no new
+    packages). The features are shaped so the model learns basketball sense: a lead counts
+    more as time runs out (`lead / sqrt(minutes left + 1)`); home court and talent matter
+    early and fade late.
+  - `python winprob.py` trains on every game, tests on the newest 20% it never saw,
+    prints accuracy, saves `data/winprob.json`. `update.py` now retrains it every run.
+- App:
+  - **Game tab:** win probability chart (toggle back to score margin), hover shows every
+    play, plus the **biggest single swing** of the game.
+  - **Recap:** comebacks and collapses now say how unlikely they were.
+  - **Season tab:** best comebacks, worst collapses, most dramatic games.
+  - **Glossary:** win probability, swing, drama, Brier score.
+
+**Checked (PC, 2026-27 only: 398 games, 204,433 plays)**
+- Tested on 80 games it never saw: **Brier score 0.158** (coin flip = 0.250).
+- At halftime, the team it favored won **76.5%** of the time.
+- Calibration is decent but a bit overconfident in the 60-90% range. More seasons should
+  help: retrain on the Mac (3 seasons) or after the PC backfill.
+
+**Found**
+- Nov 11 at TOR: Boston's low point was a **14%** chance to win (down 22). Won 98-93.
+- Nov 22 at GSW: Boston had a **90%** chance at their high point. Lost 87-88.
+- Dec 16 vs WAS: biggest swing was a Tatum three in the 4th, **+51%**.
+
+**Gotcha**
+- Found a game where **both** rows say `DEN @ IND`. `MATCHUP` can't always tell home from
+  away, so `winprob.is_home()` also treats a row ending in `@ <own team>` as home. The app
+  uses it now too.
+- Not modeled yet: who has the ball, timeouts, fouls to give. The last minute is roughest.
+
+---
+
 ## 2026-12-18: Home PC, the bigger vision, CLAUDE.md
 
 **Home PC (Windows)**

@@ -77,7 +77,8 @@ it can be is. It's also a learning project: Python, data, SQL, automation, homel
 | `db.py` | All database reads, scoped to one team / season / player. |
 | `lineups.py` | Rebuilds the five players on the floor for every play from the sub log. |
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow. |
-| `app.py` | Streamlit dashboard "NBA Lab": Season, Game (+recap), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster, Player (+card), Compare, Glossary. |
+| `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
+| `app.py` | Streamlit dashboard "NBA Lab": Season (+comebacks/collapses), Game (+win probability, recap), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster, Player (+card), Compare, Glossary. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `notebooks/` | One-question investigations (Celtics case studies). |
 | `docs/` | DEVLOG, DATA (data dictionary), CHEATSHEET. |
@@ -91,10 +92,12 @@ servers, so collection runs from a home or work machine, never a cloud host.
 
 - **Data:** 2024-25, 2025-26, 2026-27 (to date) on the Mac. Home PC is collecting 2026-27
   now; past seasons to be backfilled overnight.
-- **App:** 11 tabs, any team, any season, player pages, exports, recaps, glossary.
-- **Next up (in order):** win probability → homelab + automatic daily updates (unlocks
-  alerts) → player box scores + pre-computing → "beyond the game" data (salaries, draft,
-  fantasy) → AI question box → video tracking.
+- **App:** 11 tabs, any team, any season, player pages, exports, recaps, glossary,
+  win probability (v1).
+- **Next up (in order):** homelab + automatic daily updates (unlocks alerts) → everyday-use
+  features (home page, player box scores, search) → "beyond the game" data (salaries, draft,
+  fantasy) → AI question box → video tracking. Win probability v2 (possession, timeouts)
+  when there's a reason.
 
 ## Known gotchas
 
@@ -103,5 +106,7 @@ servers, so collection runs from a home or work machine, never a cloud host.
 - Names drop accents in sub text ("Gonzalez") but not in `playerName` ("González").
 - Synergy spells `PRRollMan` / `PRRollman` both ways: compare lowercase.
 - Tables hold every team and season: always filter by team and season.
+- `MATCHUP` is usually `BOS vs. NYK` = home, but sometimes the home row reads `NYK @ BOS`.
+  Use `winprob.is_home()`, which checks both.
 - A `.venv` breaks if the folder moves: delete and rebuild it.
 - Two programs writing `nba.db` at once can lock or damage it: one `update.py` at a time.
