@@ -6,9 +6,11 @@ Safe to run as often as you like: rows already in the database get
 skipped, so nothing is duplicated.
 
 What it collects:
-  team_games  every team's box score line for every regular-season game
-  shots       every field goal attempt (made or missed, with court x/y)
-              for the teams listed in SHOT_TEAMS
+  team_games    every team's box score line for every regular-season game
+  shots         every field goal attempt (made or missed, with court x/y)
+                for the teams listed in SHOT_TEAMS
+  play_by_play  every event of every game those teams played
+                (one request per game, only for games not collected yet)
 
 Run it:    python update.py
 Best time: the morning after games, so nothing is still in progress.
@@ -18,11 +20,11 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from nba_api.stats.endpoints import leaguegamefinder, shotchartdetail
+from nba_api.stats.endpoints import leaguegamefinder, playbyplayv3, shotchartdetail
 from nba_api.stats.static import teams
 
 SEASON = "2026-27"
-SHOT_TEAMS = ["BOS"]  # add more abbreviations to collect their shots too
+SHOT_TEAMS = ["BOS"]  # teams to collect shots + play-by-play for. Add more abbreviations anytime.
 
 PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
@@ -52,6 +54,14 @@ def fetch_shots(team_abbr, season):
     ).get_data_frames()[0]
 
 
+def fetch_play_by_play(game_id):
+    """Every event in one game: shots, assists, fouls, subs, timeouts..."""
+    pbp = playbyplayv3.PlayByPlayV3(game_id=game_id).get_data_frames()[0]
+    # keep game IDs as 10-character text ("0022600368") so they match the other tables
+    pbp["gameId"] = pbp["gameId"].astype(str).str.zfill(10)
+    return pbp
+
+
 # ---------- Saving to the database ----------
 
 def append_new(conn, df, table, key_cols):
@@ -67,6 +77,20 @@ def append_new(conn, df, table, key_cols):
     if not new.empty:
         new.to_sql(table, conn, if_exists="append", index=False)
     return len(new)
+
+
+def games_missing_pbp(conn, team_abbrs):
+    """Game IDs for these teams that don't have play-by-play saved yet."""
+    marks = ", ".join("?" for _ in team_abbrs)
+    all_games = [r[0] for r in conn.execute(
+        f"SELECT DISTINCT GAME_ID FROM team_games WHERE TEAM_ABBREVIATION IN ({marks})",
+        team_abbrs,
+    )]
+    try:
+        have = {r[0] for r in conn.execute("SELECT DISTINCT gameId FROM play_by_play")}
+    except sqlite3.OperationalError:  # table doesn't exist yet
+        have = set()
+    return sorted(g for g in all_games if g not in have)
 
 
 def log_run(conn, table, rows_added):
@@ -106,10 +130,29 @@ def main():
             conn.commit()
             print(f"[shots] {abbr}: {added} new shots")
 
+        missing = games_missing_pbp(conn, SHOT_TEAMS)
+        print(f"[pbp] {len(missing)} games need play-by-play")
+        added_total = 0
+        for i, game_id in enumerate(missing, start=1):
+            time.sleep(0.6)
+            try:
+                pbp = fetch_play_by_play(game_id)
+            except Exception as e:  # one flaky game shouldn't kill the whole run
+                print(f"[pbp] {game_id} failed ({type(e).__name__}), will retry next run")
+                continue
+            added_total += append_new(conn, pbp, "play_by_play", ["gameId", "actionNumber"])
+            conn.commit()
+            print(f"[pbp] {i}/{len(missing)} {game_id}: {len(pbp)} events")
+        log_run(conn, "play_by_play", added_total)
+        conn.commit()
+
         print("\nDatabase now holds:")
-        for table in ["team_games", "shots"]:
-            n = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-            print(f"  {table:<11} {n:>6} rows")
+        for table in ["team_games", "shots", "play_by_play"]:
+            try:
+                n = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            except sqlite3.OperationalError:
+                n = 0
+            print(f"  {table:<13} {n:>7} rows")
     finally:
         conn.close()
 

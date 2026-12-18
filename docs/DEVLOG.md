@@ -5,6 +5,35 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Assists and lineups
+
+**Built**
+- Play-by-play collector in `update.py` (13,706 plays from 27 games).
+- `notebooks/assists.ipynb`: matched all 288 corner threes to their play-by-play event (100%)
+  and pulled the passer out of the description text with a regex.
+- `lineups.py`: rebuilds which five Celtics were on the floor for every play, using the
+  substitution log. Checks: 100% of plays have 5 players, and the shooter is in the lineup
+  on 100% of shots.
+- `notebooks/lineups.ipynb`: corner threes with each player on vs. off the floor.
+
+**Found**
+- 98.5% of left-corner makes and 94.2% of right-corner makes are assisted.
+- Pritchard assists lean hard left (15 vs 6), George leans right (7 vs 12), Tatum is even.
+
+**Gotchas**
+- NBA.com writes "González" with the accent in player names but "Gonzalez" without it in the
+  sub descriptions. That broke the lineups (only 81% complete) until names were compared
+  with accents stripped.
+- Play-by-play `actionNumber` isn't unique (a steal shares a number with the turnover).
+  `actionId` is, so lineups use that.
+- Sub rows list the player going OUT in `personId`. The player coming IN is only in the text.
+
+**Learned**
+- Regex: a pattern for pulling text out of text, like the passer from "(Pritchard 3 AST)".
+- Makes-only data (assists) can only tell half the story.
+
+---
+
 ## 2026-12-18: The Corner Mystery
 
 **Found**

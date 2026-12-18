@@ -24,7 +24,8 @@ data, Python, automation, AI, and a lot more basketball.
 
 | Path | What it is |
 |---|---|
-| `update.py` | **The collector.** Pulls every regular-season game (all 30 teams) and saves new ones to `data/nba.db`. Run it whenever. |
+| `update.py` | **The collector.** Pulls games (all 30 teams), Celtics shots, and Celtics play-by-play into `data/nba.db`. Only grabs what's new. Run it whenever. |
+| `court.py` | Draws an NBA court and shot charts. Any notebook can import it. |
 | `first_pull.py` | My very first script. Prints the Celtics' last 10 games. Kept for nostalgia. |
 | `notebooks/` | Jupyter notebooks. This is the lab, where I explore questions. |
 | `data/` | The local database. **Not on GitHub on purpose**: `update.py` can rebuild it anytime. |

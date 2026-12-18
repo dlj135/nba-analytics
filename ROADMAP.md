@@ -34,13 +34,15 @@ the **showcase** (stuff people can see and use).
 - [ ] Back-to-backs: does the second night hurt?
 - [x] Points per shot by zone (left corner 3 = 1.40, mid-range = 0.80)
 - [ ] **The Corner Mystery** (`notebooks/corners.ipynb`): why is Boston 46.5% from the left corner but 36.1% from the right?
+- [x] **Who Sets Up the Corners?** (`notebooks/assists.ipynb`): match shots to play-by-play, find the passer on every corner make
+- [ ] **The Pritchard Effect** (`notebooks/lineups.ipynb`): corner threes with each player on vs. off the floor
 
 ## Phase 2: Data foundation (the factory)
 - [x] `update.py` collector: every team, every game, saved to SQLite, skips duplicates
 - [ ] Player box scores for every game
 - [x] Shot data with court x/y locations (Celtics; add teams via `SHOT_TEAMS`)
-- [ ] Play-by-play
-- [ ] Lineup data (5-man units)
+- [x] Play-by-play (every Celtics game, one request per new game)
+- [x] Lineup data (5-man units): rebuilt from play-by-play subs in `lineups.py`, 100% complete
 - [ ] Run `update.py` automatically every morning (homelab or Mac `launchd`)
 
 ## Phase 3: Visuals
