@@ -55,7 +55,8 @@ the **showcase** (stuff people can see and use).
 - [ ] Rolling trends (last 10 games, not just season averages)
 
 ## Phase 4: The showcase
-- [ ] Streamlit dashboard: pick a player or team, see everything
+- [x] Streamlit dashboard v1 (`app.py`): Season, Shot Chart, Lineups on/off, Players tabs + a refresh button
+- [ ] Dashboard v2 ideas: game-by-game view, compare two players, opponent tab, hexbin heat maps
 - [ ] Auto-generated recap after every Celtics game
 - [ ] Alerts (Discord/email) when something unusual happens
 - [ ] First LinkedIn post

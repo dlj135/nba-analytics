@@ -25,6 +25,8 @@ data, Python, automation, AI, and a lot more basketball.
 | Path | What it is |
 |---|---|
 | `update.py` | **The collector.** Pulls games (all 30 teams), Celtics shots, and Celtics play-by-play into `data/nba.db`. Only grabs what's new. Run it whenever. |
+| `app.py` | **The dashboard.** Point-and-click Celtics Lab: season, shot charts, lineups, players. `streamlit run app.py` |
+| `lineups.py` | Rebuilds who was on the floor for every play from the substitution log. |
 | `court.py` | Draws an NBA court and shot charts. Any notebook can import it. |
 | `first_pull.py` | My very first script. Prints the Celtics' last 10 games. Kept for nostalgia. |
 | `notebooks/` | Jupyter notebooks. This is the lab, where I explore questions. |
@@ -68,7 +70,8 @@ cd ~/Projects/celtics-analytics      # get into the project
 git pull                             # grab whatever I pushed from the other computer
 source .venv/bin/activate            # turn on the environment (Windows: .venv\Scripts\activate)
 python update.py                     # refresh the data
-jupyter lab                          # open the lab
+streamlit run app.py                 # open the dashboard (point and click)
+jupyter lab                          # or open the lab (notebooks, for digging deeper)
 ```
 
 And before I walk away:

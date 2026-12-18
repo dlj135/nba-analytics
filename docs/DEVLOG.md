@@ -5,6 +5,27 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: The dashboard
+
+**Why:** notebooks felt like work. I want something I *want* to open.
+
+**Built**
+- `app.py`: Celtics Lab, a Streamlit dashboard. Run `streamlit run app.py` and it opens in
+  the browser. No code, just clicking:
+  - **Season:** record, home/road, every game's margin with a 5-game trend line, game log.
+  - **Shot Chart:** filter by player, quarter, 2s/3s, home/road, date range. Hover any shot
+    to see who, what kind, when, and who assisted. Zone table colored by points per shot.
+  - **Lineups:** pick who's ON and who's OFF the floor, see every shot in those minutes.
+    The Pritchard on/off thing from the notebook is now two clicks.
+  - **Players:** every Celtic's shooting profile, sortable.
+  - **Pull latest games** button runs the collector from inside the app.
+
+**Learned**
+- Notebooks = the lab (dig into a new question). Dashboard = the showroom (use what I've built).
+- Once a notebook question is answered, it can become a tab in the app.
+
+---
+
 ## 2026-12-18: Assists and lineups
 
 **Built**
