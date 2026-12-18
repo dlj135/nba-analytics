@@ -57,10 +57,12 @@ the **showcase** (stuff people can see and use).
 ## Phase 4: The showcase
 - [x] Streamlit dashboard v1 (`app.py`): Season, Shot Chart, Lineups on/off, Players tabs + a refresh button
 - [x] Dashboard v2: **Game** tab (score flow, shots both teams, lineup +/-), **lineup net rating leaderboard**, **Schemes** tab (Synergy play types O/D vs league, opponent matchup preview, who runs what, who guards whom + switching), **Defense** tab (opponent shots vs Boston vs league), league-average comparison in every zone table
-- [ ] Clutch filter (last 5 min, within 5)
-- [ ] Player vs player side by side
-- [ ] Rolling 10-game trends
-- [ ] Scouting report generator (pick an opponent, get a one-pager)
+- [x] Clutch filter (sidebar switch: last 5 min of 4th/OT, within 5)
+- [x] Player vs player side by side (Compare tab)
+- [x] Rolling 10-game trends (Players tab)
+- [x] Scouting report (pick an opponent: ratings + NBA ranks, keys to the game, biggest danger, how they shoot, who shoots)
+- [ ] Export a scouting report as a PDF / image to share
+- [ ] Opponent lineups and play types by player for scouting
 - [ ] Auto-generated recap after every Celtics game
 - [ ] Alerts (Discord/email) when something unusual happens
 - [ ] First LinkedIn post

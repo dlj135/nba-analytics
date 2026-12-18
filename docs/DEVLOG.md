@@ -5,6 +5,33 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Clutch, compare, trends, scouting
+
+**First full collector run with everything:** 69,663 shots (all 30 teams), 2,619 play type
+rows, 4,377 matchup rows. Every step worked first try.
+
+**Built**
+- **Clutch switch** in the sidebar (last 5 minutes of the 4th/OT, within 5). Flips Shot Chart,
+  Lineups (clutch-only net ratings), Players and Compare. Boston: 14 clutch games, 94 shots.
+- **Compare tab:** two players side by side: shooting, shot diet, assisted %, shot charts,
+  zone by zone, and how they get their points by play type.
+- **Trends** in the Players tab: rolling 10-game eFG%, 3P% and shot volume vs. the team.
+- **Scouting tab:** pick any opponent and get ratings with NBA ranks (offense, defense, net,
+  pace), past results vs. Boston, auto-written **keys to the game** from play types, the
+  **biggest danger**, their shot chart vs. league, and who takes their shots. Plus a full
+  league table.
+
+**Found**
+- Spurs are #1 in net rating (+9.2). Boston is #4 (+8.4): #8 offense, #2 defense.
+- Boston's defense is 97th percentile against spot-ups and transition.
+- Boston's putbacks are 3rd percentile. Isolation is 21st.
+
+**Gotcha**
+- NBA.com writes the roll man play type as "PRRollMan" in the data but "PRRollman" in the
+  request. Play type names are now matched ignoring capital letters.
+
+---
+
 ## 2026-12-18: Dashboard v2, toward schemes
 
 **Goal:** get from "what happened" to "how they play": actions, matchups, switching, and

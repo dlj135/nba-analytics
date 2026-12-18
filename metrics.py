@@ -3,6 +3,10 @@ metrics.py - turns play-by-play + lineups into analyst numbers.
 
     game_flow(pbp, team_tricode)       score margin over time, every game
     lineup_stats(pbp, lineups, team)   points, possessions, and net rating per 5-man unit
+    play_context(pbp, team)            score + clock situation for every play (clutch or not)
+
+Clutch (the NBA's definition): last 5 minutes of the 4th quarter or overtime,
+with the score within 5 points.
 
 How possessions are counted (the standard estimate analysts use):
     possessions = FGA - offensive rebounds + turnovers + 0.44 x FTA
@@ -42,6 +46,13 @@ def _with_scores(pbp, team):
         df[col] = df.groupby("gameId")[col].ffill().fillna(0)
     df["US"] = np.where(df["WE_ARE_HOME"], df["scoreHome"], df["scoreAway"])
     df["THEM"] = np.where(df["WE_ARE_HOME"], df["scoreAway"], df["scoreHome"])
+    # score BEFORE this play happened (what the players were facing)
+    df["MARGIN_BEFORE"] = (
+        df.groupby("gameId")["US"].shift(1).fillna(0) - df.groupby("gameId")["THEM"].shift(1).fillna(0)
+    )
+    secs_left = df["clock"].str.extract(r"PT(\d+)M([\d.]+)S").astype(float)
+    df["SECS_LEFT"] = secs_left[0] * 60 + secs_left[1]
+    df["CLUTCH"] = (df["period"] >= 4) & (df["SECS_LEFT"] <= 300) & (df["MARGIN_BEFORE"].abs() <= 5)
     df["OPP"] = df["gameId"].map(
         df[(df["teamTricode"] != team) & (df["teamTricode"] != "")]
         .groupby("gameId")["teamTricode"].agg(lambda s: s.mode().iloc[0])
@@ -57,9 +68,17 @@ def game_flow(pbp, team):
     return flow.drop_duplicates(["gameId", "US", "THEM"])
 
 
-def lineup_stats(pbp, lineups, team):
+def play_context(pbp, team):
+    """gameId, actionId, margin before the play, seconds left in the period, clutch yes/no."""
+    df = _with_scores(pbp, team)
+    return df[["gameId", "actionId", "MARGIN_BEFORE", "SECS_LEFT", "CLUTCH"]]
+
+
+def lineup_stats(pbp, lineups, team, clutch_only=False):
     """
     Net rating for every lineup our team used.
+    clutch_only=True counts only clutch minutes (time is still measured correctly,
+    because the math runs on the full game first and filters at the end).
 
     Returns one row per lineup: minutes, points for/against, possessions,
     offensive / defensive / net rating, plus/minus.
@@ -90,6 +109,8 @@ def lineup_stats(pbp, lineups, team):
     df["POSS_US"] = (ours & is_fga) * 1.0 - (ours & is_oreb) + (ours & is_tov) + 0.44 * (ours & is_fta)
     df["POSS_THEM"] = (theirs & is_fga) * 1.0 - (theirs & is_oreb) + (theirs & is_tov) + 0.44 * (theirs & is_fta)
 
+    if clutch_only:
+        df = df[df["CLUTCH"]]
     out = df.groupby("LINEUP").agg(
         MIN=("SECS", lambda s: s.sum() / 60),
         PTS_FOR=("PTS_US", "sum"),
