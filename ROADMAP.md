@@ -72,7 +72,9 @@ the **showcase** (stuff people can see and use).
 - [x] **History:** `update.py --season` backfills past seasons; season picker in the app
 - [x] Renamed: celtics-analytics → **nba-analytics**, Celtics Lab → **NBA Lab**
 - [x] Data dictionary (`docs/DATA.md`)
-- [ ] Backfill 2025-26 and 2024-25 (run it, then check the numbers look right)
+- [x] Backfill 2025-26 (full season: 1,230 games, checked)
+- [ ] Backfill 2024-25
+- [x] Dashboard locked to this computer (`.streamlit/config.toml`)
 - [x] **Player pages:** any player in the league, with percentile, trends, play types, matchups, on/off, season-by-season
 - [ ] **Shareable exports:** one-click branded image of a chart / scouting report
 - [ ] **Automatic storytelling:** post-game recap, stat of the night, alerts

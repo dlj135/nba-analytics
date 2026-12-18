@@ -1,0 +1,10 @@
+# Streamlit settings for this project.
+
+[server]
+# Only this computer can open the dashboard. Without this, anyone on the same
+# Wi-Fi (work, coffee shop) could open it at the "Network URL" Streamlit prints.
+address = "localhost"
+
+[browser]
+# Don't send anonymous usage stats to Streamlit.
+gatherUsageStats = false

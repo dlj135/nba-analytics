@@ -5,6 +5,24 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Backfilled 2025-26, locked the dashboard to this computer
+
+**Data**
+- `python update.py --season 2025-26` ran clean in about 34 minutes, no failures:
+  1,230 games (the full season), 219,160 shots, 621,881 plays (every game),
+  4,024 play type rows, 151,961 matchup rows (all 30 defenses).
+- Database is now about 240 MB with two seasons. Still local only, never on GitHub.
+- Next: `--season 2024-25`.
+
+**Security check**
+- No secrets in the repo: the GitHub token lives in the Mac's Keychain, and `.gitignore`
+  blocks `.env`, `.streamlit/secrets.toml`, `.venv` and `data/`.
+- Fixed: Streamlit was reachable by anyone on the same Wi-Fi (its "Network URL").
+  `.streamlit/config.toml` now limits it to `localhost` and turns off usage stats.
+- Commit emails are public. GitHub's "keep my email private" + a noreply address hides it.
+
+---
+
 ## 2026-12-18: Renamed to nba-analytics
 
 **Why:** it covers all 30 teams now, so "celtics-analytics" undersold it.
