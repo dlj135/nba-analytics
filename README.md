@@ -1,42 +1,58 @@
 # celtics-analytics
 
-My basketball analytics lab. Real NBA data, my own questions, my own tools.
+A basketball analytics lab built on real NBA data. It pulls every shot, play,
+lineup and matchup from NBA.com, stores it locally, and turns it into a
+point-and-click dashboard for digging into how the Celtics actually play.
 
-## Why this exists
+## Why
 
-Google can tell me the Celtics' record. It can't tell me which lineup defends
-the pick-and-roll best, or whether the bench keeps blowing leads in the
-second quarter, or a stat I invented myself. That's the point of this repo:
-**answer the questions nobody's already answered.**
+Box scores and standings are easy to find. The interesting stuff isn't:
+which lineups actually win their minutes, where a team gets its best looks,
+what a team does in close games, how two teams match up action by action.
+This project is built to answer those questions directly from the raw data.
 
-The bigger dream is that this grows into something a front office or a
-basketball game studio would look at and go "who built this?" Pipe dream
-maybe, but every piece here teaches me something real along the way:
-data, Python, automation, AI, and a lot more basketball.
+## What you can do with it
 
-## Where things stand
+Run `streamlit run app.py` and you get **Celtics Lab**:
 
-- **What's done, what's next, where it's going:** [ROADMAP.md](ROADMAP.md)
-- **What happened each session (wins, gotchas, findings):** [docs/DEVLOG.md](docs/DEVLOG.md)
-- **Commands and concepts I keep needing:** [docs/CHEATSHEET.md](docs/CHEATSHEET.md)
+| Tab | What it shows |
+|---|---|
+| 📊 Season | Record, home/road, offensive/defensive/net rating, every game's margin with a trend line |
+| 🏀 Game | Any game's lead over all 48 minutes, both teams' shot charts, lineup +/- that night |
+| 🎯 Shot Chart | Every shot, filterable by player, quarter, 2s/3s, home/road, dates. Hover for details. Zone breakdown vs. the league |
+| 👥 Lineups | Net rating for every five-man group, plus an on/off explorer (who's on, who's off, what happens) |
+| 🧠 Schemes | Play types (pick-and-roll, spot-up, isolation...) on offense and defense vs. the league, who runs what, who guards whom |
+| 📋 Scouting | Pick an opponent: ratings and NBA ranks, keys to the game, biggest danger, how they shoot |
+| 🛡️ Defense | Every shot opponents took against Boston, zone by zone vs. the league |
+| 🧑 Players | Shooting profiles for every Celtic, rolling 10-game trends |
+| ⚔️ Compare | Two players side by side |
+
+There's also a **clutch switch** in the sidebar (last 5 minutes, within 5 points)
+and a **Pull latest games** button to refresh the data without leaving the app.
+
+## Project docs
+
+- **[ROADMAP.md](ROADMAP.md):** what's done, what's next, where it's headed
+- **[docs/DEVLOG.md](docs/DEVLOG.md):** session-by-session notes: what got built, what got found, what went wrong
+- **[docs/CHEATSHEET.md](docs/CHEATSHEET.md):** Git, Python, Jupyter and pandas basics used in this project
 
 ## What's in here
 
 | Path | What it is |
 |---|---|
-| `update.py` | **The collector.** Pulls games and shots (all 30 teams), Celtics play-by-play, Synergy play types, and who-guarded-whom matchups into `data/nba.db`. Run it whenever. |
-| `app.py` | **The dashboard.** Point-and-click Celtics Lab: Season, Game, Shot Chart, Lineups, Schemes, Scouting, Defense, Players, Compare, plus a clutch-only switch. `streamlit run app.py` |
-| `metrics.py` | Analyst math: possessions, offensive/defensive/net rating per lineup, score flow per game. |
-| `lineups.py` | Rebuilds who was on the floor for every play from the substitution log. |
-| `court.py` | Draws an NBA court and shot charts. Any notebook can import it. |
-| `first_pull.py` | My very first script. Prints the Celtics' last 10 games. Kept for nostalgia. |
-| `notebooks/` | Jupyter notebooks. This is the lab, where I explore questions. |
-| `data/` | The local database. **Not on GitHub on purpose**: `update.py` can rebuild it anytime. |
-| `requirements.txt` | Every Python package this project needs, with exact versions. |
+| `update.py` | **The collector.** Pulls games and shots (all 30 teams), Celtics play-by-play, Synergy play types, and who-guarded-whom matchups into `data/nba.db`. Safe to run anytime: it only adds what's new. |
+| `app.py` | **The dashboard.** Celtics Lab, run with `streamlit run app.py`. |
+| `metrics.py` | The analyst math: possessions, offensive/defensive/net rating per lineup, score flow, clutch situations. |
+| `lineups.py` | Rebuilds which five players were on the floor for every play, using the substitution log. |
+| `court.py` | Draws an NBA court and shot charts for the notebooks. |
+| `notebooks/` | Jupyter notebooks for deeper, one-question investigations (like the corner three mystery). |
+| `first_pull.py` | The project's very first script. Prints the Celtics' last 10 games. |
+| `data/` | The local database. **Not on GitHub on purpose:** `update.py` rebuilds it anytime. |
+| `requirements.txt` | Every Python package the project needs, with exact versions. |
 
-## Setting up a new computer
+## Setup
 
-You do this once per machine.
+Once per computer.
 
 1. Install **Git** and **Python 3** (python.org).
 2. Clone the repo and go into it:
@@ -44,7 +60,7 @@ You do this once per machine.
    git clone https://github.com/dlj135/celtics-analytics.git
    cd celtics-analytics
    ```
-3. Make the project's private Python environment and install everything:
+3. Create the project's Python environment and install everything:
 
    **Mac**
    ```
@@ -58,33 +74,38 @@ You do this once per machine.
    .venv\Scripts\activate
    pip install -r requirements.txt
    ```
-4. Build the database: `python update.py`
+4. Build the database: `python update.py` (a few minutes the first time)
 
-The first `git push` on a new machine asks for a username and password.
-The password is a **GitHub personal access token**, not my real password
+The first `git push` from a new machine asks for a username and password.
+The password is a **GitHub personal access token**, not an account password
 (GitHub > Settings > Developer settings > Fine-grained tokens, Contents: Read and write).
 
-## Every session
+## Day to day
 
 ```
-cd ~/Projects/celtics-analytics      # get into the project
-git pull                             # grab whatever I pushed from the other computer
+cd ~/Projects/celtics-analytics      # into the project
+git pull                             # grab changes pushed from another computer
 source .venv/bin/activate            # turn on the environment (Windows: .venv\Scripts\activate)
 python update.py                     # refresh the data
-streamlit run app.py                 # open the dashboard (point and click)
-jupyter lab                          # or open the lab (notebooks, for digging deeper)
+streamlit run app.py                 # open the dashboard
+jupyter lab                          # or open the notebooks for deeper digging
 ```
 
-And before I walk away:
+Before closing up:
 
 ```
 git add .
-git commit -m "what I did"
-git push                             # don't forget this one
+git commit -m "what changed"
+git push
 ```
 
-## Data source
+## Data
 
 Everything comes from NBA.com's stats site through the
 [`nba_api`](https://github.com/swar/nba_api) Python package. Free, no key
-needed. It can be slow or flaky sometimes, so if a pull times out, run it again.
+needed. NBA.com can be slow or flaky, so if a pull times out, just run it again.
+
+A note on what public data can and can't do: shot locations, play-by-play,
+play types and matchups are all public. Full player positioning and spacing
+(where all 10 players are on every frame) comes from optical tracking that
+isn't public. That piece is on the roadmap as a computer vision project.
