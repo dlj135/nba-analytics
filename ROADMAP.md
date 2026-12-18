@@ -1,0 +1,64 @@
+# Roadmap
+
+The big picture: **lab** (notebooks, where I find good questions) feeds the
+**factory** (automation that keeps answering them without me), which feeds
+the **showcase** (stuff people can see and use).
+
+`[x]` done, `[ ]` not yet. Newest progress also goes in [docs/DEVLOG.md](docs/DEVLOG.md).
+
+---
+
+## Phase 0: Setup
+- [x] GitHub repo with README and Python `.gitignore`
+- [x] Mac: Git, Python 3.15, `.venv`, `nba_api` + `pandas` + `matplotlib`
+- [x] First commit and push (personal access token in Keychain)
+- [x] Jupyter Lab installed
+- [ ] Home PC set up (clone, venv, `pip install -r requirements.txt`)
+- [ ] VS Code on both machines
+
+## Phase 1: Explore (the lab)
+- [x] First data pull: Celtics' last 10 games
+- [x] Notebook: home vs. road
+- [ ] Home vs. road three-point shooting (`FG3_PCT`)
+- [ ] Notebook reading from the database instead of NBA.com
+- [ ] How Boston does against good teams vs. bad teams
+- [ ] Back-to-backs: does the second night hurt?
+
+## Phase 2: Data foundation (the factory)
+- [x] `update.py` collector: every team, every game, saved to SQLite, skips duplicates
+- [ ] Player box scores for every game
+- [ ] Shot data with court x/y locations
+- [ ] Play-by-play
+- [ ] Lineup data (5-man units)
+- [ ] Run `update.py` automatically every morning (homelab or Mac `launchd`)
+
+## Phase 3: Visuals
+- [ ] Shot chart drawn on a real court diagram
+- [ ] Lineup comparison chart
+- [ ] Rolling trends (last 10 games, not just season averages)
+
+## Phase 4: The showcase
+- [ ] Streamlit dashboard: pick a player or team, see everything
+- [ ] Auto-generated recap after every Celtics game
+- [ ] Alerts (Discord/email) when something unusual happens
+- [ ] First LinkedIn post
+
+## Phase 5: AI layer
+- [ ] Ask questions in plain English, get answers from my own database
+- [ ] Bring in Claude Code as a coding partner
+
+## Phase 6: Video
+- [ ] Detect players in broadcast footage (YOLO)
+- [ ] Map them onto a 2D court (homography)
+- [ ] Track spacing and movement on real possessions
+
+---
+
+## Idea parking lot
+Ideas that aren't scheduled yet. Throw anything here.
+
+- A stat I invent and name myself
+- Bench lead protection: when do leads get lost and who's on the floor?
+- Pick-and-roll defense by lineup
+- Clutch performance (last 5 minutes, within 5 points)
+- Connect it to the basketball deckbuilder: real player tendencies as card stats?

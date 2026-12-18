@@ -1,0 +1,83 @@
+# Cheatsheet
+
+Stuff I keep needing, plus the *why* so it actually sticks.
+
+## Git: the loop
+
+| Command | What it does |
+|---|---|
+| `git status` | "What's going on?" Run it whenever unsure. Red = changed but not staged. Green = staged. |
+| `git add .` | Stage every change for the next snapshot. |
+| `git commit -m "msg"` | Save a snapshot **on this computer only**. |
+| `git push` | Upload my snapshots to GitHub. |
+| `git pull` | Download the latest from GitHub. |
+
+**Commit vs. push** is the big one. Commit = saving a file on my computer.
+Push = uploading it to the cloud. Pull = downloading it on another computer.
+If I commit at work and forget to push, home can't see it. **Push before leaving.**
+
+`origin` = Git's nickname for the copy on GitHub. `main` = the main branch.
+
+## Python environment
+
+| Command | Why |
+|---|---|
+| `source .venv/bin/activate` | Turn on the project's private Python (Mac). `(.venv)` shows in the prompt. |
+| `.venv\Scripts\activate` | Same, on Windows. |
+| `pip install <package>` | Install into this project only. |
+| `pip freeze > requirements.txt` | Record exact package versions so the other machine can match. |
+| `pip install -r requirements.txt` | Rebuild the environment from that list. |
+
+Why a venv: every project gets its own packages so they never conflict.
+`.venv` is different on Mac vs. Windows, which is why it's in `.gitignore`
+and each machine builds its own.
+
+On Mac, outside a venv, it's `python3`. Inside, plain `python` works.
+
+## Jupyter
+
+- Start: `jupyter lab` (keep that Terminal window open).
+- **Shift+Enter** runs a cell and moves on. Run > Run All Cells does everything.
+- Stop: Ctrl+C in Terminal.
+- Data stays in memory between cells, so I fetch once and explore a bunch.
+- If things get confusing: Kernel > Restart, then Run All.
+
+## pandas basics
+
+```python
+games.columns                         # every column I can use
+games.head(10)                        # first 10 rows
+games[["PTS", "WL"]]                  # just these columns
+games[games["WL"] == "W"]             # just the wins
+games.groupby("HOME").agg(avg=("PTS", "mean"))   # split into groups, summarize each
+```
+
+In `.agg(new_name=("COLUMN", "how"))`: the name is my label, COLUMN is which
+data, "how" is what to do (`mean`, `sum`, `size`, `max`...).
+
+## Reading the database
+
+```python
+import sqlite3, pandas as pd
+conn = sqlite3.connect("../data/nba.db")    # from inside notebooks/
+games = pd.read_sql("SELECT * FROM team_games", conn)
+```
+
+## Terminal
+
+| Command | What it does |
+|---|---|
+| `pwd` | Where am I? |
+| `ls -a` | What's here (including hidden dot-files)? |
+| `cd folder` | Go into a folder. `cd ..` goes up one. |
+| `>` vs `>>` | `>` overwrites a file. `>>` adds to the end. |
+| Ctrl+C | Stop whatever is running. |
+
+## Stat glossary
+
+| Column | Meaning |
+|---|---|
+| `PLUS_MINUS` | Point margin while on the floor (for a team: final margin) |
+| `FG3_PCT` | Three-point percentage |
+| `MIN` | Minutes. Team total is 240 (5 x 48), more with overtime |
+| `vs.` / `@` in MATCHUP | Home / road |
