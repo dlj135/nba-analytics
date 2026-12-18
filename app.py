@@ -8,9 +8,12 @@ Run it:   streamlit run app.py
 Stop it:  Ctrl+C in Terminal
 """
 import math
+import re
+from datetime import date
 
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 import db
@@ -156,7 +159,7 @@ def _arc(cx, cy, r, start_deg, end_deg, steps=60):
     return "M " + " L ".join(pts)
 
 
-def court_figure(height=620):
+def court_shapes(xref="x", yref="y"):
     line = dict(color="#555", width=1.5)
     shapes = [
         dict(type="rect", x0=-250, y0=-47.5, x1=250, y1=422.5, line=line),            # boundary
@@ -171,6 +174,11 @@ def court_figure(height=620):
         dict(type="path", path=_arc(0, 142.5, 60, 0, 180), line=line),                # free throw circle
         dict(type="path", path=_arc(0, 422.5, 60, 180, 360), line=line),              # center circle
     ]
+    return [dict(sh, xref=xref, yref=yref) for sh in shapes]
+
+
+def court_figure(height=620):
+    shapes = court_shapes()
     fig = go.Figure()
     fig.update_layout(
         shapes=shapes, height=height, margin=dict(l=10, r=10, t=10, b=10),
@@ -200,6 +208,23 @@ def shot_chart(df, height=620):
     return fig
 
 
+BRAND = "NBA Lab · github.com/dlj135/nba-analytics"
+
+
+def show(fig, key, filename=None, brand=True):
+    """Show a chart with a branded, high-res PNG download (the camera icon in its toolbar)."""
+    if brand:
+        fig.add_annotation(text=BRAND, xref="paper", yref="paper", x=1, y=1.0, xanchor="right", yanchor="bottom",
+                           showarrow=False, font=dict(size=10, color="#999"))
+    top = fig.layout.margin.t if fig.layout.margin and fig.layout.margin.t is not None else 30
+    fig.update_layout(margin=dict(t=max(top, 30)))
+    name = filename or f"nba-lab_{key}"
+    st.plotly_chart(fig, width="stretch", key=key, config={
+        "displaylogo": False,
+        "toImageButtonOptions": {"format": "png", "scale": 2, "filename": re.sub(r"[^A-Za-z0-9_-]+", "_", name)},
+    })
+
+
 def zone_table(df, league_zone=None, defense=False):
     """Shots by zone. With league numbers: league FG% and the difference."""
     z = df.groupby("SHOT_ZONE_BASIC").agg(
@@ -227,6 +252,126 @@ def shooting_line(df):
     return dict(FGA=len(df), FG=df["SHOT_MADE_FLAG"].mean() if len(df) else float("nan"),
                 FG3A=len(threes), FG3=threes["SHOT_MADE_FLAG"].mean() if len(threes) else float("nan"),
                 EFG=efg, PPS=(df["SHOT_MADE_FLAG"] * df["VALUE"]).mean() if len(df) else float("nan"))
+
+
+def player_card(df, name, team_name, season, sl, pct, league_zone):
+    """One shareable image: shot chart on the left, zone efficiency vs. league on the right."""
+    fig = make_subplots(rows=1, cols=2, column_widths=[0.56, 0.44], horizontal_spacing=0.08,
+                        subplot_titles=("Every shot", "FG% by zone vs. league"))
+    for made, label, color, symbol in [(0, "Miss", RED, "x"), (1, "Make", GREEN, "circle")]:
+        part = df[df["SHOT_MADE_FLAG"] == made]
+        fig.add_trace(go.Scatter(x=part["LOC_X"], y=part["LOC_Y"], mode="markers", name=label,
+                                 marker=dict(color=color, symbol=symbol, size=6, opacity=0.6),
+                                 hoverinfo="skip"), row=1, col=1)
+    fig.update_layout(shapes=court_shapes("x", "y"))
+    fig.update_xaxes(range=[-255, 255], visible=False, row=1, col=1)
+    fig.update_yaxes(range=[-52, 427], visible=False, scaleanchor="x", row=1, col=1)
+
+    order = ["Restricted Area", "In The Paint (Non-RA)", "Mid-Range", "Left Corner 3", "Right Corner 3", "Above the Break 3"]
+    z = df.groupby("SHOT_ZONE_BASIC")["SHOT_MADE_FLAG"].agg(["size", "mean"]).reindex(order).dropna()
+    lg = league_zone.reindex(z.index) if league_zone is not None else None
+    colors = [GREEN if lg is None or m >= l else RED for m, l in zip(z["mean"], lg if lg is not None else z["mean"])]
+    fig.add_trace(go.Bar(y=z.index, x=z["mean"], orientation="h", marker_color=colors, showlegend=False,
+                         text=[f"{m:.0%} ({int(n)} shots)" for m, n in zip(z["mean"], z["size"])],
+                         textposition="inside", insidetextanchor="start", textfont=dict(color="white", size=13),
+                         hoverinfo="skip"), row=1, col=2)
+    if lg is not None:
+        fig.add_trace(go.Scatter(y=z.index, x=lg, mode="markers", name="League avg",
+                                 marker=dict(symbol="line-ns", size=16, line=dict(width=3, color=INK)),
+                                 hoverinfo="skip"), row=1, col=2)
+    fig.update_xaxes(range=[0, 0.9], tickformat=".0%", row=1, col=2)
+    fig.update_yaxes(autorange="reversed", row=1, col=2)
+
+    pct_txt = f" · eFG% better than {pct:.0%} of high-volume shooters" if pct is not None else ""
+    fig.update_layout(
+        title=dict(text=f"<b>{name}</b> · {team_name} · {season}<br>"
+                        f"<span style='font-size:14px'>{sl['FGA']} shots · {sl['FG']:.1%} FG · "
+                        f"{sl['FG3']:.1%} 3P · {sl['EFG']:.1%} eFG · {sl['PPS']:.2f} pts/shot{pct_txt}</span>",
+                   x=0.01, font=dict(size=22)),
+        height=620, margin=dict(t=110, l=20, r=40, b=40), plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="white",
+        legend=dict(orientation="h", y=-0.03, x=0.0),
+    )
+    fig.add_annotation(text=BRAND, xref="paper", yref="paper", x=1, y=-0.06, xanchor="right", yanchor="top",
+                       showarrow=False, font=dict(size=11, color="#999"))
+    return fig
+
+
+def recap(game, flow, gpbp, team, games_season, lineup_game):
+    """Plain-English bullets about one game, built from the numbers."""
+    lines = []
+    opp_pts = int(game["PTS"] - game["PLUS_MINUS"])
+    opp = game["OPP"]
+    won = game["WL"] == "W"
+    lines.append(f"**{'Won' if won else 'Lost'} {game['PTS']}-{opp_pts}** {'vs.' if game['HOME'] else 'at'} {opp}.")
+
+    # comeback / blown lead
+    low, high = flow["MARGIN"].min(), flow["MARGIN"].max()
+    if won and low <= -8:
+        lines.append(f"🔄 **Comeback:** came back from down {abs(low):.0f}.")
+    if not won and high >= 8:
+        lines.append(f"😬 **Blown lead:** were up {high:.0f} at one point.")
+    signs = flow["MARGIN"].apply(lambda m: (m > 0) - (m < 0))
+    signs = signs[signs != 0]
+    changes = int((signs != signs.shift()).sum() - 1) if len(signs) else 0
+    if changes >= 8:
+        lines.append(f"🎢 **Back and forth:** {changes} lead changes.")
+
+    # biggest run
+    best = (0, 0, None, None)  # (pts, allowed, who, period)
+    run_us = run_them = 0
+    start_period = None
+    prev_us = prev_them = 0
+    for r in flow.itertuples():
+        d_us, d_them = r.US - prev_us, r.THEM - prev_them
+        prev_us, prev_them = r.US, r.THEM
+        if d_us > 0 and d_them == 0:
+            if run_us == 0:
+                start_period = r.period
+            run_us += d_us
+            run_them = 0
+            if run_us > best[0]:
+                best = (run_us, 0, team, start_period)
+        elif d_them > 0 and d_us == 0:
+            if run_them == 0:
+                start_period = r.period
+            run_them += d_them
+            run_us = 0
+            if run_them > best[0]:
+                best = (run_them, 0, opp, start_period)
+    if best[0] >= 8:
+        lines.append(f"🔥 **Biggest run:** {best[2]} went on a {best[0]:.0f}-0 run in Q{best[3]}.")
+
+    # top scorers (from the running point totals in play-by-play descriptions)
+    pts = gpbp.assign(P=gpbp["description"].str.extract(r"\((\d+) PTS\)")[0].astype(float))
+    pts = pts.dropna(subset=["P"]).groupby(["teamTricode", "playerName"])["P"].max().reset_index()
+    ours = pts[pts["teamTricode"] == team].sort_values("P", ascending=False).head(3)
+    theirs = pts[pts["teamTricode"] != team].sort_values("P", ascending=False).head(1)
+    if len(ours):
+        lines.append("🏀 **Leading scorers:** " + ", ".join(f"{r.playerName} {r.P:.0f}" for r in ours.itertuples())
+                     + (f". {opp}'s best: {theirs.iloc[0]['playerName']} {theirs.iloc[0]['P']:.0f}." if len(theirs) else "."))
+
+    # stat of the night: which team stat was furthest from the season norm
+    best_stat, best_z = None, 0
+    for col, label, fmt, good_high in [("FG3_PCT", "3-point shooting", "{:.1%}", True), ("FG_PCT", "FG%", "{:.1%}", True),
+                                       ("TOV", "turnovers", "{:.0f}", False), ("AST", "assists", "{:.0f}", True),
+                                       ("REB", "rebounds", "{:.0f}", True), ("FG3A", "3-point attempts", "{:.0f}", True)]:
+        mu, sd = games_season[col].mean(), games_season[col].std()
+        if sd and sd > 0:
+            z = (game[col] - mu) / sd
+            if abs(z) > abs(best_z):
+                best_z, best_stat = z, (label, fmt.format(game[col]), fmt.format(mu), z, good_high)
+    if best_stat and abs(best_z) >= 1:
+        label, val, avg, z, good_high = best_stat
+        direction = "way above" if z > 0 else "way below"
+        lines.append(f"📊 **Stat of the night:** {label}: {val}, {direction} their season average of {avg}.")
+
+    # best lineup stint
+    if lineup_game is not None and len(lineup_game):
+        lg_ = lineup_game[lineup_game["MIN"] >= 3].sort_values("PLUS_MINUS", ascending=False)
+        if len(lg_) and lg_.iloc[0]["PLUS_MINUS"] > 0:
+            b = lg_.iloc[0]
+            lines.append(f"👥 **Best lineup:** {b['LINEUP']}: {b['PLUS_MINUS']:+.0f} in {b['MIN']:.0f} minutes.")
+    return lines
 
 
 def small_sample(n, limit=100):
@@ -296,9 +441,9 @@ if CLUTCH:
             f"({shots['GAME_ID'].nunique()} games, {len(shots)} shots). Small samples: a lead, not a verdict.")
 
 tabs = st.tabs(["📊 Season", "🏀 Game", "🎯 Shot Chart", "👥 Lineups", "🧠 Schemes", "📋 Scouting",
-                "🛡️ Defense", "🧑 Roster", "🔎 Player", "⚔️ Compare"])
+                "🛡️ Defense", "🧑 Roster", "🔎 Player", "⚔️ Compare", "📖 Glossary"])
 (tab_season, tab_game, tab_shots, tab_lineups, tab_schemes, tab_scout,
- tab_defense, tab_roster, tab_player, tab_compare) = tabs
+ tab_defense, tab_roster, tab_player, tab_compare, tab_glossary) = tabs
 
 # ---------- Season ----------
 with tab_season:
@@ -324,7 +469,7 @@ with tab_season:
         mode="lines", name="5-game average", line=dict(color=INK, width=2),
     ))
     margin.update_layout(height=360, margin=dict(t=10), showlegend=False, yaxis_title="Point margin")
-    st.plotly_chart(margin, width="stretch", key="margin_chart")
+    show(margin, "margin_chart")
 
     st.subheader("Game log")
     st.dataframe(
@@ -361,11 +506,23 @@ with tab_game:
         fig.add_hline(y=0, line=dict(color="#888"))
         fig.update_layout(height=300, margin=dict(t=10), xaxis_title="Minutes into the game",
                           yaxis_title=f"{team} lead (+) / trail (-)")
-        st.plotly_chart(fig, width="stretch", key="flow_chart")
+        show(fig, "flow_chart")
         m1, m2, m3 = st.columns(3)
         m1.metric("Final", f"{game['WL']} {game['PTS']}-{int(game['PTS'] - game['PLUS_MINUS'])}")
         m2.metric("Biggest lead", f"{flow['MARGIN'].max():+.0f}")
         m3.metric("Biggest deficit", f"{flow['MARGIN'].min():+.0f}")
+
+        gpbp = T["pbp"][T["pbp"]["gameId"] == gid]
+        lg_game = lineup_stats(gpbp, T["lineups"][T["lineups"]["gameId"] == gid], team)
+        st.subheader("📰 Recap")
+        recap_lines = recap(game, flow, gpbp, team, games, lg_game)
+        st.markdown("\n".join(f"- {line}" for line in recap_lines))
+        st.download_button(
+            "⬇️ Copy-ready recap (.txt)",
+            data=f"{team} {game['MATCHUP'].replace(team + ' ', '')} · {game['GAME_DATE']}\n\n"
+                 + "\n".join("- " + re.sub(r"\*\*", "", ln) for ln in recap_lines) + f"\n\n{BRAND}",
+            file_name=f"recap_{team}_{game['GAME_DATE']}.txt", mime="text/plain",
+        )
 
         left, right = st.columns([3, 2])
         with left:
@@ -376,10 +533,10 @@ with tab_game:
                 st.info("No shots for this side yet.")
             else:
                 st.markdown(f"**{gs['SHOT_MADE_FLAG'].sum()}/{len(gs)} ({gs['SHOT_MADE_FLAG'].mean():.1%})**")
-                st.plotly_chart(shot_chart(gs, 520), width="stretch", key="game_shot_chart")
+                show(shot_chart(gs, 520), "game_shot_chart")
         with right:
             st.subheader("Lineups this game")
-            lg = lineup_stats(T["pbp"][T["pbp"]["gameId"] == gid], T["lineups"][T["lineups"]["gameId"] == gid], team)
+            lg = lg_game
             st.dataframe(
                 lg[lg["MIN"] >= 1].sort_values("MIN", ascending=False)[["LINEUP", "MIN", "PTS_FOR", "PTS_AGAINST", "PLUS_MINUS"]]
                 .style.format({"MIN": "{:.1f}", "PTS_FOR": "{:.0f}", "PTS_AGAINST": "{:.0f}", "PLUS_MINUS": "{:+.0f}"})
@@ -417,7 +574,7 @@ with tab_shots:
                 st.info("No shots match those filters.")
             else:
                 st.markdown(f"**{df['SHOT_MADE_FLAG'].sum()}/{len(df)} ({df['SHOT_MADE_FLAG'].mean():.1%})**, hover any shot for details")
-                st.plotly_chart(shot_chart(df), width="stretch", key="shot_tab_chart")
+                show(shot_chart(df), "shot_tab_chart")
         with right:
             if not df.empty:
                 st.markdown("**By zone**: points per shot = FG% x shot value. "
@@ -469,7 +626,7 @@ with tab_lineups:
             m4.metric("Points per shot", f"{a['PPS']:.2f}", f"{a['PPS'] - b_['PPS']:+.2f} vs. all other shots" if len(rest) else None)
             left, right = st.columns([3, 2])
             with left:
-                st.plotly_chart(shot_chart(sel), width="stretch", key="lineup_tab_chart")
+                show(shot_chart(sel), "lineup_tab_chart")
             with right:
                 st.markdown("**By zone**")
                 st.dataframe(zone_table(sel, league_zone), width="stretch")
@@ -508,7 +665,7 @@ with tab_schemes:
                                      marker=dict(symbol="line-ns", size=18, line=dict(width=3, color=INK))))
             fig.update_layout(title=title, height=420, margin=dict(t=40, l=10), xaxis_title="Points per possession",
                               yaxis=dict(autorange="reversed"), legend=dict(orientation="h", y=-0.15))
-            st.plotly_chart(fig, width="stretch", key=key)
+            show(fig, key)
 
         fmt = {"Frequency": "{:.1%}", "PPP": "{:.2f}", "League PPP": "{:.2f}", "Percentile": "{:.0f}"}
         a, b = st.columns(2)
@@ -639,7 +796,7 @@ with tab_scout:
     else:
         left, right = st.columns([3, 2])
         with left:
-            st.plotly_chart(shot_chart(their, 540), width="stretch", key="scout_chart")
+            show(shot_chart(their, 540), "scout_chart")
         with right:
             st.markdown("**By zone vs. the league**")
             st.dataframe(zone_table(their, league_zone), width="stretch")
@@ -652,6 +809,51 @@ with tab_scout:
         st.dataframe(pd.DataFrame(rows).sort_values("Shots", ascending=False).head(8)
                      .style.format({"FG%": "{:.1%}", "3P%": "{:.1%}", "eFG%": "{:.1%}", "Share at rim": "{:.0%}"}, na_rep="-"),
                      hide_index=True, width="stretch")
+
+    # ---- downloadable report ----
+    def _report_html():
+        parts = [f"<h1>Scouting report: {r['TEAM']}</h1>",
+                 f"<p class='sub'>Prepared for {team_name} · {season} · {date.today():%b %d, %Y}</p>",
+                 "<table class='m'><tr>" + "".join(f"<th>{k}</th>" for k in ["Record", "Offense", "Defense", "Net", "Pace"]) + "</tr><tr>"
+                 + f"<td>{r['W']}-{r['GP'] - r['W']}</td><td>{r['ORTG']:.1f} (#{r['ORTG_RANK']})</td>"
+                 + f"<td>{r['DRTG']:.1f} (#{r['DRTG_RANK']})</td><td>{r['NET']:+.1f} (#{r['NET_RANK']})</td>"
+                 + f"<td>{r['PACE']:.1f} (#{r['PACE_RANK']})</td></tr></table>",
+                 f"<p>{team} for comparison: offense {b['ORTG']:.1f} (#{b['ORTG_RANK']}), defense {b['DRTG']:.1f} "
+                 f"(#{b['DRTG_RANK']}), net {b['NET']:+.1f} (#{b['NET_RANK']}).</p>"]
+        if len(h2h):
+            parts.append("<p><b>Already played:</b> " + ", ".join(
+                f"{pd.to_datetime(x.GAME_DATE):%b %d} {x.WL} {x.PTS}-{int(x.PTS - x.PLUS_MINUS)}" for x in h2h.itertuples()) + "</p>")
+        if not L["play_types"].empty:
+            parts.append(f"<h2>Keys to the game</h2><h3>Where {team} should attack</h3><ul>")
+            for play, row in attack.sort_values("score", ascending=False).head(3).iterrows():
+                parts.append(f"<li><b>{play}</b>: {team} scores {bo.loc[play, 'PPP']:.2f} per possession "
+                             f"({row['freq']:.0%} of their offense), {opp} allows {od.loc[play, 'PPP']:.2f}.</li>")
+            parts.append(f"</ul><h3>What {opp} will try to do</h3><ul>")
+            for play, row in oo.sort_values("POSS_PCT", ascending=False).head(3).iterrows():
+                extra = f" {team} allows {bd.loc[play, 'PPP']:.2f}." if play in bd.index else ""
+                parts.append(f"<li><b>{play}</b>: {row['POSS_PCT']:.0%} of their offense at {row['PPP']:.2f} per possession.{extra}</li>")
+            parts.append("</ul>")
+        if not their.empty:
+            fig = shot_chart(their, 560)
+            fig.update_layout(title=f"{opp}: every shot this season")
+            parts.append("<h2>How they shoot</h2>" + fig.to_html(full_html=False, include_plotlyjs=True))
+            z = their.groupby("SHOT_ZONE_BASIC")["SHOT_MADE_FLAG"].agg(Attempts="size", FG="mean")
+            if league_zone is not None:
+                z["League FG"] = league_zone
+            parts.append(z.sort_values("Attempts", ascending=False).to_html(
+                float_format=lambda v: f"{v:.1%}" if v < 1 else f"{v:.0f}"))
+            parts.append("<h2>Who takes their shots</h2>" + pd.DataFrame(rows).sort_values("Shots", ascending=False)
+                         .head(8).to_html(index=False, float_format=lambda v: f"{v:.1%}" if v < 1 else f"{v:.0f}", na_rep="-"))
+        css = ("body{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;max-width:900px;margin:40px auto;color:#222;padding:0 16px}"
+               "h1{margin-bottom:0}.sub{color:#777;margin-top:4px}table{border-collapse:collapse;margin:12px 0}"
+               "th,td{border:1px solid #ddd;padding:6px 10px;text-align:left}th{background:#f4f4f4}"
+               "footer{color:#999;font-size:12px;margin-top:40px}")
+        return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>Scouting: {r['TEAM']}</title>"
+                f"<style>{css}</style></head><body>{''.join(parts)}<footer>{BRAND}</footer></body></html>")
+
+    st.download_button("⬇️ Download this scouting report", data=_report_html(),
+                       file_name=f"scouting_{opp}_for_{team}_{season}.html", mime="text/html",
+                       help="Opens in any browser. To make a PDF: open it, then File > Print > Save as PDF.")
 
     with st.expander("League table (every team's ratings)"):
         st.dataframe(ratings.sort_values("NET", ascending=False)[["TEAM", "GP", "W", "ORTG", "DRTG", "NET", "PACE"]]
@@ -677,7 +879,7 @@ with tab_defense:
         m2.metric("Opponent pts/shot", f"{(od_['SHOT_MADE_FLAG'] * od_['VALUE']).mean():.2f}")
         left, right = st.columns([3, 2])
         with left:
-            st.plotly_chart(shot_chart(od_), width="stretch", key="def_chart")
+            show(shot_chart(od_), "def_chart")
         with right:
             st.dataframe(zone_table(od_, league_zone, defense=True), width="stretch")
             small_sample(len(od_))
@@ -736,9 +938,15 @@ with tab_player:
         m[5].metric("eFG% percentile", f"{pct:.0%}" if pct is not None else "-",
                     help="Among players with 150+ shots this season. 90% = better than 90% of them.")
 
+        with st.expander("📸 Shareable player card"):
+            st.caption("One image with the shot chart, key numbers and zones vs. the league. "
+                       "Hover it and click the 📷 camera icon to download a high-res PNG.")
+            show(player_card(ps_season, pname, p_team_name, season, sl, pct, league_zone),
+                 "pp_card", filename=f"{pname}_{season}_player_card", brand=False)
+
         left, right = st.columns([3, 2])
         with left:
-            st.plotly_chart(shot_chart(ps_season.assign(ASSISTER=None), 560), width="stretch", key="pp_chart")
+            show(shot_chart(ps_season.assign(ASSISTER=None), 560), "pp_chart")
         with right:
             st.markdown("**By zone vs. the league**")
             st.dataframe(zone_table(ps_season, league_zone), width="stretch")
@@ -759,13 +967,13 @@ with tab_player:
             fig.add_trace(go.Scatter(x=pgm["DATE"], y=pgm["3P%"], name="3P%", line=dict(color=GOLD, width=2)))
             fig.update_layout(height=320, margin=dict(t=30), yaxis_tickformat=".0%", title="Shooting",
                               legend=dict(orientation="h", y=-0.2))
-            st.plotly_chart(fig, width="stretch", key="pp_trend_eff")
+            show(fig, "pp_trend_eff")
         with t2:
             fig = go.Figure(go.Bar(x=pgm["DATE"], y=pgm["FGA"], name="Shots that game", marker_color="#cfd8dc"))
             fig.add_trace(go.Scatter(x=pgm["DATE"], y=pgm["FGA"].rolling(10, min_periods=3).mean(),
                                      name="10-game average", line=dict(color=INK, width=3)))
             fig.update_layout(height=320, margin=dict(t=30), title="Shot volume", legend=dict(orientation="h", y=-0.2))
-            st.plotly_chart(fig, width="stretch", key="pp_trend_vol")
+            show(fig, "pp_trend_vol")
 
         pt = L["play_types"]
         ppt = pt[(pt["LEVEL"] == "player") & (pt.get("PLAYER_ID", pd.Series(dtype=float)) == pid)] if not pt.empty else pt
@@ -777,7 +985,7 @@ with tab_player:
                                    customdata=ppt["PERCENTILE"],
                                    hovertemplate="%{x}<br>%{y} possessions<br>Percentile: %{customdata:.0%}<extra></extra>"))
             fig.update_layout(height=360, margin=dict(t=20), yaxis_title="Possessions")
-            st.plotly_chart(fig, width="stretch", key="pp_pt")
+            show(fig, "pp_pt")
 
         mu_o, mu_d = db.player_matchups(pid, season), db.player_defense(pid, season)
         if len(mu_o) or len(mu_d):
@@ -832,7 +1040,7 @@ with tab_player:
             fig.add_trace(go.Scatter(x=hs["Season"], y=hs["Share of 3s"], name="Share of shots that are 3s",
                                      mode="lines+markers", line=dict(color=GOLD, width=2)))
             fig.update_layout(height=320, margin=dict(t=20), yaxis_tickformat=".0%", legend=dict(orientation="h", y=-0.2))
-            st.plotly_chart(fig, width="stretch", key="pp_hist")
+            show(fig, "pp_hist")
         else:
             st.caption("Season-by-season history shows up here once past seasons are in the database "
                        "(`python update.py --season 2025-26`).")
@@ -873,7 +1081,7 @@ with tab_compare:
     for col, name, df_, key in [(s1, na_, da, "cmp_chart_a"), (s2, nb_, dbb, "cmp_chart_b")]:
         with col:
             st.markdown(f"**{name}**: {df_['SHOT_MADE_FLAG'].sum()}/{len(df_)}")
-            st.plotly_chart(shot_chart(df_, 480), width="stretch", key=key)
+            show(shot_chart(df_, 480), key)
 
     st.markdown("**Zone by zone**")
     za = da.groupby("SHOT_ZONE_BASIC")["SHOT_MADE_FLAG"].agg(["size", "mean"])
@@ -896,4 +1104,79 @@ with tab_compare:
                                      text=part["PPP"].map("{:.2f}".format), textposition="outside"))
             fig.update_layout(barmode="group", height=380, margin=dict(t=20), yaxis_title="Possessions",
                               legend=dict(orientation="h", y=1.1))
-            st.plotly_chart(fig, width="stretch", key="cmp_pt")
+            show(fig, "cmp_pt")
+
+# ---------- Glossary ----------
+with tab_glossary:
+    st.markdown("""
+### What the numbers mean
+
+**The basics**
+
+| Term | Meaning |
+|---|---|
+| **FG%** | Field goal percentage: makes / attempts, all shots |
+| **3P%** | Three-point percentage |
+| **eFG%** | Effective FG%. Counts a made three as 1.5 makes, because it's worth 1.5x a two. The fairest single shooting number. |
+| **Pts/shot** | Points per shot: FG% x shot value (2 or 3). Compares zones fairly: a 35% three (1.05) beats a 45% mid-range jumper (0.90). |
+| **+/- (plus-minus)** | Points scored minus points allowed while on the floor |
+
+**Team ratings**
+
+| Term | Meaning |
+|---|---|
+| **Possession** | One trip down the floor. Estimated as FGA - offensive rebounds + turnovers + 0.44 x free throw attempts. |
+| **Offensive rating** | Points scored per 100 possessions. Pace-free way to compare offenses. |
+| **Defensive rating** | Points allowed per 100 possessions. Lower is better. |
+| **Net rating** | Offensive minus defensive rating. +5 is very good, +10 is elite. |
+| **Pace** | Possessions per game. Fast teams play more possessions. |
+
+**Lineups and situations**
+
+| Term | Meaning |
+|---|---|
+| **Lineup** | The five players on the floor. Rebuilt from the substitution log in play-by-play. |
+| **On / off** | How the team does with a player on the floor vs. on the bench. Noisy: also reflects who he plays with and against. |
+| **Clutch** | Last 5 minutes of the 4th quarter or overtime, score within 5 points (the NBA's definition). |
+| **Run** | Points by one team in a row, without the other team scoring. |
+
+**Play types (Synergy)**
+
+| Term | Meaning |
+|---|---|
+| **PPP** | Points per possession for that action |
+| **Frequency** | Share of all possessions that ended with that action |
+| **Percentile** | Rank vs. the league, 0 to 100. 90 = better than 90% of teams/players. |
+| **Pick & roll: ball handler / roll man** | The player using the screen / the screener rolling to the rim |
+| **Spot-up** | Catch-and-shoot or a quick attack off the catch, usually from a kick-out |
+| **Isolation** | One-on-one, everyone else clears out |
+| **Transition** | Scoring before the defense is set |
+| **Handoff / Off screen / Cut** | Getting the ball from a handoff / running off a screen / cutting to the rim without the ball |
+| **Post-up** | Back-to-the-basket play near the paint |
+| **Putbacks** | Scoring right off an offensive rebound |
+
+**Shot zones**
+
+| Zone | Where |
+|---|---|
+| **Restricted Area** | The arc right under the rim (4 ft). Layups and dunks. |
+| **In The Paint (Non-RA)** | The rest of the painted area: floaters, short hooks |
+| **Mid-Range** | Inside the arc, outside the paint |
+| **Corner 3** | The short three from the corners (22 ft) |
+| **Above the Break 3** | Every other three (23.75 ft) |
+
+**Matchups**
+
+| Term | Meaning |
+|---|---|
+| **Partial possessions** | How many possessions a defender guarded a player. "Partial" because switches split one possession between defenders. |
+| **Switching signal** | A scorer guarded by lots of different defenders, none with a big share, usually means the defense switches a lot. |
+
+**Reading it honestly**
+
+- **Sample size:** under ~100 shots or ~50 minutes, numbers swing a lot. Treat them as leads, not conclusions.
+- **Forking paths:** slice the data enough ways and something will always look weird. The more filters you stack, the more skeptical to be.
+- **Makes-only data** (like assists) only tells half the story. Look at every shot when you can.
+
+Data: NBA.com stats via `nba_api`. Regular season only.
+""")

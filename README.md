@@ -21,18 +21,23 @@ Run `streamlit run app.py` and you get **NBA Lab**. Pick any **team** and any
 | Tab | What it shows |
 |---|---|
 | 📊 Season | Record, home/road, offensive/defensive/net rating, every game's margin with a trend line |
-| 🏀 Game | Any game's lead over all 48 minutes, both teams' shot charts, lineup +/- that night |
+| 🏀 Game | Any game's lead over all 48 minutes, an auto-written **recap** (scorers, biggest run, comebacks, stat of the night), both teams' shot charts, lineup +/- |
 | 🎯 Shot Chart | Every shot, filterable by player, quarter, 2s/3s, home/road, dates. Hover for details. Zone breakdown vs. the league |
 | 👥 Lineups | Net rating for every five-man group, plus an on/off explorer (who's on, who's off, what happens) |
 | 🧠 Schemes | Play types (pick-and-roll, spot-up, isolation...) on offense and defense vs. the league, who runs what, who guards whom |
-| 📋 Scouting | Pick an opponent: ratings and NBA ranks, keys to the game, biggest danger, how they shoot |
+| 📋 Scouting | Pick an opponent: ratings and NBA ranks, keys to the game, biggest danger, how they shoot. **Downloadable report** |
 | 🛡️ Defense | Every shot opponents took against the team, zone by zone vs. the league |
 | 🧑 Roster | Shooting profiles for everyone on the team |
 | 🔎 Player | A page for any player in the league: shot chart, zones vs. league, percentile, trends, play types, who guards him / who he guards, on/off, season-by-season history |
 | ⚔️ Compare | Any two players in the league side by side |
+| 📖 Glossary | Plain-English definitions of every stat in the app |
 
 There's also a **clutch switch** in the sidebar (last 5 minutes, within 5 points)
 and a **Pull latest games** button to refresh the data without leaving the app.
+
+**Sharing:** every chart has a camera icon that downloads a branded, high-res PNG.
+Player pages have a one-image **player card**, the Scouting tab exports a full report
+(HTML, works offline, print to PDF from the browser), and game recaps export as text.
 
 ## Project docs
 

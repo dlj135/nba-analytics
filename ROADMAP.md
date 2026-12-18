@@ -77,10 +77,11 @@ the **showcase** (stuff people can see and use).
 - [ ] Home PC: clone repo, copy `data/nba.db` over
 - [x] Dashboard locked to this computer (`.streamlit/config.toml`)
 - [x] **Player pages:** any player in the league, with percentile, trends, play types, matchups, on/off, season-by-season
-- [ ] **Shareable exports:** one-click branded image of a chart / scouting report
-- [ ] **Automatic storytelling:** post-game recap, stat of the night, alerts
+- [x] **Shareable exports:** branded 2x PNG on every chart, player card image, downloadable scouting report (HTML/PDF), recap text
+- [x] **Game recaps:** scorers, biggest run, comeback / blown lead, lead changes, stat of the night, best lineup
+- [ ] Alerts when something unusual happens (needs automatic updates first)
 - [ ] **Prediction:** win probability, simple projections
-- [ ] Definitions page (net rating, eFG%, PPP...)
+- [x] Glossary tab (net rating, eFG%, PPP, play types, zones, matchups, reading numbers honestly)
 - [ ] League ranks/percentiles next to more numbers
 - [ ] Pre-compute heavy stuff (lineups) so big seasons stay fast
 

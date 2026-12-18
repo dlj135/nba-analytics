@@ -5,6 +5,35 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Exports, recaps, glossary
+
+**Built**
+- **Exports:**
+  - Every chart: the camera icon now downloads a **2x-resolution PNG** with a small
+    "NBA Lab" credit line, named after the chart.
+  - **Player card** (Player tab): one image with the shot chart, the headline numbers,
+    eFG% percentile, and FG% by zone vs. league. Made to be posted.
+  - **Scouting report download:** a self-contained HTML file (works offline) with ratings,
+    keys to the game, shot chart, zones vs. league and top shooters. Print to PDF from the browser.
+- **Game recap** (Game tab), written from the data:
+  - final score, comeback or blown lead, lead changes, biggest run (and who had it)
+  - leading scorers (rebuilt from the running "(N PTS)" totals in play-by-play)
+  - stat of the night: the team stat furthest from its season average
+  - best lineup stint
+  - downloads as plain text
+- **Glossary tab:** every stat in plain English, plus how to read numbers honestly.
+
+**Checked**
+- Player points rebuilt from play-by-play matched the official box score in **54 of 54**
+  team-games.
+
+**Found (from the recaps)**
+- Nov 11 at TOR: Boston came back from down 22 and won 98-93, with a 16-0 run in the 2nd.
+- Dec 14 vs WAS: 43 assists in a 31-point win, way above their 27 average.
+- Nov 22 at GSW: lost 87-88 after leading by 11.
+
+---
+
 ## 2026-12-18: Backfilled 2024-25, three seasons in
 
 **Data**
