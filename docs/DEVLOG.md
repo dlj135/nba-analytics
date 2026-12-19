@@ -5,6 +5,20 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: The roadmap moved to GitHub issues
+
+**Why:** one long checklist was hard to keep true. Some items were listed twice, and some were
+done but never checked off.
+**What changed**
+- Every open item in `ROADMAP.md` is now a GitHub issue with `type:` and `area:` labels.
+  Duplicates were merged. Parking lot ideas are labeled `idea`.
+- New way of working: branch, pull request with `Closes #N`, merge closes the issue.
+- `ROADMAP.md` is gone. Its rules and big-picture view moved to `CLAUDE.md` ("Working agreement"
+  and "Project scope"). Finished items didn't become issues: they're in this devlog, and the
+  old file is in the Git history.
+
+---
+
 ## 2026-12-18: Bug fix: games saved while still being played
 
 **Symptom:** Game recaps opened on a game called "nan" with a "needs play-by-play" message.
