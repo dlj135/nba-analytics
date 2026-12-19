@@ -5,6 +5,33 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: Desktop window, daily updates, search, fantasy
+
+**Decided:** the homelab box will run Windows, and the Mac doesn't need to share its database. Until the box is
+set up, the home PC does the daily update. The homelab isn't urgent: the desktop app never needed it.
+
+**Built**
+- **Desktop window** (`desktop.py`): NBA Lab in its own window with an icon. Streamlit runs hidden behind it and stops
+  when the window closes. First load takes about 15 seconds.
+- **Daily update** (`daily.py`, `setup_windows.ps1`): Windows runs it at 10:00, or at the next login if the PC was off.
+  Logs in `data/logs/`. An open app notices and reloads the numbers.
+- **One update at a time:** the daily run, the app's button and a run by hand now share a lock.
+- **Search** in the sidebar: any player or team, from any page.
+- **Fantasy page:** rankings (Standard, ESPN, DraftKings, your own league, 9 categories), risers, 7-day schedule.
+
+**Tested:** Standard fantasy points match NBA.com's for every box score this season. Projecting a player's next week, the
+best mix was 30% last 5 games and 70% season average in both full seasons (miss 5.82 and 5.92 points a game,
+vs. 5.97 and 6.06 for the season average alone). So hot streaks matter a little. This season so far says 10%, on
+far fewer games.
+
+**What bit me:** the window's code ran before the window existed, so setting the icon crashed and it hung on the
+loading screen. It now waits for the window, and a failed icon can't stop the app.
+
+**Not done:** a real `.exe` that works without Python installed. ESPN and DraftKings scoring came from articles, some
+of them old, so the app says to check your league.
+
+---
+
 ## 2026-12-19: Visual overhaul phases 2-4, and three seasons on the PC
 
 **Backfill checked:** 2024-25 and 2025-26 are complete on the PC. 1,230 games each, 82 per team, no duplicates,

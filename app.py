@@ -21,11 +21,13 @@ from plotly.subplots import make_subplots
 
 import availability
 import db
+import fantasy
 import predict
 import projections
 import season as season_sim
 import ui
 import winprob
+from injuries import plain
 from lineups import build_lineups
 from metrics import game_flow, lineup_stats, on_off, on_off_all, play_context
 
@@ -609,11 +611,26 @@ def load_player_history(player_id):
 
 
 def refresh_data():
-    """Run the collector for the current season, then reload everything."""
+    """Run the collector for the current season, then reload everything. False = one was already running."""
     import update
 
-    update.main()
+    finished = update.main()
     st.cache_data.clear()
+    return finished
+
+
+@st.cache_resource
+def loaded_version():
+    """Remembers which update the cached numbers came from (shared by every open window)."""
+    return {"stamp": db.last_update()}
+
+
+def reload_if_updated():
+    """The morning update runs outside the app. When it finishes, drop the old numbers."""
+    seen, now = loaded_version(), db.last_update()
+    if seen["stamp"] != now:
+        st.cache_data.clear()
+        seen["stamp"] = now
 
 
 # ---------------------------------------------------------------------------
@@ -972,6 +989,8 @@ if not db.DB_PATH.exists():
     st.error("No database yet. Run `python update.py` in Terminal first.")
     st.stop()
 
+reload_if_updated()
+
 # ---------- Navigation: grouped menu in the sidebar ----------
 # Only the open page runs, so the app stays fast as pages get added.
 PAGES = {
@@ -986,7 +1005,7 @@ PAGES = {
         ("defense", "Defense"),
         ("roster", "Roster"),
     ],
-    "Players": [("player", "Player pages"), ("compare", "Compare")],
+    "Players": [("player", "Player pages"), ("compare", "Compare"), ("fantasy", "Fantasy")],
     "Learn": [("record", "Track record"), ("glossary", "Glossary")],
 }
 PAGE_NAMES = {k: v for items in PAGES.values() for k, v in items}
@@ -1000,6 +1019,30 @@ def go_to(page):
     st.session_state.page = page
 
 
+@st.cache_data
+def search_options(season):
+    """What the search box knows: every team, then every player (most shots first)."""
+    out = {("team", abbr): name for abbr, (_, name) in sorted(db.teams_in(season).items(), key=lambda t: t[1][1])}
+    for r in db.players_in(season).drop_duplicates("PLAYER_ID").itertuples():
+        out["player", r.PLAYER_ID] = f"{r.PLAYER_NAME} · {r.TEAM_NAME}"
+    return out
+
+
+def open_result():
+    """Jump to whatever was picked in the search box, then empty the box."""
+    pick = st.session_state.search
+    st.session_state.search = None
+    if pick is None:
+        return
+    kind, which = pick
+    if kind == "team":
+        st.session_state.team_pick = which
+        go_to("season")
+    else:
+        st.session_state.pp_player = which
+        go_to("player")
+
+
 with st.sidebar:
     st.markdown(
         "<div style='font-family:Space Grotesk,Inter,sans-serif;font-size:24px;font-weight:700;"
@@ -1009,14 +1052,30 @@ with st.sidebar:
     SEASONS = db.seasons()
     TEAMS_ALL = db.teams_in(SEASONS[0]) if SEASONS else {}
     abbrs_all = sorted(TEAMS_ALL)
+    search_spot = st.container()  # shown first, but it needs the season picked below
+    if "team_pick" not in st.session_state:
+        st.session_state.team_pick = DEFAULT_TEAM if DEFAULT_TEAM in abbrs_all else abbrs_all[0]
     team = st.selectbox(
         "Team",
         abbrs_all,
-        index=abbrs_all.index(DEFAULT_TEAM) if DEFAULT_TEAM in abbrs_all else 0,
         format_func=lambda t: TEAMS_ALL[t][1] if t in TEAMS_ALL else t,
         label_visibility="collapsed",
+        key="team_pick",
     )
-    season = st.selectbox("Season", SEASONS, label_visibility="collapsed", format_func=lambda s: f"{s} season")
+    season = st.selectbox(
+        "Season", SEASONS, label_visibility="collapsed", format_func=lambda s: f"{s} season", key="season_pick"
+    )
+    found_ = search_options(season)
+    search_spot.selectbox(
+        "Search",
+        list(found_),
+        index=None,
+        format_func=lambda k: found_.get(k, ""),
+        placeholder="Search players and teams",
+        label_visibility="collapsed",
+        key="search",
+        on_change=open_result,
+    )
     TEAMS = db.teams_in(season)
     if team not in TEAMS:  # a team code that didn't exist that season
         team = sorted(TEAMS)[0]
@@ -1084,8 +1143,10 @@ with st.sidebar:
     st.caption(f"Data last updated: {log['ran_at'].iloc[0] if len(log) else 'never'}")
     if st.button("🔄 Pull latest games", width="stretch", help="Runs update.py for the current season"):
         with st.spinner("Talking to NBA.com... (a few minutes)"):
-            refresh_data()
-        st.rerun()
+            finished_ = refresh_data()
+        if finished_:
+            st.rerun()
+        st.warning("An update is already running. Give it a few minutes.")
 
 CLUTCH = situation == "Clutch only"
 shots = shots_all[shots_all["CLUTCH"]] if CLUTCH else shots_all
@@ -1103,7 +1164,7 @@ background:color-mix(in srgb, {ACCENT} 16%, #141a20);border:1px solid color-mix(
   <div style="font-size:14px;color:#c9d2db">{season} · {_rec}{_net}</div>
 </div>
 """
-if PAGE != "home":  # Home has its own header
+if PAGE not in ("home", "fantasy"):  # Home has its own header
     st.markdown(BAND, unsafe_allow_html=True)
 if CLUTCH:
     st.info(
@@ -1885,7 +1946,7 @@ if PAGE == "home":
     paths = [
         ("pred", "Game picks", "Who wins, by how much, and who is sitting."),
         ("props", "Player props", "Projections next to the books, with the why."),
-        ("race", "Playoff race", "Projected records and everyone's odds."),
+        ("fantasy", "Fantasy", "Rankings, who is heating up, who plays most."),
         ("season", "Deep dive", f"What drives the {team_name}: form, lineups, shots."),
     ]
     for col_, (page_, title_, text_) in zip(st.columns(4), paths):
@@ -3043,10 +3104,11 @@ if PAGE == "player":
     options = lp["PLAYER_ID"].tolist()
     label_of = {r.PLAYER_ID: f"{r.PLAYER_NAME} ({r.TEAM_NAME})" for r in lp.itertuples()}
     default_id = name_to_id.get(players[0]) if players else options[0]
+    if st.session_state.get("pp_player") not in options:  # first visit, or he didn't play that season
+        st.session_state.pp_player = default_id if default_id in options else options[0]
     pid = st.selectbox(
         "Find any player (type to search)",
         options,
-        index=options.index(default_id) if default_id in options else 0,
         format_func=lambda i: label_of.get(i, str(i)),
         key="pp_player",
     )
@@ -3427,6 +3489,189 @@ if PAGE == "compare":
             )
             show(fig, "cmp_pt")
 
+# ---------- Fantasy ----------
+if PAGE == "fantasy":
+    pg_ = L["player_games"]
+    st.markdown("### Fantasy")
+    if pg_.empty:
+        st.info("Needs player box scores. Run `python update.py`.")
+    else:
+        live = games_left(L["schedule"])  # a finished season has no next week to plan for
+        fmt_ = (
+            st.segmented_control(
+                "Scoring",
+                [*fantasy.FORMATS, "9 categories", "My league"],
+                default="Standard",
+                key="fan_format",
+                label_visibility="collapsed",
+            )
+            or "Standard"
+        )
+        if fmt_ == "My league":
+            weights = fantasy.load_league()
+            names_ = {**{s: ui.COLUMN_NAMES[s] for s in fantasy.STATS}, "DD": "Double-double", "TD": "Triple-double"}
+            edited = st.data_editor(
+                pd.DataFrame([{names_[k]: float(weights.get(k, 0)) for k in names_}]),
+                hide_index=True,
+                width="stretch",
+                key="fan_league",
+            ).iloc[0]
+            weights = {k: float(edited[v]) for k, v in names_.items() if pd.notna(edited[v]) and edited[v]}
+            fantasy.save_league(weights)
+            st.caption("Type in what your league pays for each stat. It's saved on this computer.")
+        elif fmt_ in fantasy.FORMATS:
+            weights = fantasy.FORMATS[fmt_]
+            st.caption(
+                " · ".join(
+                    f"{ {'DD': 'Double-double', 'TD': 'Triple-double'}.get(k) or ui.COLUMN_NAMES[k] } {v:+g}"
+                    for k, v in weights.items()
+                )
+                + ". Sites change their defaults now and then: check yours, or use My league."
+            )
+
+        if fmt_ == "9 categories":
+            min_gp = max(1, int(pg_.groupby("TEAM_ABBREVIATION")["GAME_ID"].nunique().max() * 0.4))
+            cats = fantasy.categories(pg_, min_gp).reset_index(drop=True)
+            st.markdown(
+                "How much better than a typical rostered player, in each category. **+1** is clearly helpful, **+2** is "
+                "elite, and minus hurts you. Shooting percentages count how many shots a player takes."
+            )
+            cats.insert(0, "#", range(1, len(cats) + 1))
+            names_ = {"TOTAL": "Total", "FG3M": "3s"}
+            num_ = [names_.get(c, ui.COLUMN_NAMES.get(c, c)) for c in fantasy.CATEGORIES]
+            st.dataframe(
+                cats[["#", "PLAYER_NAME", "TEAM", "GP", "TOTAL", *fantasy.CATEGORIES]]
+                .head(200)
+                .rename(columns=names_)
+                .pipe(ui.friendly)
+                .style.format({c: "{:+.1f}" for c in [*num_, "Total"]})
+                .background_gradient(subset=num_, cmap=ui.DIVERGE, vmin=-2.5, vmax=2.5),
+                hide_index=True,
+                width="stretch",
+                height=640,
+            )
+            st.caption(f"Players with {min_gp}+ games. Turnovers are flipped, so plus always means good.")
+        else:
+            next7 = fantasy.week(L["schedule"], date.today())
+            fan = fantasy.players(pg_, weights, next7)
+            fan = fan[fan["GP"] >= 5].sort_values("AVG", ascending=False)
+            fan.insert(0, "RANK", range(1, len(fan) + 1))
+            fan["STATUS"] = ""
+            if live:
+                away_ = pd.to_datetime(fan["LAST_PLAYED"]) < pd.Timestamp(date.today()) - pd.Timedelta(days=14)
+                fan.loc[away_, "STATUS"] = "Last played " + fan.loc[away_, "LAST_PLAYED"].map(short_date)
+                fan.loc[away_, "WEEK"] = 0.0  # out for two weeks or more: don't count on him this week
+                inj_ = db.injuries_latest()
+                if len(inj_):
+                    inj_ = inj_[inj_["status"] != "Available"].drop_duplicates("player", keep="last")
+                    listed = fan["PLAYER_NAME"].map(plain).map(inj_.set_index(inj_["player"].map(plain))["status"])
+                    fan["STATUS"] = fan["STATUS"].where(listed.isna() | away_, listed)
+            base_ = {"RANK": "#", "AVG": "Per game", "LAST5": "Last 5", "SPREAD": "Swing", "STATUS": "Status"}
+            base_ |= {"GAMES": "Games, 7 days", "WEEK": "Next 7 days", "MIN5": "Min, last 5"}
+
+            rank_tab, rise_tab, sched_tab = st.tabs(["Rankings", "Risers", "Schedule"])
+            with rank_tab:
+                cols_ = ["RANK", "PLAYER_NAME", "TEAM", "AVG", "LAST5", "SPREAD"]
+                order_ = "AVG"
+                if live:
+                    cols_ += ["GAMES", "WEEK", "STATUS"]
+                    sort_ = st.segmented_control(
+                        "Sort by",
+                        ["Season", "Next 7 days"],
+                        default="Season",
+                        key="fan_sort",
+                        label_visibility="collapsed",
+                    )
+                    order_ = "WEEK" if sort_ == "Next 7 days" else "AVG"
+                t_ = fan.sort_values(order_, ascending=False).head(200)
+                heat = base_[order_]
+                st.dataframe(
+                    t_[cols_]
+                    .rename(columns=base_)
+                    .pipe(ui.friendly)
+                    .style.format(
+                        {"Per game": "{:.1f}", "Last 5": "{:.1f}", "Swing": "±{:.0f}"}
+                        | ({"Next 7 days": "{:.0f}"} if live else {})
+                    )
+                    .background_gradient(subset=[heat], cmap=ui.GOOD, vmin=t_[order_].min(), vmax=t_[order_].max()),
+                    hide_index=True,
+                    width="stretch",
+                    height=640,
+                )
+                st.caption(
+                    "Swing = how far a typical night lands from the average: smaller is steadier."
+                    + (
+                        " Next 7 days = projected points per game (70% season, 30% last 5) x games x how much their "
+                        "opponents give up. It assumes the player plays every game, so check Status. Anyone who hasn't "
+                        "played in two weeks gets 0."
+                        if live
+                        else ""
+                    )
+                )
+            with rise_tab:
+                # no ownership data here, so "probably available" = outside the season's top 100
+                r_ = fan[(fan["RANK"] > 100) & (fan["GP"] >= 8) & (fan["MIN5"] >= 18) & (fan["STATUS"] == "")].copy()
+                r_["UP"] = r_["LAST5"] - r_["AVG"]
+                r_["MIN_UP"] = r_["MIN5"] - r_["MIN"]
+                r_ = r_[r_["UP"] > 0].sort_values("UP", ascending=False).head(20)
+                st.markdown(
+                    "Players outside the season's top 100 who are beating their average over the last 5 games. "
+                    "**More minutes** is the part most likely to last; a hot week on the same minutes usually isn't."
+                )
+                if r_.empty:
+                    st.caption("Nobody fits right now.")
+                else:
+                    st.dataframe(
+                        r_[
+                            ["PLAYER_NAME", "TEAM", "LAST5", "AVG", "UP", "MIN5", "MIN_UP"]
+                            + (["GAMES", "WEEK"] if live else [])
+                        ]
+                        .rename(columns=base_ | {"UP": "Change", "MIN_UP": "More minutes"})
+                        .pipe(ui.friendly)
+                        .style.format(
+                            {"Last 5": "{:.1f}", "Per game": "{:.1f}", "Change": "{:+.1f}", "Min, last 5": "{:.0f}"}
+                            | {"More minutes": "{:+.0f}"}
+                            | ({"Next 7 days": "{:.0f}"} if live else {})
+                        )
+                        .background_gradient(subset=["More minutes"], cmap=ui.DIVERGE, vmin=-8, vmax=8),
+                        hide_index=True,
+                        width="stretch",
+                    )
+                    st.caption("Five games is a small sample: a lead to look into, not a verdict.")
+            with sched_tab:
+                if next7.empty:
+                    st.caption("No games in the next 7 days." if live else "This season is over.")
+                else:
+                    easy = fantasy.allowed(pg_, fantasy.points(pg_, weights))
+                    n7 = next7.assign(
+                        DAY=next7["DATE"].dt.strftime("%a %d"),
+                        GAME=np.where(next7["HOME"], "vs ", "@ ") + next7["OPP"],
+                        EASY=next7["OPP"].map(easy),
+                    )
+                    days_ = list(dict.fromkeys(n7["DAY"]))
+                    grid_ = n7.pivot(index="TEAM", columns="DAY", values="GAME")[days_].fillna("")
+                    heat_ = n7.pivot(index="TEAM", columns="DAY", values="EASY")[days_].fillna(1.0)
+                    b2b = n7.groupby("TEAM")["DATE"].apply(lambda d: int((d.diff().dt.days == 1).sum()))
+                    grid_.insert(0, "Back-to-backs", b2b)
+                    grid_.insert(0, "Matchups", n7.groupby("TEAM")["EASY"].mean() - 1)
+                    grid_.insert(0, "Games", n7.groupby("TEAM").size())
+                    grid_ = grid_.sort_values(["Games", "Matchups"], ascending=False).rename_axis("Team")
+                    st.markdown("Who plays most, and against whom. Green = that opponent gives up more fantasy points.")
+                    st.dataframe(
+                        grid_.style.format({"Matchups": "{:+.1%}"})
+                        .background_gradient(subset=["Matchups"], cmap=ui.DIVERGE, vmin=-0.06, vmax=0.06)
+                        .background_gradient(
+                            subset=days_, cmap=ui.DIVERGE, vmin=0.92, vmax=1.08, gmap=heat_.loc[grid_.index], axis=None
+                        ),
+                        width="stretch",
+                        height=35 * (len(grid_) + 1) + 3,
+                    )
+                    st.caption(
+                        "Matchups = fantasy points these opponents allow vs. the league average. Players often sit "
+                        "one half of a back-to-back."
+                    )
+
+
 # ---------- Glossary ----------
 if PAGE == "glossary":
     st.markdown("""
@@ -3530,6 +3775,15 @@ Not in the model yet: who has the ball, timeouts and fouls. Those matter most in
 | **Closing line** | A line's final number at tip-off. The sharpest number there is: beating it consistently is the real test. |
 | **Hit rate** | How often a player went over a line in recent games. Small samples, so a lead, not a verdict. |
 | **Injury report** | The league's official list (Out / Doubtful / Questionable / Probable), posted through the day before games |
+
+**Fantasy**
+
+| Term | Meaning |
+|---|---|
+| **Fantasy points** | A box score turned into one number. Every site pays differently, so pick your format (or type in your league's). |
+| **Swing** | How far a typical night lands from the player's average (standard deviation). Smaller = steadier. |
+| **Next 7 days** | Projected points per game (70% season average, 30% last 5 games) x games that week x how much those opponents allow. The 70/30 mix had the smallest miss on two full past seasons. |
+| **9 categories** | For leagues scored by category. Each number is how far above a typical rostered player someone is (standard deviations). |
 
 **Matchups**
 

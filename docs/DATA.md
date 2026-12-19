@@ -194,6 +194,10 @@ Feeds the "outlook over time" chart.
 |---|---|
 | `winprob.json` | Win probability model weights (`winprob.py`) |
 | `props_model.json` | Props: miss shapes per stat, minutes share when regulars sit (`absorb`), usage bump (`usage_k`), and the saved report card (`summary`, `games`, `trained_at`) so the app doesn't re-run the test |
+| `last_update.txt` | When the last update finished. An open app sees it change and reloads. |
+| `update.lock`, `desktop.lock` | Keep two updates, or two windows, from running at once |
+| `my_league.json` | Your fantasy league's scoring, typed in on the Fantasy page |
+| `logs/` | One log per daily update (newest 30), plus `desktop.log` |
 | `injury_sample.pdf` | A saved real injury report, for fixing the parser if the layout changes |
 
 ### `update_log`: every collector run
@@ -208,4 +212,5 @@ Feeds the "outlook over time" chart.
 | Off / def / net rating | `metrics.py` | Points per 100 possessions |
 | Clutch | `metrics.py` | Last 5 min of 4th/OT, score within 5 |
 | League ranks, percentiles | `app.py` | Computed from the tables above |
+| Fantasy points, 9-category values | `fantasy.py` | Box scores x a scoring format. Standard matches NBA.com's own `FANTASY_PTS`. |
 | Win probability | `winprob.py` | Logistic regression on lead, time left, home court, pregame strength. Saved to `data/winprob.json` (rebuildable) |

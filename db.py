@@ -32,6 +32,12 @@ def season_from_id(sid):
     return f"{year}-{str(year + 1)[2:]}"
 
 
+def last_update():
+    """When the last update finished ("" if never). update.py writes this file at the very end."""
+    stamp = DB_PATH.parent / "last_update.txt"
+    return stamp.read_text().strip() if stamp.exists() else ""
+
+
 def connect():
     return sqlite3.connect(DB_PATH)
 
