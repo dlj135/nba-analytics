@@ -5,6 +5,34 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: Visual overhaul phases 2-4, and three seasons on the PC
+
+**Backfill checked:** 2024-25 and 2025-26 are complete on the PC. 1,230 games each, 82 per team, no duplicates,
+play-by-play and shots for every game, final scores match, player points add up to team points. (One 2025-26
+team-game is off by a single missed shot between NBA.com's shot chart and box score.)
+
+**Built, from the approved mockups**
+- **Home:** your team's next game (win chance, spread, 1 seed odds), "What are you here for?", a card per game with
+  a win bar and injuries. It now uses the same model as Games & picks (it had an older one that ignored injuries
+  and rest, so the two pages could disagree). The mockup's Fantasy card waits for the fantasy page; Playoff race has its spot.
+- **Props:** stat buttons, and a row per player: grey tick = the line, blue dot = our projection, both chances, the gap.
+- **Overview:** headline cards: record, net rating, projected finish, playoff odds.
+- **Deeper pages:** table colors made for dark, plain column names, short zone names. Box scores print shooting as
+  7-16 so +/- fits; zone tables put "vs League" where it can be seen; numbers on player cards aren't cut off.
+- New file `ui.py` holds the look, so `app.py` stays about the basketball.
+
+**Fixed**
+- Overview crashed for finished seasons (it averaged the strength of zero remaining games).
+- The first predictions load had grown with three seasons of data. Almost all of it was `availability.past_absences`
+  looping over every game: 12.7 s, now 1.7 s. Same 6,005 absences, same predictions.
+
+**What three seasons say about the model:** 67.4% of winners on 2,571 test games, vs. 54.0% for always picking the
+home team. By season: 67.5%, 68.6%, and 63.3% so far in 2026-27. The old 61.3% came from only 150 games.
+
+**Learned:** old seasons are a different case (nothing upcoming), so test them too.
+
+---
+
 ## 2026-12-19: The roadmap moved to GitHub issues
 
 **Why:** one long checklist was hard to keep true. Some items were listed twice, and some were

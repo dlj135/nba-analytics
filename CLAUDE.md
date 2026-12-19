@@ -43,7 +43,7 @@ status really changes, not for every task.
 |---|---|---|---|---|
 | Research | Answer one basketball question at a time | Corner three case studies | Home/road, good vs. bad teams, back-to-backs | `type: research` |
 | Data | Collect and store every team, player and game | Collector, play-by-play, shots, lineups, box scores | Automatic daily runs, faster loads | `area: data` |
-| App | Make it all easy to see and use | Every page, dark theme, sidebar menu, exports | Finish the visual overhaul, search, mobile | `area: app` |
+| App | Make it all easy to see and use | Every page, dark theme, Home / Props / Overview from the mockups, exports | Search, mobile, headline-first pages | `area: app` |
 | Scouting | Prepare for an opponent | Scouting report, lineups, schemes | Opponent lineups, play types by player | `area: scouting` |
 | Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading | Tune from live results, better inputs | `area: predictions` |
 | Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading | First honest read vs. the market | `area: props` |
@@ -126,6 +126,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow. |
 | `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
 | `app.py` | Streamlit dashboard "NBA Lab", soft dark theme with a grouped sidebar menu (Today: Home, Games & picks, Props, Playoff race / My team / Players / Learn: Track record, Glossary; only the open page runs): Home (results, standings, leaders, upcoming games), Predictions (track record, upcoming picks with who's out, projected scores, why, season outlook), Props (player projections, model vs. lines, check a line, injury report),  Season (+comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game), Player (+card, game log), Compare, Glossary. |
+| `ui.py` | The look: HTML cards and rows, table colors for the dark theme, plain column names. No data loading, no Streamlit. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `ruff.toml` | Formatter + linter settings (`ruff format .`, `ruff check .`). |
 | `notebooks/` | One-question investigations (Celtics case studies). |
@@ -139,16 +140,16 @@ servers, so collection runs from a home or work machine, never a cloud host.
 
 *Last updated: 2026-12-19*
 
-- **Data:** 2024-25, 2025-26, 2026-27 (to date) on the Mac. Home PC is collecting 2026-27
-  now; past seasons to be backfilled overnight.
-- **App:** 14 tabs (new: Props), any team, any season, player pages, exports, recaps, glossary,
+- **Data:** 2024-25, 2025-26, 2026-27 (to date) on both machines. Home PC backfill checked 2026-12-19:
+  1,230 games per past season, 82 per team, no gaps or duplicates, player points add up to team points.
+- **App:** 16 pages, any team, any season, player pages, exports, recaps, glossary,
   win probability (v1), Predictions, Home tab with standings / leaders / upcoming games,
   box scores and player game logs.
 - **Learning from itself (2026-12-18):** every `update.py` run freezes game picks (`predictions_log`),
   props projections and the season outlook; the Predictions tab grades live picks. Fine-tuning waits
   for ~200+ graded games. Odds credits tracked in `api_usage` (sidebar).
-- **Predictions v2 + season outlook (2026-12-18):** who's out is a model feature (61.3% vs 60.0% winners, small
-  sample); 10,000-season simulation for playoff odds. Props learn minutes share (~42%) and a usage bump
+- **Predictions v2 + season outlook (2026-12-18):** who's out is a model feature. With three seasons loaded the test
+  covers 2,571 games: 67.4% winners vs. 54.0% for always picking home (2026-27 alone: 63.3% of 362); 10,000-season simulation for playoff odds. Props learn minutes share (~42%) and a usage bump
   from past absences; extra prop markets within a daily credit budget.
 - **Props (Phase 4.8):** projections, injuries and lines all built. Projections tested on
   box scores rebuilt from play-by-play (2026-27): about as accurate as a season average on
@@ -158,8 +159,8 @@ servers, so collection runs from a home or work machine, never a cloud host.
   on the PC), and the injury parser (rebuilt to read word positions after the first run
   came out garbled; 163/163 rows on a real report). Lines and projections now collect
   every `update.py` run; read the market scoreboard after a few weeks.
-- **Visual overhaul phase 1 done (2026-12-18):** dark theme, grouped sidebar, team band, chart template.
-- **Next up (in order; details in the `priority: next` issues):** visual overhaul phases 2-4 (Home, Props, Team, deeper pages) → homelab
+- **Visual overhaul done (phase 1 2026-12-18, phases 2-4 2026-12-19):** dark theme, sidebar, Home, Props rows, Overview cards, tables.
+- **Next up (in order; details in the `priority: next` issues):** homelab
   (always-on box running `update.py` daily; needs hands-on setup and a Windows vs. Ubuntu choice) →
   desktop app (Phase 7) → collect lines for a few weeks → search + mobile + speed → "beyond the game"
   data (salaries, draft, fantasy) → AI question box → video tracking. Win probability v2 (possession,
@@ -185,6 +186,9 @@ track record (props: vs. the market too).
 - app.py pages are `if PAGE == "key":` blocks (menu in `PAGES`). Only one runs, so a variable made in one page's block doesn't exist in another: shared things go above the pages.
 - Scroll-to-top on page change uses `st.components.v1.html` (deprecated; `st.html` can't reach the page scroll). Check it if Streamlit is upgraded past 1.68.
 - Heavy tests run in `update.py`, not the app: the props report card is saved to `props_model.json`; the app reads it. Props only load the latest season.
+- Table colors: use `ui.DIVERGE` (good/bad), `ui.DIVERGE_R` (low is good) or `ui.GOOD`, not stock colormaps: those glare on dark.
+- Cards are HTML (`st.html` + `ui.py`). Anything from data goes through `ui.esc`.
+- A finished season has no games left: check `games_left(schedule)` before anything about upcoming games, and test past seasons too.
 - Charts use the `nbalab` Plotly template and `theme=None` (so Streamlit's theme doesn't override it). Colors for the dark background: `GREEN`, `RED`, `INK` (light), `GOLD`, `BLUE`, `TEAM_COLORS`.
 - NBA.com lists games while they're in progress (WL empty, partial stats). `update.py` skips them and `repair_unfinished()` cleans any that slipped in; every read filters `WL IS NOT NULL`. Keep it that way.
 - Two programs writing `nba.db` at once can lock or damage it: one `update.py` at a time.

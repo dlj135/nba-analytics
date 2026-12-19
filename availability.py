@@ -96,15 +96,24 @@ def past_absences(player_games, team_games):
             c: p.pivot_table(index="GAME_ID", columns="PLAYER_ID", values=c, aggfunc="sum").reindex(ids)
             for c in ["MIN", "GMSC", "USG"]
         }
-        plays_later = pv["MIN"].notna()[::-1].cumsum()[::-1].shift(-1).fillna(0) > 0  # appears again after game i
-        for i, gid in enumerate(ids):
-            if i < MIN_APPS:
-                continue
-            regs = regulars_window(pv, i)
-            missed = [r for r in regs if pd.isna(pv["MIN"].iloc[i][r]) and plays_later.iloc[i][r]]
-            if missed:
-                s = _summary(pv, i, missed).assign(GAME_ID=gid, TEAM_ABBREVIATION=team)
-                rows.append(s.reset_index().rename(columns={"index": "PLAYER_ID"}))
+        # every team game at once (rows = games, columns = players). shift(1) = only games BEFORE this one
+        played = pv["MIN"].notna()
+        apps = played.astype(int).rolling(WINDOW, min_periods=1).sum().shift(1)
+        before = {c: (v.fillna(0).rolling(WINDOW, min_periods=1).sum().shift(1) / apps) for c, v in pv.items()}
+        recent = played.astype(int).rolling(5, min_periods=1).mean().shift(1)
+        plays_later = played[::-1].cumsum()[::-1].shift(-1).fillna(0) > 0  # appears again after this game
+        missed = (apps >= MIN_APPS) & (before["MIN"] >= MIN_MINUTES) & ~played & plays_later
+        game_i, player_i = missed.to_numpy().nonzero()
+        if not len(game_i):
+            continue
+        s = pd.DataFrame({"PLAYER_ID": pv["MIN"].columns[player_i]})
+        for c in ["MIN", "GMSC", "USG"]:
+            s[c] = before[c].to_numpy()[game_i, player_i]
+        s["RECENT"] = recent.to_numpy()[game_i, player_i]  # see _summary
+        s["VALUE"] = (s["GMSC"] - REPLACEMENT * s["MIN"]).clip(lower=0)
+        s["GAME_ID"] = pv["MIN"].index[game_i]
+        s["TEAM_ABBREVIATION"] = team
+        rows.append(s)
     if not rows:
         return pd.DataFrame(columns=["GAME_ID", "TEAM_ABBREVIATION", "PLAYER_ID", "MIN", "GMSC", "USG", "VALUE"])
     out = pd.concat(rows, ignore_index=True)
