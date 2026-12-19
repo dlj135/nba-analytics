@@ -22,9 +22,11 @@ import update
 
 NOW = update.season_id(update.CURRENT_SEASON)
 LAST = "22025"
-STEPS = ["schedule", "roles", "play_types", "matchups", "contracts", "injuries"]  # injuries: a later step that saves
+# injuries is last on purpose: a later step that saves its work
+STEPS = ["schedule", "roles", "draft", "careers", "play_types", "matchups", "contracts", "injuries"]
 SEASON_TABLES = ["schedule", "player_roles", "play_types", "matchups"]
-TABLES = ["players", "contracts", *SEASON_TABLES]
+WHOLE_LISTS = ["players", "draft", "career_totals"]  # no seasons: every row is replaced
+TABLES = [*WHOLE_LISTS, "contracts", *SEASON_TABLES]
 
 
 def rows(table, *values, season=NOW):
@@ -35,6 +37,8 @@ def rows(table, *values, season=NOW):
         return df.assign(
             PERSON_ID=list(n), PLAYER_FIRST_NAME="Player", PLAYER_LAST_NAME=[str(i) for i in n], TO_YEAR="2026"
         )
+    if table in WHOLE_LISTS:
+        return df
     df["SEASON_ID"] = season
     if table == "matchups":
         df["DEF_TEAM"] = "BOS"
@@ -55,7 +59,7 @@ class FailedSaves(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as conn:
             for table in TABLES:
                 df = rows(table, 1, 2)
-                if table != "players":
+                if table not in WHOLE_LISTS:
                     df = pd.concat([rows(table, 0, season=LAST), df]).assign(PULLED_AT="2026-01-01T00:00:00")
                 if old_layout and table in SEASON_TABLES:
                     df = df.drop(columns="DEF_TEAM" if table == "matchups" else "SEASON_ID")
@@ -85,6 +89,8 @@ class FailedSaves(unittest.TestCase):
             patch.object(update, "_write", write),
             patch.object(update.time, "sleep", lambda seconds: None),
             patch.object(update, "fetch_players", lambda: new("players")),
+            patch.object(update, "fetch_draft", lambda: new("draft")),
+            patch.object(update, "fetch_careers", lambda: new("career_totals")),
             patch.object(update, "fetch_roles", lambda season, cup_final=None: new("player_roles")),
             patch.object(update, "fetch_schedule", lambda season: new("schedule").assign(gameId="1", gameStatus=1)),
             patch.object(update, "fetch_play_types", lambda season: new("play_types")),
@@ -105,7 +111,7 @@ class FailedSaves(unittest.TestCase):
         self.run_update()
         for table in TABLES:
             with self.subTest(table):
-                self.assertEqual(self.saved(table), [3, 4, 5] if table == "players" else [0, 3, 4, 5])
+                self.assertEqual(self.saved(table), [3, 4, 5] if table in WHOLE_LISTS else [0, 3, 4, 5])
 
     def test_first_run_makes_the_tables(self):
         self.run_update()
@@ -119,7 +125,16 @@ class FailedSaves(unittest.TestCase):
                 with self.subTest(table, fail=fail):
                     self.save_old()
                     self.run_update(table, fail)
-                    self.assertEqual(self.saved(table), [1, 2] if table == "players" else [0, 1, 2])
+                    self.assertEqual(self.saved(table), [1, 2] if table in WHOLE_LISTS else [0, 1, 2])
+
+    def test_empty_reply_keeps_the_old_rows(self):
+        self.save_old()
+        nothing = pd.DataFrame({"VALUE": []})
+        with closing(sqlite3.connect(self.path)) as conn:
+            for table in WHOLE_LISTS:
+                with self.subTest(table):
+                    update.replace_all(conn, nothing, table)
+                    self.assertEqual(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 2)
 
     def test_old_layout_starts_over(self):
         self.save_old(old_layout=True)

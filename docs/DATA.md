@@ -138,6 +138,28 @@ NBA.com's all-time player list, one request, replaced each run.
 | `DRAFT_YEAR`, `DRAFT_ROUND`, `DRAFT_NUMBER` | Draft pick (empty if undrafted) |
 | `POSITION`, `HEIGHT`, `WEIGHT`, `COLLEGE`, `COUNTRY` | The basics |
 
+### `draft`: every draft pick since 1947
+NBA.com's draft history, one request, replaced each run.
+
+| Column | Meaning |
+|---|---|
+| `PERSON_ID`, `PLAYER_NAME` | Who. A few older players were drafted twice, so they have two rows |
+| `SEASON` | Draft year: `2026` = the players who were rookies in 2026-27 |
+| `ROUND_NUMBER`, `ROUND_PICK`, `OVERALL_PICK` | Which pick. `OVERALL_PICK` is 0 when there's no number (712 picks, most from before 1957) |
+| `DRAFT_TYPE` | `Draft`, or `Territorial`: a team could claim a local college star (until 1965) |
+| `TEAM_ID`, `TEAM_ABBREVIATION`, `TEAM_CITY`, `TEAM_NAME` | Who made the pick, named as it was then. `TEAM_ID` stays the same when a team moves. Draft-night trades aren't shown |
+| `ORGANIZATION`, `ORGANIZATION_TYPE` | College, high school or club |
+
+### `career_totals`: career totals (regular season)
+Everyone who has played a game, this season included. One request, replaced each run.
+
+| Column | Meaning |
+|---|---|
+| `PLAYER_ID`, `PLAYER_NAME` | Who |
+| `GP`, `MIN`, `PTS`, `REB`, `AST`... | Totals, not per game. Empty where the league didn't count it yet (threes before 1979-80, steals and blocks before 1973-74) |
+
+**Checked 2026-12-19:** games, points, rebounds and assists match our own box scores for all 269 players whose whole career we have.
+
 ### `player_roles`: games started (season totals)
 One row per player who started a game or played in the NBA Cup final. Replaced each run; older seasons are filled in once.
 

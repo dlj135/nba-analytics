@@ -232,6 +232,20 @@ def season_log():
     return read("SELECT * FROM season_log") if has_table("season_log") else pd.DataFrame()
 
 
+def draft():
+    """Every draft pick since 1947, with his career totals and first and last season (empty if he never played)."""
+    if not (has_table("draft") and has_table("career_totals")):
+        return pd.DataFrame()
+    return read("""
+        SELECT CAST(d.SEASON AS INTEGER) AS YEAR, d.ROUND_NUMBER, d.OVERALL_PICK, d.PERSON_ID, d.PLAYER_NAME, d.TEAM_ID,
+               d.TEAM_ABBREVIATION, d.TEAM_CITY || ' ' || d.TEAM_NAME AS TEAM, d.ORGANIZATION,
+               c.GP, c.PTS, c.REB, c.AST, p.FROM_YEAR, p.TO_YEAR
+        FROM draft d
+        LEFT JOIN career_totals c ON c.PLAYER_ID = d.PERSON_ID
+        LEFT JOIN players p ON p.PERSON_ID = d.PERSON_ID
+    """)
+
+
 def contracts():
     """Salaries: one row per player, team and season (contracts.py says where they come from)."""
     return read("SELECT * FROM contracts") if has_table("contracts") else pd.DataFrame()
