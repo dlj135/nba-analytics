@@ -5,6 +5,16 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: scouting report: lineups and what each player does
+
+**Built:** the scouting report shows the opponent's most used lineups and the three plays each main player finishes most. The downloadable
+report has both.
+
+**Trades:** play types and lineups are stored under the team a player was on at the time. This season the report goes by today's rosters:
+lineups with a traded player are left out, and a new arrival brings his numbers along. Past seasons show the team as it was.
+
+---
+
 ## 2026-12-19: real tiebreakers and the new draft lottery
 
 **Built:** the season outlook breaks ties like the NBA does instead of flipping a coin, and the Playoff race page shows draft lottery odds.

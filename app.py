@@ -546,6 +546,46 @@ def team_on_off(team, season):
     return on_off_all(T_["pbp"], T_["lineups"], team)
 
 
+def roster_now(team, season):
+    """Who's on the team today (player ids), or None for a past season."""
+    if season != db.seasons()[0] or not db.has_table("players"):
+        return None
+    return set(db.read("SELECT PERSON_ID FROM players WHERE TEAM_ABBREVIATION = ?", (team,))["PERSON_ID"]) or None
+
+
+def lineups_used(team, season, now, n=6):
+    """A team's most used lineups. `now` (from roster_now) leaves out the ones with a player who's gone."""
+    T_ = load_team(team, season)
+    if T_["lu_season"] is None:
+        return pd.DataFrame()
+    five = T_["lineups"].drop_duplicates("LINEUP")
+    five = five[five["complete"]]  # the play-by-play doesn't always show all five
+    if now:
+        five = five[five["LINEUP_IDS"].map(now.issuperset)]
+    lu = T_["lu_season"]
+    lu = lu[lu["LINEUP"].isin(five["LINEUP"])]
+    return lu.sort_values("MIN", ascending=False).head(n)[["LINEUP", "MIN", "POSS", "OFF_RTG", "DEF_RTG", "NET_RTG"]]
+
+
+def go_to_plays(pt, team, now, n=8):
+    """One row per main player: the three plays they finish most, as 'Spot up 38% (1.08)'."""
+    ppl = pt[pt["LEVEL"] == "player"]
+    ppl = ppl[ppl["PLAYER_ID"].isin(now) if now else ppl["TEAM_ABBREVIATION"] == team]
+    if ppl.empty:
+        return pd.DataFrame()
+    ppl = ppl.assign(PLAY=play_name(ppl["PLAY_TYPE"]), ALL=ppl["POSS"] / ppl["POSS_PCT"])
+    # a player traded during the season has a row per team: add them up
+    every = ppl.sort_values("POSS").groupby(["PLAYER_ID", "TEAM_ABBREVIATION"])["ALL"].last().groupby("PLAYER_ID").sum()
+    rows = []
+    for pid in every.sort_values(ascending=False).head(n).index:
+        mine = ppl[ppl["PLAYER_ID"] == pid]
+        top = mine.groupby("PLAY")[["POSS", "PTS"]].sum().sort_values("POSS", ascending=False).head(3)
+        plays = [f"{p} {r.POSS / every[pid]:.0%} ({r.PTS / r.POSS:.2f})" for p, r in top.iterrows()]
+        plays += ["-"] * (3 - len(plays))
+        rows.append([mine["PLAYER_NAME"].iloc[0], round(every[pid]), *plays])
+    return pd.DataFrame(rows, columns=["Player", "Poss.", "Most", "Second", "Third"])
+
+
 def game_net_ratings(all_games, team):
     """One row per game for `team`: points per 100 possessions scored minus allowed."""
     ag = all_games.copy()
@@ -3206,6 +3246,31 @@ if PAGE == "scout":
                 f"usually allows ({bd.loc[p, 'PPP']:.2f}), and they run it {oo.loc[p, 'POSS_PCT']:.0%} of the time."
             )
 
+    now_ = roster_now(opp, season)
+    still_ = " Only players on the team now." if now_ else ""
+    their_lu = lineups_used(opp, season, now_)
+    if len(their_lu):
+        st.subheader(f"{opp}'s lineups")
+        st.dataframe(
+            their_lu.pipe(ui.friendly).style.format(
+                {"Min": "{:.0f}", "Poss.": "{:.0f}", "Offense": "{:.1f}", "Defense": "{:.1f}", "Net rating": "{:+.1f}"}
+            ),
+            hide_index=True,
+            width="stretch",
+        )
+        st.caption(
+            "The ones they use most, with points scored and allowed per 100 possessions. Under about 150 possessions, "
+            f"the ratings are mostly luck.{still_}"
+        )
+    their_plays = go_to_plays(pt, opp, now_) if not pt.empty else pd.DataFrame()
+    if len(their_plays):
+        st.subheader("What each player does")
+        st.dataframe(their_plays, hide_index=True, width="stretch")
+        st.caption(
+            "The plays each one finishes most: share of their possessions, then points per possession in brackets. "
+            f"1.00 is about average overall.{still_}"
+        )
+
     st.subheader(f"How {opp} shoot")
     their = _prep_shots(db.team_shots(TEAMS[opp][0], season))
     if their.empty:
@@ -3278,6 +3343,15 @@ if PAGE == "scout":
                     f"<li><b>{play}</b>: {row['POSS_PCT']:.0%} of their offense at {row['PPP']:.2f} per possession.{extra}</li>"
                 )
             parts.append("</ul>")
+        if len(their_lu):
+            lu_ = ui.friendly(their_lu).round({"Min": 0, "Poss.": 0, "Offense": 1, "Defense": 1, "Net rating": 1})
+            lu_ = lu_.astype({"Min": int, "Poss.": int})
+            parts.append(f"<h2>Their lineups</h2><p>Most used.{still_}</p>" + lu_.to_html(index=False))
+        if len(their_plays):
+            parts.append(
+                "<h2>What each player does</h2><p>Share of their possessions, and points per possession in brackets."
+                f"{still_}</p>" + their_plays.to_html(index=False)
+            )
         if not their.empty:
             fig = shot_chart(their, 560)
             fig.update_layout(title=f"{opp}: every shot this season")
