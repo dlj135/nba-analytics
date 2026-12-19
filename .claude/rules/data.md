@@ -22,6 +22,7 @@ paths:
 - Play-by-play `actionNumber` isn't unique; `actionId` is.
 - Sub rows list the player going **out**; the player coming in is only in the text.
 - Names drop accents in sub text ("Gonzalez") but not in `playerName` ("González").
+- Play-by-play names teammates with the same last name differently from game to game ("Williams", "J. Williams", "Jal. Williams"). Never match on last name alone: see `lineups._team_names()`.
 - Synergy spells `PRRollMan` / `PRRollman` both ways: compare lowercase.
 - `MATCHUP` is usually `BOS vs. NYK` = home, but sometimes the home row reads `NYK @ BOS`.
   Use `winprob.is_home()`, which checks both.
