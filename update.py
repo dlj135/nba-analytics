@@ -17,6 +17,8 @@ What it collects (per season):
   matchups      who guarded whom, for every defender in the league
   player_games  every player's box score line for every game (one request per season)
   schedule      the whole season's schedule, played and upcoming (one request per season)
+  players       everyone who ever played in the NBA: first season, draft pick, size (one request)
+  player_roles  games started, plus minutes in the NBA Cup final (two requests per season)
 
 Current season only, on top of that:
   injuries      the league's newest official injury report (one PDF per run)
@@ -42,10 +44,13 @@ from pathlib import Path
 import pandas as pd
 from filelock import FileLock, Timeout
 from nba_api.stats.endpoints import (
+    boxscoretraditionalv3,
+    leaguedashplayerstats,
     leaguegamefinder,
     leaguegamelog,
     leagueseasonmatchups,
     playbyplayv3,
+    playerindex,
     scheduleleaguev2,
     shotchartdetail,
     synergyplaytypes,
@@ -134,6 +139,39 @@ def fetch_schedule(season):
     df = scheduleleaguev2.ScheduleLeagueV2(season=season).get_data_frames()[0]
     df["SEASON_ID"] = season_id(season)
     return df
+
+
+def fetch_players():
+    """Everyone who ever played in the NBA: first and last season, draft pick, size, college. One request."""
+    return playerindex.PlayerIndex(season=CURRENT_SEASON, historical_nullable="1").get_data_frames()[0]
+
+
+def fetch_roles(season, cup_final=None):
+    """
+    Games started, per player. cup_final = the NBA Cup final's game ID: its stats don't count, but the
+    game does toward the 65-game awards rule, so the minutes played in it are kept too.
+    """
+    df = leaguedashplayerstats.LeagueDashPlayerStats(
+        season=season, starter_bench_nullable="Starters", per_mode_detailed="Totals"
+    ).get_data_frames()[0]
+    df = df[["PLAYER_ID", "PLAYER_NAME", "GP"]].rename(columns={"GP": "STARTS"})
+    cup = pd.DataFrame(columns=["PLAYER_ID", "CUP_FINAL_MIN"])
+    if cup_final:
+        time.sleep(0.8)
+        box = boxscoretraditionalv3.BoxScoreTraditionalV3(game_id=cup_final).get_data_frames()[0]
+        played = box[box["minutes"].astype(str).str.contains(":")]
+        cup = pd.DataFrame(
+            {
+                "PLAYER_ID": played["personId"],
+                "PLAYER_NAME": played["firstName"] + " " + played["familyName"],
+                "CUP_FINAL_MIN": played["minutes"].str.split(":").str[0].astype(int),
+            }
+        )
+    both = df.merge(cup.drop(columns="PLAYER_NAME", errors="ignore"), on="PLAYER_ID", how="left")
+    if len(cup):  # bench players in the final who never started a game
+        both = pd.concat([both, cup[~cup["PLAYER_ID"].isin(df["PLAYER_ID"])].assign(STARTS=0)], ignore_index=True)
+    both["SEASON_ID"] = season_id(season)
+    return both
 
 
 def fetch_play_types(season):
@@ -380,9 +418,36 @@ def collect(season, skip_pbp):
             log_run(conn, "schedule", n, season)
             print(f"[schedule] {n} games on the schedule")
 
+        def roles():
+            def saved(sql, *params):
+                try:
+                    return [r[0] for r in conn.execute(sql, params)]
+                except sqlite3.OperationalError:  # no such table yet
+                    return []
+
+            people = fetch_players()
+            if len(people):
+                conn.execute("DROP TABLE IF EXISTS players")  # a snapshot: the whole list comes back every time
+                _write(conn, people, "players")
+                conn.commit()
+            # this season, plus any older one in the database that doesn't have them yet
+            have = set(saved("SELECT DISTINCT SEASON_ID FROM player_roles"))
+            older = [s for s in saved("SELECT DISTINCT SEASON_ID FROM player_games") if s not in have]
+            for sid in sorted({season_id(season), *older}):
+                s = f"{sid[1:]}-{int(sid[3:]) + 1:02d}"
+                final = saved(
+                    "SELECT gameId FROM schedule WHERE SEASON_ID = ? AND gameId LIKE '006%' AND gameStatus = 3", sid
+                )
+                time.sleep(0.8)
+                n = replace_season(conn, fetch_roles(s, final[0] if final else None), "player_roles", s)
+                log_run(conn, "player_roles", n, s)
+                print(f"[roles] {s}: {n} players with a start")
+            print(f"[players] {len(people)} players, past and present")
+
         step("games", games)
         step("player_games", player_games)
         step("schedule", schedule)
+        step("roles", roles)
         step("shots", shots)
         if not skip_pbp:
             step("pbp", pbp)
@@ -533,6 +598,8 @@ def collect(season, skip_pbp):
             "team_games",
             "player_games",
             "schedule",
+            "players",
+            "player_roles",
             "shots",
             "play_by_play",
             "play_types",

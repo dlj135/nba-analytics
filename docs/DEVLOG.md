@@ -5,6 +5,25 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: award races
+
+**Built:** an Awards page with five races (MVP, Defensive Player, Rookie, Sixth Man, Most Improved) and a 65-game rule tracker
+that shows how many more games each star can miss. Two new tables: `players` (rookie seasons, draft) and
+`player_roles` (games started).
+
+**How it ranks:** one short formula per award, written out on the page. Against the real votes from 2024-25 and 2025-26, the
+winner came out first in 7 of 9 races and in the top 3 in all nine. The two misses: Evan Mobley (3rd for Defensive Player in
+2024-25) and Cooper Flagg (2nd for Rookie in 2025-26, a close vote). The formulas were chosen with those votes in view, so
+this season is the real test.
+
+**Checked:** starts add up to exactly 10 per game in all three seasons. The 65-game count matches what happened in 2025-26:
+Dončić and Cunningham one or two short (the league let them in), Edwards short (denied), Wembanyama on exactly 65 thanks to the
+Cup final.
+
+**Left for later:** all-time comparisons (the other half of the issue).
+
+---
+
 ## 2026-12-19: updates reach a copy that's already running
 
 **Fixed:** after a `git pull`, the phone's copy showed `module 'ui' has no attribute 'ask_columns'`. It had been running since

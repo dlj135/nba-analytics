@@ -128,6 +128,25 @@ Every game, played and upcoming. Replaced each run.
 | `isNeutral` | Neutral site (international games, NBA Cup finals) |
 | `SEASON_ID` | Added by the collector |
 
+### `players`: everyone who ever played in the NBA (snapshot)
+NBA.com's all-time player list, one request, replaced each run.
+
+| Column | Meaning |
+|---|---|
+| `PERSON_ID`, `PLAYER_FIRST_NAME`, `PLAYER_LAST_NAME` | Who (`PERSON_ID` = `PLAYER_ID` in other tables) |
+| `FROM_YEAR`, `TO_YEAR` | First and last season, by starting year. `FROM_YEAR` 2026 = a 2026-27 rookie |
+| `DRAFT_YEAR`, `DRAFT_ROUND`, `DRAFT_NUMBER` | Draft pick (empty if undrafted) |
+| `POSITION`, `HEIGHT`, `WEIGHT`, `COLLEGE`, `COUNTRY` | The basics |
+
+### `player_roles`: games started (season totals)
+One row per player who started a game or played in the NBA Cup final. Replaced each run; older seasons are filled in once.
+
+| Column | Meaning |
+|---|---|
+| `SEASON_ID`, `PLAYER_ID`, `PLAYER_NAME` | Who and when |
+| `STARTS` | Games started. Adds up to 10 per game played |
+| `CUP_FINAL_MIN` | Minutes in the NBA Cup final (empty if not in it). Counts for the 65-game rule, not for stats |
+
 ### `injuries`: official NBA injury reports (current season, appended each run)
 One row per player per report. Source: the league's injury report PDF, read by `injuries.py`.
 

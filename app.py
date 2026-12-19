@@ -40,6 +40,7 @@ FILE_TIMES = forget_old_code()
 
 import ask
 import availability
+import awards
 import db
 import fantasy
 import predict
@@ -1055,6 +1056,7 @@ PAGES = {
         ("pred", "Games & picks"),
         ("props", "Props"),
         ("race", "Playoff race"),
+        ("awards", "Awards"),
         ("fantasy", "Fantasy"),
     ],
     "Teams": [
@@ -3888,6 +3890,96 @@ if PAGE == "fantasy":
                         "Matchups = fantasy points these opponents allow vs. the league average. Players often sit "
                         "one half of a back-to-back."
                     )
+
+
+# ---------- Awards ----------
+@st.cache_data(show_spinner="Ranking the award races...")
+def load_awards(season, before):
+    return awards.races(season, before)
+
+
+@st.cache_data(show_spinner=False)
+def awards_players(season):
+    return awards.players(season)
+
+
+@st.cache_data(show_spinner="Checking against real votes...")
+def load_awards_test():
+    return awards.test()
+
+
+if PAGE == "awards":
+    earlier_ = [s for s in SEASONS if s < season]
+    races_ = load_awards(season, earlier_[0] if earlier_ else None)
+    st.markdown(f"### Award races, {season}")
+    st.caption(
+        "One short formula per award, built to follow how voters have voted. It can't see the eye test or the story. "
+        "Score: the leader is 100."
+    )
+    over_ = len(races_) and (races_["MVP"]["TEAM_GP"] >= 82).all()
+    if not races_:
+        st.info("No games yet this season.")
+
+    def award_stats(award, r):
+        """The small text under a name: the numbers that matter for that award."""
+        if award == "Defensive Player":
+            line = f"{r.STL:.1f} stl, {r.BLK:.1f} blk, {r.DREB:.1f} def. reb"
+        elif award == "Most Improved":
+            line = f"{r.PTS_BEFORE:.1f} to {r.PTS:.1f} pts"
+        else:
+            line = f"{r.PTS:.1f} pts, {r.REB:.1f} reb, {r.AST:.1f} ast"
+        return f"{r.TEAM} · {line}"
+
+    cards_ = []
+    for award_, table_ in races_.items():
+        rows_ = [(r.PLAYER_NAME, award_stats(award_, r), f"{r.SCORE:.0f}") for r in table_.head(5).itertuples()]
+        cards_.append(ui.list_card(award_, rows_))
+    st.html(ui.grid(cards_))
+    missing_ = [a for a in awards.RACES if a not in races_]
+    if races_ and missing_:
+        why_ = (
+            "Most Improved needs the season before"
+            if missing_ == ["Most Improved"]
+            else "Run an update to fill them in"
+        )
+        st.caption(f"Not shown: {', '.join(missing_)}. {why_}.")
+
+    if races_:
+        st.markdown("#### The 65-game rule")
+        st.caption(
+            "MVP, Defensive Player and Most Improved need 65 games. A game counts with 20+ minutes. Up to two games of "
+            "15 to 19 minutes count too, and so does the NBA Cup final. The league can grant exceptions."
+        )
+        everyone_ = awards_players(season)
+        stars_ = everyone_[everyone_["GMSC"] >= 14].sort_values("GMSC", ascending=False)
+        if over_:
+            stars_ = stars_[stars_["CAN_MISS"] < 0]
+            st.markdown("**Good enough for a vote, but short of 65 games**")
+            left_ = pd.DataFrame(
+                {"Player": stars_["PLAYER_NAME"], "Team": stars_["TEAM"], "Games counted": stars_["COUNTED"]}
+            )
+        else:
+            stars_ = stars_.sort_values("CAN_MISS").head(15)
+            st.markdown("**Stars with the least room left**")
+            left_ = pd.DataFrame(
+                {
+                    "Player": stars_["PLAYER_NAME"],
+                    "Team": stars_["TEAM"],
+                    "Counted": stars_["COUNTED"],
+                    "Can miss": [f"{int(n)}" if n >= 0 else "Too late" for n in stars_["CAN_MISS"]],
+                }
+            )
+        st.dataframe(left_, hide_index=True, width="stretch")
+
+        with st.expander("How each race is scored, and how well it matches real votes"):
+            for award_, how_ in awards.RACES.items():
+                st.markdown(f"**{award_}.** {how_}")
+            st.markdown(
+                "**Checked against the last two seasons of real votes.** That's only two seasons, and the formulas were "
+                "chosen with those votes in view, so expect it to do worse on a new one. Defensive Player is the weakest: "
+                "most good defense never shows up in a box score."
+            )
+            st.dataframe(load_awards_test(), hide_index=True, width="stretch")
 
 
 # ---------- Ask a question ----------
