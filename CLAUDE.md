@@ -26,7 +26,7 @@ That means:
   explanations, and eventually predictions and a plain-English question box.
 - **Honest numbers:** sample sizes shown, small samples flagged, makes-only data called out.
 
-Dill wants it to become a downloadable **app (desktop and mobile), not a website**, maybe shipped one day
+The goal is for it to become a downloadable **app (desktop and mobile), not a website**, maybe shipped one day
 with a download page (ROADMAP Phase 7). Posting it publicly is **not** the main goal. Growing it into the most complete, useful tool
 it can be is. It's also a learning project: Python, data, SQL, automation, homelab, and AI tools.
 
@@ -61,13 +61,15 @@ it can be is. It's also a learning project: Python, data, SQL, automation, homel
 - **Ideas go to the ROADMAP parking lot first**, then get scheduled.
 - **Writing style for docs:** project-focused (not personal), casual and direct, short
   sentences, plain words.
+- **No personal info in the repo:** no names, usernames, home paths, emails or anything that
+  identifies the owner in code or docs. The repo may be public.
 
 ## Where it runs
 
 | Machine | Path | Notes |
 |---|---|---|
 | Mac (Intel, macOS) | `~/Projects/nba-analytics` | Weekdays. Has 3 seasons of data. |
-| Home PC (Windows) | `C:\Users\Computer Head\nba-analytics` | Set up 2026-12-18. Uses `py`, `.venv\Scripts\activate`. |
+| Home PC (Windows) | `%USERPROFILE%\nba-analytics` | Set up 2026-12-18. Uses `py`, `.venv\Scripts\activate`. |
 | Dell Latitude (idle) | — | Planned homelab box: always-on updates + one shared database. |
 
 - Code syncs through GitHub: `github.com/dlj135/nba-analytics`.
@@ -124,11 +126,11 @@ servers, so collection runs from a home or work machine, never a cloud host.
   came out garbled; 163/163 rows on a real report). Lines and projections now collect
   every `update.py` run; read the market scoreboard after a few weeks.
 - **Visual overhaul phase 1 done (2026-12-18):** dark theme, grouped sidebar, team band, chart template.
-- **Next up (in order):** visual overhaul phases 2-4 (Home, Props, Team, deeper pages) → homelab → desktop app (Phase 7) → homelab + automatic daily updates (unlocks alerts; needs Dill
-  hands-on with the Latitude and a Windows vs. Ubuntu choice; planned for 2026-12-19) →
-  collect lines for a few weeks → predictions v2 (injuries, travel) → search + mobile + speed → "beyond the game" data (salaries, draft,
-  fantasy) → AI question box → video tracking. Win probability v2 (possession, timeouts)
-  when there's a reason.
+- **Next up (in order):** visual overhaul phases 2-4 (Home, Props, Team, deeper pages) → homelab
+  (always-on box running `update.py` daily; needs hands-on setup and a Windows vs. Ubuntu choice) →
+  desktop app (Phase 7) → collect lines for a few weeks → search + mobile + speed → "beyond the game"
+  data (salaries, draft, fantasy) → AI question box → video tracking. Win probability v2 (possession,
+  timeouts) when there's a reason.
 
 ## Audiences (who it's for)
 
@@ -149,7 +151,9 @@ track record (props: vs. the market too).
 - A `.venv` breaks if the folder moves: delete and rebuild it.
 - app.py pages are `if PAGE == "key":` blocks (menu in `PAGES`). Only one runs, so a variable made in one page's block doesn't exist in another: shared things go above the pages.
 - Scroll-to-top on page change uses `st.components.v1.html` (deprecated; `st.html` can't reach the page scroll). Check it if Streamlit is upgraded past 1.68.
+- Heavy tests run in `update.py`, not the app: the props report card is saved to `props_model.json`; the app reads it. Props only load the latest season.
 - Charts use the `nbalab` Plotly template and `theme=None` (so Streamlit's theme doesn't override it). Colors for the dark background: `GREEN`, `RED`, `INK` (light), `GOLD`, `BLUE`, `TEAM_COLORS`.
+- NBA.com lists games while they're in progress (WL empty, partial stats). `update.py` skips them and `repair_unfinished()` cleans any that slipped in; every read filters `WL IS NOT NULL`. Keep it that way.
 - Two programs writing `nba.db` at once can lock or damage it: one `update.py` at a time.
 - Odds API credits are limited (500/month free). Never add a call without checking `odds.daily_budget`; lines skip if pulled <3 hours ago.
 - Secrets (the Odds API key) live in `.env`, which `.gitignore` covers. Never paste a key into code or docs.

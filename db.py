@@ -77,7 +77,7 @@ def teams_in(season):
 
 
 def all_games(season):
-    return read("SELECT * FROM team_games WHERE SEASON_ID = ?", (season_id(season),))
+    return read("SELECT * FROM team_games WHERE SEASON_ID = ? AND WL IS NOT NULL", (season_id(season),))
 
 
 def league_zone_fg(season):
@@ -109,7 +109,7 @@ def matchups(season):
 
 def team_games(team, season):
     return read(
-        "SELECT * FROM team_games WHERE TEAM_ABBREVIATION = ? AND SEASON_ID = ? ORDER BY GAME_DATE",
+        "SELECT * FROM team_games WHERE TEAM_ABBREVIATION = ? AND SEASON_ID = ? AND WL IS NOT NULL ORDER BY GAME_DATE",
         (team, season_id(season)),
     )
 
@@ -173,7 +173,7 @@ def player_defense(player_id, season):
 
 def player_games(season):
     """Every player's box score line for every game that season (empty if not collected yet)."""
-    return read("SELECT * FROM player_games WHERE SEASON_ID = ?", (season_id(season),))
+    return read("SELECT * FROM player_games WHERE SEASON_ID = ? AND WL IS NOT NULL", (season_id(season),))
 
 
 def player_game_log(player_id, season=None):
@@ -229,3 +229,8 @@ def season_log():
 def credits():
     """Odds API credits left after each pull."""
     return read("SELECT * FROM api_usage ORDER BY checked_at") if has_table("api_usage") else pd.DataFrame()
+
+
+def team_games_all(season):
+    """Every team's box score line for one season (all 30 teams)."""
+    return read("SELECT * FROM team_games WHERE SEASON_ID = ? AND WL IS NOT NULL", (season_id(season),))

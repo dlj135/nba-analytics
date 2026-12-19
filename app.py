@@ -345,8 +345,10 @@ def load_league(season):
 @st.cache_data(show_spinner="Building predictions...")
 def load_predictions(season):
     """Pregame models trained on every finished game, the walk-forward track record, and upcoming games."""
-    tg_all = db.read("SELECT * FROM team_games")
-    pg_all = db.read("SELECT * FROM player_games") if db.has_table("player_games") else pd.DataFrame()
+    tg_all = db.read("SELECT * FROM team_games WHERE WL IS NOT NULL")
+    pg_all = (
+        db.read("SELECT * FROM player_games WHERE WL IS NOT NULL") if db.has_table("player_games") else pd.DataFrame()
+    )
     # who was missing in past games (to learn how much it matters) and who's out next (injury report)
     missing = availability.team_missing(availability.past_absences(pg_all, tg_all)) if len(pg_all) else None
     missing_next = (
@@ -359,8 +361,11 @@ def load_predictions(season):
     sid = db.season_id(season)
     sched = db.schedule(season)
     up = predict.upcoming_rows(sched, tg_all, sid, missing_next)
+    live = predict.grade_live(db.predictions_log(), tg_all)
+    cal = predict.calibration_fit(live)  # None until 200 live games are graded
     if len(up):
-        up["P_HOME"] = predict.win_chance(up, wc)
+        up["P_RAW"] = predict.win_chance(up, wc)
+        up["P_HOME"] = predict.apply_calibration(up["P_RAW"], cal)
         up["PRED_MARGIN"] = predict.margin(up, mc)
         up["PROJ_HOME"], up["PROJ_AWAY"] = predict.projected_scores(up, up["PRED_MARGIN"])
     outlook, wins, teams = (None, None, None)
@@ -375,7 +380,8 @@ def load_predictions(season):
         outlook=outlook,
         sim_wins=wins,
         sim_teams=teams,
-        live=predict.grade_live(db.predictions_log(), tg_all),
+        live=live,
+        cal=cal,
         season_log=db.season_log(),
     )
 
@@ -385,20 +391,15 @@ def load_props(season):
     """Prop projections for upcoming games, the walk-forward track record, injuries and market lines."""
     if not db.has_table("player_games"):
         return None
-    pg_all = db.read("SELECT * FROM player_games")
-    tg_all = db.read("SELECT * FROM team_games")
+    # props only ever look at the latest season, so only load that (the full history is slow and unneeded)
+    latest = db.seasons()[0]
+    pg_all = db.player_games(latest)
+    tg_all = db.team_games_all(latest)
     if pg_all.empty:
         return None
-    missing = availability.team_missing(availability.past_absences(pg_all, tg_all))
-    bt = projections.backtest(
-        pg_all, tg_all, usage_k=projections.load_usage_k(), missing=missing, absorb=projections.load_absorb()
-    ).sort_values("DATE")
-    spread = projections.load_spread() or projections.fit_spread(bt)
-    half = bt["DATE"].iloc[len(bt) // 2] if len(bt) else None
-    late = bt[bt["DATE"] >= half] if half is not None else bt
-    summary = (
-        projections.summarize(late, projections.fit_spread(bt[bt["DATE"] < half])) if len(bt) > 200 else pd.DataFrame()
-    )
+    spread = projections.load_spread()
+    # the season-long test is run by update.py and saved; re-running it here made Props slow to open
+    summary, n_tested, trained_at = projections.load_report()
     inj = db.injuries_latest()
     games = projections.next_games(db.schedule(season))
     up = projections.upcoming(pg_all, tg_all, games, inj) if len(games) else pd.DataFrame()
@@ -415,7 +416,8 @@ def load_props(season):
         spread,
     )
     return dict(
-        backtest=bt,
+        n_tested=n_tested,
+        trained_at=trained_at,
         summary=summary,
         spread=spread,
         injuries=inj,
@@ -1375,12 +1377,16 @@ if PAGE == "props":
             st.markdown("#### Check a line")
             names_ = view["PLAYER_NAME"].tolist() or up_["PLAYER_NAME"].tolist()
             c1, c2, c3 = st.columns([2, 1, 1])
-            who = c1.selectbox("Player", names_, key="props_player")
-            prow = up_[up_["PLAYER_NAME"] == who].iloc[0]
+            who = c1.selectbox("Player", names_, key=f"props_player_{gpick}")
+            match_ = up_[up_["PLAYER_NAME"] == who]
+            prow = match_.iloc[0] if len(match_) else up_.iloc[0]
             proj_ = float(prow[f"PROJ_{stat_}"])
             mkt = cmp_[(cmp_["PLAYER_NAME"] == who) & (cmp_["STAT"] == stat_)] if len(cmp_) else pd.DataFrame()
             default_line = float(mkt["line"].iloc[0]) if len(mkt) else math.floor(proj_) + 0.5
-            line_ = c2.number_input("Line", value=default_line, step=1.0, format="%.1f", key="props_line")
+            # keyed by player + stat, so switching either resets the line to the right default
+            line_ = c2.number_input(
+                "Line", value=default_line, step=1.0, format="%.1f", key=f"props_line_{prow['PLAYER_ID']}_{stat_}"
+            )
             p_over = float(projections.prob_over(proj_, line_, stat_, PR["spread"]))
             c3.metric("Model: chance of over", f"{p_over:.0%}", help=f"Projection {proj_:.1f}")
 
@@ -1538,6 +1544,23 @@ if PAGE == "record":
                     width="stretch",
                 )
 
+    cal_ = P["cal"]
+    n_live = len(P["live"]) if P["live"] is not None else 0
+    if cal_ is None:
+        st.markdown(
+            f"**Auto-tuning:** waiting for {predict.CALIBRATE_AFTER} live games ({n_live} graded so far). After that, "
+            "every update checks whether the model's percentages have been too sure or too timid and corrects "
+            "them automatically."
+        )
+    else:
+        lean = (
+            "it's been a bit too sure of itself, so its percentages are pulled toward 50%"
+            if cal_["a"] < 0.97
+            else "it's been a bit too timid, so its percentages are pushed out"
+            if cal_["a"] > 1.03
+            else "its percentages have been about right, so it changes very little"
+        )
+        st.markdown(f"**Auto-tuning: on.** Based on {cal_['games']} live games, {lean}. Re-checked every update.")
     with st.expander("For the stats-minded: Brier scores and model weights"):
         if s_:
             st.markdown(
@@ -1609,10 +1632,12 @@ if PAGE == "record":
         st.caption("Needs player box scores: run `python update.py`.")
     else:
         sm_ = PR["summary"]
+        if not len(sm_):
+            st.caption("The props report card is built by `python update.py`; it shows up here after the next run.")
         if len(sm_):
             with st.expander("Track record: how good are these projections?", expanded=False):
                 st.markdown(
-                    f"Every past player-game ({len(PR['backtest']):,} of them) was projected using only games before it. "
+                    f"Every past player-game ({PR['n_tested']:,} of them) was projected using only games before it. "
                     "**Avg miss** = how far off the projection was, on average. **Season-avg miss** = what you'd get "
                     "just using the player's season average. **Leans right** = when the model clearly leaned over or "
                     "under a test line (the player's last-10 average), how often it was right. Test lines are softer "
@@ -2107,8 +2132,10 @@ if PAGE == "game":
         + (g["PTS"] - g["PLUS_MINUS"]).astype(int).astype(str)
         + ")"
     )
-    label = st.selectbox("Pick a game", g["LABEL"])
-    game = g[g["LABEL"] == label].iloc[0]
+    # keyed by team + season: a game picked for one team can't linger when you switch teams
+    label = st.selectbox("Pick a game", g["LABEL"].tolist(), key=f"game_pick_{team}_{season}")
+    match_ = g[g["LABEL"] == label]
+    game = match_.iloc[0] if len(match_) else g.iloc[0]
     gid = game["GAME_ID"]
     flow = T["flow"][T["flow"]["gameId"] == gid] if T["flow"] is not None else pd.DataFrame()
 
@@ -2358,26 +2385,61 @@ if PAGE == "lineups":
             "Every five-man group. **Net rating** = points scored minus points allowed per 100 "
             "possessions. +5 is very good, +10 is elite. Click a column to sort."
         )
-        min_minutes = st.slider("Minimum minutes together", 0, 60, 3 if CLUTCH else 15)
         lu_src = T["lu_clutch"] if CLUTCH else T["lu_season"]
-        board = lu_src[lu_src["MIN"] >= min_minutes].sort_values("NET_RTG", ascending=False)
+        # A lineup that's +90 over 20 possessions just had a good night. "Adjusted" pulls every
+        # lineup toward 0 by how little it's played: net x poss / (poss + 150). A lineup needs
+        # ~150 possessions (several games) before half of its raw number counts.
+        size_opts = (
+            {"Regulars (30+ min)": 30, "Some minutes (10+)": 10, "Everything": 0}
+            if CLUTCH
+            else {"Regulars (100+ min)": 100, "Some minutes (30+)": 30, "Everything": 0}
+        )
+        pick_ = (
+            st.segmented_control(
+                "Which lineups",
+                list(size_opts),
+                default=list(size_opts)[1],
+                key="lu_size",
+                label_visibility="collapsed",
+            )
+            or list(size_opts)[1]
+        )
+        board = lu_src[lu_src["MIN"] >= size_opts[pick_]].copy()
+        board["ADJ"] = board["NET_RTG"] * board["POSS"] / (board["POSS"] + 150)
+        board = board.sort_values("ADJ", ascending=False)
         st.dataframe(
-            board[["LINEUP", "MIN", "GAMES", "POSS", "PLUS_MINUS", "OFF_RTG", "DEF_RTG", "NET_RTG"]]
-            .style.format(
-                {
-                    "MIN": "{:.1f}",
-                    "POSS": "{:.0f}",
-                    "PLUS_MINUS": "{:+.0f}",
-                    "OFF_RTG": "{:.1f}",
-                    "DEF_RTG": "{:.1f}",
-                    "NET_RTG": "{:+.1f}",
+            board[["LINEUP", "MIN", "POSS", "PLUS_MINUS", "OFF_RTG", "DEF_RTG", "NET_RTG", "ADJ"]]
+            .rename(
+                columns={
+                    "LINEUP": "Lineup",
+                    "MIN": "Min",
+                    "POSS": "Poss.",
+                    "PLUS_MINUS": "+/-",
+                    "OFF_RTG": "Offense",
+                    "DEF_RTG": "Defense",
+                    "NET_RTG": "Net rating",
+                    "ADJ": "Adjusted",
                 }
             )
-            .background_gradient(subset=["NET_RTG"], cmap="RdYlGn", vmin=-15, vmax=15),
+            .style.format(
+                {
+                    "Min": "{:.0f}",
+                    "Poss.": "{:.0f}",
+                    "+/-": "{:+.0f}",
+                    "Offense": "{:.1f}",
+                    "Defense": "{:.1f}",
+                    "Net rating": "{:+.1f}",
+                    "Adjusted": "{:+.1f}",
+                }
+            )
+            .background_gradient(subset=["Adjusted"], cmap="RdYlGn", vmin=-10, vmax=10),
             hide_index=True,
             width="stretch",
         )
-        st.caption("Lineups with few minutes swing wildly. Raise the minimum to see who's really good.")
+        st.caption(
+            "Sorted by **Adjusted**: net rating pulled toward 0 for lineups that haven't played much, so a "
+            "hot 15 minutes can't top the list. Raw net rating is still there for reference."
+        )
 
         st.divider()
         st.subheader("On / off explorer")
@@ -3257,6 +3319,7 @@ if PAGE == "glossary":
 | Term | Meaning |
 |---|---|
 | **Lineup** | The five players on the floor. Rebuilt from the substitution log in play-by-play. |
+| **Adjusted net rating** | A lineup's net rating pulled toward 0 by how little it has played: net x possessions / (possessions + 150). Stops a hot 15 minutes from topping the leaderboard. |
 | **On / off** | How the team does with a player on the floor vs. on the bench. Noisy: also reflects who he plays with and against. |
 | **Clutch** | Last 5 minutes of the 4th quarter or overtime, score within 5 points (the NBA's definition). |
 | **Run** | Points by one team in a row, without the other team scoring. |
@@ -3309,6 +3372,7 @@ Not in the model yet: who has the ball, timeouts and fouls. Those matter most in
 | **Game Score** | One-number summary of a box score (John Hollinger): points plus rebounds, assists, steals, blocks, minus misses, turnovers, fouls. About 10 is average, 20+ is great. |
 | **Players out** | Each missing regular counts as his Game Score above a replacement-level player's in the same minutes. A star out is worth several points. |
 | **Usage** | Possessions a player finishes: shots + 0.44 x free throw attempts + turnovers. When a high-usage player sits, someone else has to take those shots. |
+| **Auto-tuning** | Once 200 live picks are graded, every update checks if the win chances have been too sure or too timid and corrects them (Platt scaling). Shown on the Track record page. |
 | **Season outlook** | The rest of the schedule simulated 10,000 times with the prediction model. Projected wins are the average; playoff odds are the share of simulations a team gets in. |
 | **Play-in** | Seeds 7-10 in each conference. 7 vs 8 (winner is the 7 seed), 9 vs 10, then the 7/8 loser plays the 9/10 winner for the 8 seed. |
 

@@ -138,7 +138,7 @@ def simulate(team_games, schedule, season_id, win_coef=None, sims=SIMS, seed=7, 
 
 if __name__ == "__main__":
     conn = sqlite3.connect(DB_PATH)
-    tg = pd.read_sql("SELECT * FROM team_games", conn)
+    tg = pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn)
     sid = tg["SEASON_ID"].max()
     sch = pd.read_sql("SELECT * FROM schedule WHERE SEASON_ID = ?", conn, params=(sid,))
     conn.close()

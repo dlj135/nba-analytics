@@ -245,11 +245,26 @@ def train(player_games, team_games):
     absorb = fit_absorb(player_games, team_games, missing) if len(missing) else MIN_ABSORB
     base = backtest(player_games, team_games, missing=missing, absorb=absorb)
     usage_k = fit_usage(base, base) if "USG_SHARE_OUT" in base else {}
-    bt = backtest(player_games, team_games, usage_k=usage_k, missing=missing, absorb=absorb)
+    bt = backtest(player_games, team_games, usage_k=usage_k, missing=missing, absorb=absorb).sort_values("DATE")
     spread = fit_spread(bt)
+    # the honest report card (shape learned on the first half, graded on the second), saved so the
+    # app can show it without re-running the whole test every time Props opens
+    summary = []
+    if len(bt) > 200:
+        half = bt["DATE"].iloc[len(bt) // 2]
+        summary = summarize(bt[bt["DATE"] >= half], fit_spread(bt[bt["DATE"] < half])).to_dict("records")
     (PROJECT_DIR / "data").mkdir(exist_ok=True)
     (PROJECT_DIR / "data" / "props_model.json").write_text(
-        json.dumps({"spread": spread, "usage_k": usage_k, "absorb": absorb, "games": len(bt)})
+        json.dumps(
+            {
+                "spread": spread,
+                "usage_k": usage_k,
+                "absorb": absorb,
+                "games": len(bt),
+                "summary": summary,
+                "trained_at": pd.Timestamp.now().isoformat(timespec="seconds"),
+            }
+        )
     )
     return spread
 
@@ -266,6 +281,17 @@ def load_usage_k():
 
     f = PROJECT_DIR / "data" / "props_model.json"
     return json.loads(f.read_text()).get("usage_k", {}) if f.exists() else {}
+
+
+def load_report():
+    """The saved report card: (summary table, player-games tested, when). Empty until update.py has run."""
+    import json
+
+    f = PROJECT_DIR / "data" / "props_model.json"
+    if not f.exists():
+        return pd.DataFrame(), 0, None
+    d = json.loads(f.read_text())
+    return pd.DataFrame(d.get("summary", [])), d.get("games", 0), d.get("trained_at")
 
 
 def load_absorb():
@@ -343,8 +369,11 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
     """
     from injuries import plain  # local import keeps this module usable without pdfplumber
 
-    pg = player_features(player_games)
-    season = pg[pg["SEASON_ID"] == pg["SEASON_ID"].max()].sort_values("DATE")
+    # only the current season matters here; skipping the full history keeps this fast
+    season = player_games[player_games["SEASON_ID"] == player_games["SEASON_ID"].max()].copy()
+    season["DATE"] = pd.to_datetime(season["GAME_DATE"])
+    season["MIN"] = pd.to_numeric(season["MIN"], errors="coerce").fillna(0)
+    season = season[season["MIN"] > 0].sort_values("DATE")
     last_date = season["DATE"].max()
     roster = (
         season[season["DATE"] >= last_date - pd.Timedelta(days=recent_days)]
@@ -527,10 +556,10 @@ def market_summary(graded):
 if __name__ == "__main__":
     conn = sqlite3.connect(DB_PATH)
     try:
-        pg = pd.read_sql("SELECT * FROM player_games", conn)
+        pg = pd.read_sql("SELECT * FROM player_games WHERE WL IS NOT NULL", conn)
     except Exception as err:
         raise SystemExit("No player_games table yet. Run `python update.py` first.") from err
-    tg = pd.read_sql("SELECT * FROM team_games", conn)
+    tg = pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn)
     conn.close()
     # teammates out, tested honestly: learn on the first half of games, check on the second
     import availability

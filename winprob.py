@@ -183,7 +183,7 @@ def load_all(conn):
     pbp = pd.read_sql(
         "SELECT gameId, actionId, period, clock, scoreHome, scoreAway, description FROM play_by_play", conn
     )
-    tg = pd.read_sql("SELECT * FROM team_games", conn)
+    tg = pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn)
     return game_states(pbp, tg)
 
 

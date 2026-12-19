@@ -86,13 +86,16 @@ def game_prefix(season):
 
 
 def fetch_team_games(season):
-    """One request = every team's box score line for every game that season."""
-    return leaguegamefinder.LeagueGameFinder(
+    """One request = every team's box score line for every FINISHED game that season."""
+    df = leaguegamefinder.LeagueGameFinder(
         player_or_team_abbreviation="T",
         season_nullable=season,
         season_type_nullable="Regular Season",
         league_id_nullable="00",  # 00 = NBA
     ).get_data_frames()[0]
+    # NBA.com lists games while they're still being played (no W/L yet, partial stats).
+    # Saving those would freeze a half-finished box score forever, so skip them.
+    return df[df["WL"].notna()]
 
 
 def fetch_shots(team_id, season):
@@ -115,12 +118,13 @@ def fetch_play_by_play(game_id):
 
 
 def fetch_player_games(season):
-    """One request = every player's box score line for every game that season."""
-    return leaguegamelog.LeagueGameLog(
+    """One request = every player's box score line for every FINISHED game that season."""
+    df = leaguegamelog.LeagueGameLog(
         player_or_team_abbreviation="P",
         season=season,
         season_type_all_star="Regular Season",
     ).get_data_frames()[0]
+    return df[df["WL"].notna()]  # skip games still in progress (see fetch_team_games)
 
 
 def fetch_schedule(season):
@@ -205,6 +209,33 @@ def replace_season(conn, df, table, season):
     return len(df)
 
 
+def repair_unfinished(conn):
+    """
+    Older versions saved games that were still in progress (no W/L, partial stats), and the
+    "only add what's new" rule meant they'd never get finished. Delete those games everywhere
+    so this run picks them up again, complete.
+    """
+    try:
+        bad = [r[0] for r in conn.execute("SELECT DISTINCT GAME_ID FROM team_games WHERE WL IS NULL")]
+    except sqlite3.OperationalError:
+        return 0
+    if not bad:
+        return 0
+    marks = ",".join("?" * len(bad))
+    for table, col in [
+        ("team_games", "GAME_ID"),
+        ("player_games", "GAME_ID"),
+        ("play_by_play", "gameId"),
+        ("shots", "GAME_ID"),
+    ]:
+        try:
+            conn.execute(f"DELETE FROM {table} WHERE {col} IN ({marks})", bad)
+        except sqlite3.OperationalError:
+            pass  # table doesn't exist yet
+    conn.commit()
+    return len(bad)
+
+
 def games_missing_pbp(conn, season):
     """Game IDs from this season that don't have play-by-play saved yet."""
     all_games = [
@@ -266,6 +297,9 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
     conn = sqlite3.connect(DB_PATH)
     start = time.time()
     print(f"=== Collecting {season} ===")
+    fixed = repair_unfinished(conn)
+    if fixed:
+        print(f"[repair] {fixed} games were saved while still in progress; removed so they come back complete")
     try:
 
         def games():
@@ -394,8 +428,8 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
             def props_model():
                 import projections
 
-                pg = pd.read_sql("SELECT * FROM player_games", conn)
-                tg = pd.read_sql("SELECT * FROM team_games", conn)
+                pg = pd.read_sql("SELECT * FROM player_games WHERE WL IS NOT NULL", conn)
+                tg = pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn)
                 projections.train(pg, tg)
                 # save today's projections, so they can be graded against lines and results later
                 sched = pd.read_sql("SELECT * FROM schedule WHERE SEASON_ID = ?", conn, params=(season_id(season),))
@@ -433,8 +467,8 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
                 import predict
                 import season as season_sim
 
-                pg = pd.read_sql("SELECT * FROM player_games", conn)
-                tg = pd.read_sql("SELECT * FROM team_games", conn)
+                pg = pd.read_sql("SELECT * FROM player_games WHERE WL IS NOT NULL", conn)
+                tg = pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn)
                 sid = season_id(season)
                 sched = pd.read_sql("SELECT * FROM schedule WHERE SEASON_ID = ?", conn, params=(sid,))
                 try:
@@ -451,7 +485,12 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
                 n_picks = 0
                 if len(up):
                     up = up[up["DATE"] <= up["DATE"].min() + pd.Timedelta(days=1)]  # next 2 days of games
-                    picks = predict.log_rows(up, wc, mc, now)
+                    try:  # auto-tuning from the live record (off until enough games are graded)
+                        log = pd.read_sql("SELECT * FROM predictions_log", conn)
+                    except Exception:
+                        log = pd.DataFrame()
+                    cal = predict.calibration_fit(predict.grade_live(log, tg))
+                    picks = predict.log_rows(up, wc, mc, now, cal)
                     _write(conn, picks, "predictions_log")
                     n_picks = len(picks)
                 table, _, _ = season_sim.simulate(tg, sched, sid, wc, missing=missing_next)

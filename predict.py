@@ -318,9 +318,48 @@ def upcoming_rows(schedule, team_games, season_id, missing=None):
 MODEL_VERSION = "pregame-v2"  # bump when the features change, so the track record can be split by version
 
 
-def log_rows(up, win_coef, margin_coef, made_at):
-    """The picks as they stand right now, ready to save to predictions_log."""
-    p = win_chance(up, win_coef)
+CALIBRATE_AFTER = 200  # live graded games before auto-tuning switches on
+
+
+def calibration_fit(graded, min_games=CALIBRATE_AFTER):
+    """
+    Auto-tuning from the live record. Once enough picks have been graded, learn how to correct
+    the model's percentages: p_fixed = sigmoid(a * logit(p) + b) (Platt scaling).
+      a < 1: the model has been too sure of itself, so pull its percentages toward 50%
+      a > 1: it's been too timid, so push them out
+      b: a lean toward home or away it keeps getting wrong
+    Pulled toward "change nothing" (a=1, b=0) so a few hundred games can't overcorrect.
+    Returns None until there are enough games.
+    """
+    if graded is None or len(graded) < min_games:
+        return None
+    raw = graded["P_RAW"] if "P_RAW" in graded and graded["P_RAW"].notna().all() else graded["P_HOME"]
+    p = np.clip(raw.to_numpy(float), 0.02, 0.98)
+    X = np.c_[np.log(p / (1 - p)), np.ones(len(p))]
+    y = graded["HOME_WON"].to_numpy(float)
+    w0, w = np.array([1.0, 0.0]), np.array([1.0, 0.0])
+    for _ in range(30):
+        q = 1 / (1 + np.exp(-(X @ w)))
+        grad = X.T @ (q - y) + 50.0 * (w - w0)
+        hess = (X * (q * (1 - q))[:, None]).T @ X + 50.0 * np.eye(2)
+        step = np.linalg.solve(hess, grad)
+        w -= step
+        if np.abs(step).max() < 1e-8:
+            break
+    return {"a": float(w[0]), "b": float(w[1]), "games": len(p)}
+
+
+def apply_calibration(p, cal):
+    if not cal:
+        return p
+    p = np.clip(np.asarray(p, float), 0.001, 0.999)
+    return 1 / (1 + np.exp(-(cal["a"] * np.log(p / (1 - p)) + cal["b"])))
+
+
+def log_rows(up, win_coef, margin_coef, made_at, cal=None):
+    """The picks as they stand right now, ready to save to predictions_log (raw and auto-tuned)."""
+    raw = win_chance(up, win_coef)
+    p = apply_calibration(raw, cal)
     m = margin(up, margin_coef)
     return pd.DataFrame(
         {
@@ -329,6 +368,7 @@ def log_rows(up, win_coef, margin_coef, made_at):
             "HOME_TEAM": up["HOME_TEAM"],
             "AWAY_TEAM": up["AWAY_TEAM"],
             "P_HOME": p,
+            "P_RAW": raw,
             "PRED_MARGIN": m,
             "HOME_MISSING": up["HOME_MISSING"],
             "AWAY_MISSING": up["AWAY_MISSING"],
@@ -391,11 +431,11 @@ def projected_scores(up, pred_margin):
 
 if __name__ == "__main__":
     conn = sqlite3.connect(DB_PATH)
-    tg = pd.read_sql("SELECT * FROM team_games", conn)
+    tg = pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn)
     try:
         import availability
 
-        pg = pd.read_sql("SELECT * FROM player_games", conn)
+        pg = pd.read_sql("SELECT * FROM player_games WHERE WL IS NOT NULL", conn)
         missing = availability.team_missing(availability.past_absences(pg, tg))
     except Exception:  # no player box scores yet
         missing = None

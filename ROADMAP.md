@@ -136,7 +136,8 @@ frozen before tip-off, graded after, and (once there's enough) tuned from what w
 - [x] Season outlook over time chart (playoff odds + projected wins by day)
 - [x] Odds API credit tracker (sidebar), optional `ODDS_DAILY_MAX` cap
 - [ ] ~200+ graded picks (about 3 weeks): first calibration check
-- [ ] Fine-tuning: recalibrate win chances from live results (Platt scaling), tune priors and blend weights
+- [x] Auto-tuning built: win chances recalibrated from live results (Platt scaling), switches itself on at 200 graded games, re-fit every update
+- [ ] Next tuning steps: priors and blend weights from live data
 - [ ] Props: grade vs. results AND lines; tune the minutes share / usage bump from live data
 - [ ] Model versions side by side (when a change ships, compare old vs. new on the same games)
 

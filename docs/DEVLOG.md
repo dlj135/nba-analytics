@@ -5,6 +5,51 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Bug fix: games saved while still being played
+
+**Symptom:** Game recaps opened on a game called "nan" with a "needs play-by-play" message.
+**Cause (a real data bug):** `update.py` ran at 9:40 PM while tonight's games were on. NBA.com
+lists in-progress games (no W/L yet, partial stats: Boston had 40 points), and the collector
+saved them. Because it only adds what's new, those half-finished box scores would have stayed
+forever, and partial play-by-play too. 12 games were affected.
+**Fix**
+- `update.py` only saves finished games (W/L filled in) for team and player box scores, so
+  play-by-play is only pulled for finished games too.
+- `repair_unfinished()` runs at the start of every update: any game saved unfinished gets
+  deleted from every table so that run re-collects it complete.
+- Every read in the app and models filters `WL IS NOT NULL`, so a bad row can't show up anyway.
+**Lesson:** "only add what's new" needs "only add what's final."
+
+---
+
+## 2026-12-18: Bug fix: Game recaps crash after switching teams
+
+`IndexError: single positional indexer is out-of-bounds` on Game recaps. The game dropdown kept
+a game picked for the previous team, which isn't in the new team's list, so the lookup came back
+empty. Fix: the dropdown is keyed by team + season, and the lookup falls back to the latest game
+if it ever comes back empty. Same guard added to the Props player picker.
+
+---
+
+## 2026-12-18: Faster Props, line fix, honest lineups, auto-tuning
+
+- **Props opened slowly (~15 s).** Two causes: it re-ran the season-long props test every time,
+  and the upcoming projections processed every season of history. Now `update.py` saves the test
+  results in `props_model.json` and the app just reads them, and projections only load the latest
+  season. Props opens in a few seconds.
+- **Check a line kept the old number** when switching player or stat (26.5 points carried over to
+  rebounds). The line box is now keyed by player + stat, so it resets to the right default.
+- **Lineups: a +90 "best lineup".** Tiny samples. The slider is gone; lineups are filtered with
+  Regulars / Some minutes / Everything buttons and sorted by an **adjusted** net rating
+  (net x poss / (poss + 150)), which pulls low-minute lineups toward 0. Boston's top lineup is now
+  George / Queta / Tatum / Walsh / White: +23.9 raw, +11.9 adjusted over 70 minutes.
+- **Auto-tuning:** `predict.calibration_fit` learns from the live record how to correct the win
+  chances (Platt scaling, pulled toward "change nothing"). Switches itself on at 200 graded live
+  games, re-fit every update. Picks now log both `P_RAW` and the tuned `P_HOME`, so tuning never
+  learns from its own corrections. Track record shows the status in plain words.
+
+---
+
 ## 2026-12-18: Overview and Game recaps: why, not just what
 
 **Feedback:** the point-margin bar charts led both pages, and they're "last 5" bait: they show

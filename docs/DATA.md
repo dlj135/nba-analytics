@@ -175,7 +175,8 @@ How the app learns from itself: picks are frozen when they're made, then graded 
 | Column | Meaning |
 |---|---|
 | `GAME_ID`, `DATE`, `HOME_TEAM`, `AWAY_TEAM` | The game |
-| `P_HOME`, `PRED_MARGIN` | Home win chance and projected margin at the time |
+| `P_HOME`, `PRED_MARGIN` | Home win chance (after auto-tuning) and projected margin at the time |
+| `P_RAW` | The model's win chance before auto-tuning (what tuning is fit on) |
 | `HOME_MISSING`, `AWAY_MISSING` | Value of players out at the time (Game Score above replacement) |
 | `made_at`, `model` | When, and which model version (`predict.MODEL_VERSION`) |
 
@@ -192,7 +193,7 @@ Feeds the "outlook over time" chart.
 | File | What it is |
 |---|---|
 | `winprob.json` | Win probability model weights (`winprob.py`) |
-| `props_model.json` | Props: miss shapes per stat, minutes share picked up when regulars sit (`absorb`), usage bump per stat (`usage_k`) |
+| `props_model.json` | Props: miss shapes per stat, minutes share when regulars sit (`absorb`), usage bump (`usage_k`), and the saved report card (`summary`, `games`, `trained_at`) so the app doesn't re-run the test |
 | `injury_sample.pdf` | A saved real injury report, for fixing the parser if the layout changes |
 
 ### `update_log`: every collector run
