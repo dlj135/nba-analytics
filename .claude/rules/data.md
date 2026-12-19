@@ -8,6 +8,7 @@ paths:
   - "winprob.py"
   - "awards.py"
   - "contracts.py"
+  - "draft_value.py"
   - "season.py"
   - "first_pull.py"
   - "notebooks/**"
@@ -29,5 +30,6 @@ paths:
 - `PlayerIndex` for a past season leaves out everyone still playing. Use `historical_nullable="1"` (the `players` table does).
 - Career totals use `leagueleaders` with `season="All Time"`, which `nba_api` calls deprecated. It's the only one-request source. It has its own step, so if it breaks, the rest still updates and the old totals stay.
 - `players` mixes career averages (retired) with this season's (active, `STATS_TIMEFRAME`). For careers use `career_totals`.
+- Comparing players across eras: scale Game Score to the league's rate that season. It went from 0.30 a minute in 1996-97 to 0.39 in 2025-26.
 - Salaries come from Basketball-Reference's 30 team pages, not its one all-players page: that one shows the combined amount on both rows when two teams pay a player, so payrolls double count.
 - New season: add the NBA's cap, tax and apron numbers to `contracts.CAP_LINES`. Without them the page shows payrolls with no lines.

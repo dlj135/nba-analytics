@@ -136,6 +136,37 @@ class FailedSaves(unittest.TestCase):
                     update.replace_all(conn, nothing, table)
                     self.assertEqual(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 2)
 
+    def test_season_totals_fills_in_older_seasons_once(self):
+        asked, broken = [], {"2025-26"}
+
+        def fetch(season):
+            asked.append(season)
+            if season in broken:
+                raise RuntimeError("made-up failure")
+            return pd.DataFrame({"SEASON_ID": [update.season_id(season)], "VALUE": [1]})
+
+        real_step = update.step
+        with (
+            patch.object(update, "DB_PATH", self.path),
+            patch.object(update, "step", lambda name, func: name == "season_totals" and real_step(name, func)),
+            patch.object(update, "FIRST_TOTALS", 2024),
+            patch.object(update, "CURRENT_SEASON", "2026-27"),
+            patch.object(update.time, "sleep", lambda seconds: None),
+            patch.object(update, "fetch_season_totals", fetch),
+        ):
+            # past-season runs, so the current-season steps stay out of it
+            update.collect("2024-25", skip_pbp=True)
+            self.assertEqual(asked, ["2024-25", "2025-26"])
+            broken.clear()
+            asked.clear()
+            update.collect("2024-25", skip_pbp=True)
+            self.assertEqual(asked, ["2024-25", "2025-26", "2026-27"], "picks up where it broke")
+            asked.clear()
+            update.collect("2024-25", skip_pbp=True)
+            self.assertEqual(asked, ["2024-25"], "older seasons are only pulled once")
+        with closing(sqlite3.connect(self.path)) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM season_totals").fetchone()[0], 3)
+
     def test_old_layout_starts_over(self):
         self.save_old(old_layout=True)
         self.run_update()

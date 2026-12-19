@@ -246,6 +246,11 @@ def draft():
     """)
 
 
+def season_totals():
+    """Every player's totals for every season since 1996-97."""
+    return read("SELECT * FROM season_totals") if has_table("season_totals") else pd.DataFrame()
+
+
 def contracts():
     """Salaries: one row per player, team and season (contracts.py says where they come from)."""
     return read("SELECT * FROM contracts") if has_table("contracts") else pd.DataFrame()

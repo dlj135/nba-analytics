@@ -20,6 +20,7 @@ What it collects (per season):
   players       everyone who ever played in the NBA: first season, draft pick, size (one request)
   draft         every draft pick since 1947 (one request)
   career_totals  regular season career totals for everyone who ever played (one request)
+  season_totals  every player's totals per season since 1996-97 (older seasons once, then one request)
   player_roles  games started, plus minutes in the NBA Cup final (two requests per season)
 
 Current season only, on top of that:
@@ -77,6 +78,22 @@ PLAY_TYPES = [
     "OffRebound",
     "Misc",
 ]
+
+FIRST_TOTALS = 1996  # season totals start here (1996-97)
+TOTALS = [
+    "SEASON_ID",
+    "PLAYER_ID",
+    "PLAYER_NAME",
+    "TEAM_ABBREVIATION",
+    "AGE",
+    "GP",
+    "MIN",
+    "FGM",
+    "FGA",
+    "FG3M",
+    "FG3A",
+]
+TOTALS += ["FTM", "FTA", "OREB", "DREB", "REB", "AST", "STL", "BLK", "TOV", "PF", "PTS"]
 
 PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
@@ -165,6 +182,13 @@ def fetch_careers():
         season="All Time", per_mode48="Totals", season_type_all_star="Regular Season"
     ).get_data_frames()[0]
     return df[[c for c in df.columns if not c.endswith("_RANK")]]
+
+
+def fetch_season_totals(season):
+    """Every player's totals for one regular season. NBA.com has these back to 1996-97."""
+    df = leaguedashplayerstats.LeagueDashPlayerStats(season=season, per_mode_detailed="Totals").get_data_frames()[0]
+    df["SEASON_ID"] = season_id(season)
+    return df[TOTALS]
 
 
 def fetch_roles(season, cup_final=None):
@@ -484,12 +508,26 @@ def collect(season, skip_pbp):
             log_run(conn, "career_totals", n, season)
             print(f"[careers] {n} players' career totals")
 
+        def season_totals():
+            """This season, plus any older one that isn't saved yet (about a minute, the first time only)."""
+            try:
+                have = {r[0] for r in conn.execute("SELECT DISTINCT SEASON_ID FROM season_totals")}
+            except sqlite3.OperationalError:  # no such table yet
+                have = set()
+            every = [f"{y}-{str(y + 1)[2:]}" for y in range(FIRST_TOTALS, int(CURRENT_SEASON[:4]) + 1)]
+            for s in [s for s in every if s == season or season_id(s) not in have]:
+                time.sleep(0.8)
+                n = replace_season(conn, fetch_season_totals(s), "season_totals", s)
+                log_run(conn, "season_totals", n, s)
+                print(f"[season_totals] {s}: {n} players")
+
         step("games", games)
         step("player_games", player_games)
         step("schedule", schedule)
         step("roles", roles)
         step("draft", draft)
         step("careers", careers)
+        step("season_totals", season_totals)
         step("shots", shots)
         if not skip_pbp:
             step("pbp", pbp)
@@ -667,6 +705,7 @@ def collect(season, skip_pbp):
             "player_roles",
             "draft",
             "career_totals",
+            "season_totals",
             "shots",
             "play_by_play",
             "play_types",

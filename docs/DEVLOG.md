@@ -5,6 +5,25 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: what a draft pick is worth
+
+**Built:** a second view on the Draft page: the value of every pick, how often each range turns into a star or a starter, and the biggest
+steals and misses. New file `draft_value.py`, new table `season_totals` (31 seasons, pulled once, then one request a run).
+
+**How others do it:** read five studies first. Most judge players on their first four seasons (the rookie deal), by production above a
+replacement player, and compare everything to the first pick. So that's what this does, with the Game Score the app already uses.
+
+**What I tested:**
+- The first idea was career minutes. It failed: team minutes don't track wins (r = 0.11). Game Score does (0.78, 60 team seasons).
+- The curve gives picks 5, 10 and 30 a value of 61, 45 and 18. A Win Shares study of 1977-2005 drafts gives 62, 45 and 19.
+- The first four seasons track the rest of a career at r = 0.79 (minutes 0.65, points 0.73).
+
+**What it says:** 63% of first picks had a star season within four years, 31% of picks 2 to 5, 4% of picks 15 to 30, 1% of second-rounders.
+
+**Left out:** pay. Late first-rounders are cheap, so they're a better deal than this chart shows.
+
+---
+
 ## 2026-12-19: draft history
 
 **Built:** a Draft page: every pick since 1947, by year or by team, with career numbers. Two new tables, `draft` and `career_totals`, one

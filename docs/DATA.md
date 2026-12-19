@@ -160,6 +160,17 @@ Everyone who has played a game, this season included. One request, replaced each
 
 **Checked 2026-12-19:** games, points, rebounds and assists match our own box scores for all 269 players whose whole career we have.
 
+### `season_totals`: every player's season totals since 1996-97
+Regular season, one row per player and season (traded players: one row, all teams together). Older seasons are pulled once, this season every run.
+
+| Column | Meaning |
+|---|---|
+| `SEASON_ID`, `PLAYER_ID`, `PLAYER_NAME`, `AGE` | Who and when |
+| `TEAM_ABBREVIATION` | His last team that season |
+| `GP`, `MIN`, `PTS`, `REB`, `AST`... | Totals, not per game |
+
+**Checked 2026-12-19:** games and points match our box scores for every player in all three seasons. Six players differ by one rebound.
+
 ### `player_roles`: games started (season totals)
 One row per player who started a game or played in the NBA Cup final. Replaced each run; older seasons are filled in once.
 
@@ -271,6 +282,7 @@ total or nothing is saved. **Not in it:** most two-way and very short deals, cap
 | Games missed | `availability.py` | Team games since a player's first one that he didn't play in |
 | Clutch | `metrics.py` | Last 5 min of 4th/OT, score within 5 |
 | League ranks, percentiles | `app.py` | Computed from the tables above |
+| What a draft pick is worth | `draft_value.py` | Game Score above replacement over his first four seasons, scaled so the typical first pick = 100 |
 | Payroll, room under the cap | `contracts.py` | This season's salaries added up per team; cap minus payroll |
 | Fantasy points, 9-category values | `fantasy.py` | Box scores x a scoring format. Standard matches NBA.com's own `FANTASY_PTS`. |
 | Win probability | `winprob.py` | Logistic regression on lead, time left, home court, pregame strength. Saved to `data/winprob.json` (rebuildable) |

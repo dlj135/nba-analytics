@@ -43,6 +43,7 @@ import availability
 import awards
 import contracts
 import db
+import draft_value
 import fantasy
 import predict
 import projections
@@ -4127,10 +4128,146 @@ if PAGE == "salaries":
 
 
 # ---------- Draft ----------
+@st.cache_data(show_spinner="Judging every pick since 1996...")
+def load_draft_value():
+    draft_, totals_ = db.draft(), db.season_totals()
+    return draft_value.judge(draft_, totals_) if len(draft_) and len(totals_) else pd.DataFrame()
+
+
 if PAGE == "draft":
     st.markdown("### Draft")
     picks_ = db.draft()
-    if picks_.empty:
+    view_ = st.segmented_control(
+        "View",
+        ["Every pick", "What a pick is worth"],
+        default="Every pick",
+        label_visibility="collapsed",
+        key="draft_view",
+    )
+    if view_ == "What a pick is worth":
+        judged_ = load_draft_value()
+        if judged_.empty:
+            st.info("The season stats this needs aren't here yet. The next `python update.py` grabs them.")
+        else:
+            span_ = f"{judged_['YEAR'].min()} to {judged_['YEAR'].max()}"
+            st.caption(
+                f"What teams really got at each pick, from {len(judged_):,} players drafted from {span_}. Each is judged on "
+                "his first four NBA seasons, the length of a first-round rookie deal. 100 is the typical first pick. "
+                "Newer drafts are left out until they've had four seasons."
+            )
+            per_ = draft_value.by_pick(judged_)
+            fig = go.Figure()
+            fig.add_trace(
+                go.Bar(
+                    x=per_.index,
+                    y=per_["HIGH"] - per_["LOW"],
+                    base=per_["LOW"],
+                    width=0.5,
+                    marker_color="rgba(108,180,238,0.28)",
+                    name="Middle half of players",
+                    hoverinfo="skip",
+                )
+            )
+            fig.add_trace(
+                go.Scatter(
+                    x=per_.index,
+                    y=per_["AVERAGE"],
+                    mode="markers",
+                    name="Average",
+                    marker=dict(color=BLUE, size=7),
+                    customdata=per_[["LOW", "HIGH", "PLAYERS", "EXPECTED"]],
+                    hovertemplate="<b>No. %{x}</b><br>Average %{y:.0f}, curve %{customdata[3]:.0f}<br>"
+                    "Middle half: %{customdata[0]:.0f} to %{customdata[1]:.0f}<br>%{customdata[2]} players<extra></extra>",
+                )
+            )
+            fig.add_trace(
+                go.Scatter(
+                    x=per_.index,
+                    y=per_["EXPECTED"],
+                    mode="lines",
+                    name="What the pick is worth",
+                    line=dict(color=GOLD, width=3),
+                    hoverinfo="skip",
+                )
+            )
+            fig.update_layout(
+                height=460,
+                title="What each pick is worth",
+                xaxis=dict(title="Pick", range=[0, 61]),
+                yaxis=dict(title="100 = typical first pick", rangemode="tozero"),
+                legend=dict(orientation="h", y=-0.2, x=0),
+            )
+            show(fig, "pick_value")
+            st.caption(
+                "The line smooths out luck at single picks. The bars show how much players differ: half of all players taken "
+                f"there land inside, a quarter above and a quarter below. Each pick has about {per_['PLAYERS'].median():.0f} "
+                "players behind it, so don't read much into one dot being higher than the next."
+            )
+
+            st.markdown("#### How often it works out")
+            odds_ = draft_value.outcomes(judged_)
+            fig = go.Figure()
+            for name_, color_ in zip([*draft_value.OUTCOMES, draft_value.MISSED], [GOLD, GREEN, BLUE, "#3a4550"]):
+                fig.add_trace(
+                    go.Bar(
+                        y=[f"{g} ({n:.0f})" for g, n in odds_["PLAYERS"].items()],
+                        x=odds_[name_] * 100,
+                        orientation="h",
+                        name=name_,
+                        marker_color=color_,
+                        text=[f"{v:.0%}" if v >= 0.05 else "" for v in odds_[name_]],
+                        textposition="inside",
+                        insidetextanchor="middle",
+                        textangle=0,
+                        hovertemplate=f"{name_}: %{{x:.0f}}%<extra></extra>",
+                    )
+                )
+            fig.update_layout(
+                height=340,
+                barmode="stack",
+                title="What players became in four seasons",
+                xaxis=dict(visible=False),
+                yaxis=dict(autorange="reversed"),
+                legend=dict(orientation="h", y=-0.1, x=0, traceorder="normal"),
+            )
+            show(fig, "pick_outcomes")
+            st.caption(
+                "By his best season of the four: a star was one of the 30 most valuable players in the league, a starter "
+                "top 150, rotation top 300. The number of players is in brackets. Late bloomers count as what they were by then."
+            )
+
+            def gap_table(rows):
+                return pd.DataFrame(
+                    {
+                        "Player": rows["PLAYER_NAME"],
+                        "Draft": rows["YEAR"],
+                        "Pick": rows["PICK"],
+                        "Expected": rows["EXPECTED"].round(),
+                        "Got": rows["WORTH"].round(),
+                    }
+                )
+
+            steal_col, miss_col = st.columns(2)
+            for col_, title_, rows_ in [
+                (steal_col, "Biggest steals", judged_.nlargest(10, "OVER")),
+                (miss_col, "Biggest misses", judged_.nsmallest(10, "OVER")),
+            ]:
+                with col_:
+                    st.markdown(f"#### {title_}")
+                    st.dataframe(
+                        gap_table(rows_),
+                        hide_index=True,
+                        width="stretch",
+                        column_config={
+                            c: st.column_config.NumberColumn(format="%d") for c in ["Draft", "Pick", "Expected", "Got"]
+                        },
+                    )
+            st.caption(
+                "Expected is what the pick is worth on the line above. Got is what he was worth. "
+                "First four seasons only, so injuries hurt and late bloomers look like misses. Value is Game Score above what "
+                "an end-of-bench player would give in the same minutes. It sees little of defense, and pay isn't counted."
+            )
+    elif picks_.empty:
         st.info("No draft history collected yet. The next `python update.py` grabs it.")
     else:
         st.caption("Every pick since 1947, and what became of him. Regular season only, through the last update.")
