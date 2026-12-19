@@ -25,6 +25,9 @@ If I commit at work and forget to push, home can't see it. **Push before leaving
 | `python update.py` | Refresh the current season (only grabs what's new) |
 | `python update.py --season 2025-26` | Backfill a past season, one time (~20 min) |
 | `python update.py --season 2024-25 --skip-pbp` | Past season without play-by-play (~2 min, no lineups) |
+| `python desktop.py` | Open NBA Lab in its own window |
+| `powershell -ExecutionPolicy Bypass -File setup_windows.ps1` | Windows: desktop icon + daily update at 10:00 (`-NoDaily`, `-At`, `-Remove`) |
+| `python fantasy.py` | Test behind the fantasy projection |
 | `python projections.py` | Prop projections track record (needs `player_games`) |
 | `python injuries.py` | Print the newest official injury report (sanity check) |
 | `python predict.py` | Game predictions track record (with and without injuries) |

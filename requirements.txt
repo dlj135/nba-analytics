@@ -20,6 +20,7 @@ debugpy==1.8.22
 defusedxml==0.7.1
 executing==2.3.0
 fastjsonschema==2.22.3
+filelock==4.7.0
 fonttools==4.69.1
 fqdn==1.6.0
 h11==0.16.0
@@ -84,6 +85,7 @@ pyparsing==3.3.4
 python-dateutil==4.0.0
 python-json-logger==4.2.0
 python-multipart==0.0.37
+pywebview==6.2.1
 PyYAML==6.0.5
 pyzmq==27.3.0
 referencing==0.37.0

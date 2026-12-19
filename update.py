@@ -40,6 +40,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
+from filelock import FileLock, Timeout
 from nba_api.stats.endpoints import (
     leaguegamefinder,
     leaguegamelog,
@@ -69,6 +70,7 @@ PLAY_TYPES = [
 
 PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
+STAMP = PROJECT_DIR / "data" / "last_update.txt"  # when the last update finished
 ALL_TEAMS = sorted(teams.get_teams(), key=lambda t: t["abbreviation"])
 
 
@@ -293,7 +295,25 @@ def step(name, func):
 
 
 def main(season=CURRENT_SEASON, skip_pbp=False):
+    """One full update. Returns False (and does nothing) if another update is already running."""
     DB_PATH.parent.mkdir(exist_ok=True)
+    # two programs writing nba.db at once can damage it: the daily run, the app's button and
+    # a run by hand all go through this lock. Windows lets go of it if the program dies.
+    lock = FileLock(DB_PATH.parent / "update.lock")
+    try:
+        lock.acquire(timeout=0)
+    except Timeout:
+        print("Another update is already running. Try again when it's done.")
+        return False
+    try:
+        collect(season, skip_pbp)
+        STAMP.write_text(datetime.now().isoformat(timespec="seconds"))  # tells an open app to reload
+    finally:
+        lock.release()
+    return True
+
+
+def collect(season, skip_pbp):
     conn = sqlite3.connect(DB_PATH)
     start = time.time()
     print(f"=== Collecting {season} ===")

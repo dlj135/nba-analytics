@@ -42,15 +42,15 @@ status really changes, not for every task.
 | Area | What it's for | Built so far | Where it's headed | Issues |
 |---|---|---|---|---|
 | Research | Answer one basketball question at a time | Corner three case studies | Home/road, good vs. bad teams, back-to-backs | `type: research` |
-| Data | Collect and store every team, player and game | Collector, play-by-play, shots, lineups, box scores | Automatic daily runs, faster loads | `area: data` |
-| App | Make it all easy to see and use | Every page, dark theme, Home / Props / Overview from the mockups, exports | Search, mobile, headline-first pages | `area: app` |
+| Data | Collect and store every team, player and game | Collector, play-by-play, shots, lineups, box scores, daily runs | Faster loads | `area: data` |
+| App | Make it all easy to see and use | Every page, dark theme, Home / Props / Overview from the mockups, exports | Mobile, headline-first pages | `area: app` |
 | Scouting | Prepare for an opponent | Scouting report, lineups, schemes | Opponent lineups, play types by player | `area: scouting` |
 | Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading | Tune from live results, better inputs | `area: predictions` |
 | Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading | First honest read vs. the market | `area: props` |
-| Beyond the game | The league around the games | Official injury report | Salaries, draft, fantasy, transactions, awards | `area: league` |
+| Beyond the game | The league around the games | Official injury report, fantasy page | Salaries, draft, transactions, awards | `area: league` |
 | AI | Ask in plain English | Not started | Question box over the project's own data | `area: ai` |
 | Video | Positioning and spacing from game footage | Not started | Detect players, map the court, track spacing | `area: video` |
-| Shipping | A real app on desktop and phone | Not started | Homelab, then desktop, then phone, then maybe public | `area: shipping` |
+| Shipping | A real app on desktop and phone | Desktop window + icon on Windows, daily update | Phone, standalone `.exe`, homelab, then maybe public | `area: shipping` |
 
 The order of work is under "Next up" in [Current state](#current-state-update-this-section-every-session).
 
@@ -102,8 +102,8 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | Machine | Path | Notes |
 |---|---|---|
 | Mac (Intel, macOS) | `~/Projects/nba-analytics` | Weekdays. Has 3 seasons of data. |
-| Home PC (Windows) | `%USERPROFILE%\nba-analytics` | Set up 2026-12-18. Uses `py`, `.venv\Scripts\activate`. |
-| Dell Latitude (idle) | — | Planned homelab box: always-on updates + one shared database. |
+| Home PC (Windows) | `%USERPROFILE%\nba-analytics` | Runs the daily update (10:00) until the Dell is ready. Uses `py`, `.venv\Scripts\activate`. |
+| Dell Latitude (idle) | — | Planned homelab box, on Windows (wiped, on Wi-Fi). Takes over the daily update from the home PC. The Mac keeps its own database. |
 
 - Code syncs through GitHub: `github.com/dlj135/nba-analytics`.
 - **The database does not sync** (too big for GitHub). Each machine has its own
@@ -115,7 +115,11 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | File | Job |
 |---|---|
 | `update.py` | Collector: NBA.com → `data/nba.db`. `--season YYYY-YY` for history, `--skip-pbp` for fast. Only adds what's new. |
+| `daily.py` | The unattended daily update: runs `update.main()`, logs to `data/logs/`, exits with an error if a step failed. |
+| `setup_windows.ps1` | Schedules `daily.py` and makes the desktop icon. `-NoDaily`, `-At`, `-Remove`. |
+| `desktop.py` | NBA Lab in its own window (pywebview over a hidden Streamlit on a free port). |
 | `db.py` | All database reads, scoped to one team / season / player. |
+| `fantasy.py` | Fantasy points by format, 7-day projections, 9-category values, opponent generosity. `python fantasy.py` prints the test. |
 | `lineups.py` | Rebuilds the five players on the floor for every play from the sub log. |
 | `projections.py` | Player prop projections (PTS/REB/AST/3PM): minutes x rate x opponent x pace x home, over/under chances from the real shape of past misses, walk-forward backtest, grading vs. sportsbook lines. `python projections.py` prints the track record. |
 | `injuries.py` | Reads the NBA's official injury report PDF (pdfplumber). `python injuries.py` prints the newest one. |
@@ -125,7 +129,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `predict.py` | Pregame predictions: win chance (logistic) + projected margin (linear), with common-sense priors; walk-forward backtest. `python predict.py` prints the track record. |
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow. |
 | `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
-| `app.py` | Streamlit dashboard "NBA Lab", soft dark theme with a grouped sidebar menu (Today: Home, Games & picks, Props, Playoff race / My team / Players / Learn: Track record, Glossary; only the open page runs): Home (results, standings, leaders, upcoming games), Predictions (track record, upcoming picks with who's out, projected scores, why, season outlook), Props (player projections, model vs. lines, check a line, injury report),  Season (+comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game), Player (+card, game log), Compare, Glossary. |
+| `app.py` | Streamlit dashboard "NBA Lab", soft dark theme with a grouped sidebar menu (Today: Home, Games & picks, Props, Playoff race / My team / Players (+Fantasy) / Learn: Track record, Glossary; only the open page runs): Home (results, standings, leaders, upcoming games), Predictions (track record, upcoming picks with who's out, projected scores, why, season outlook), Props (player projections, model vs. lines, check a line, injury report),  Season (+comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game), Player (+card, game log), Compare, Glossary. |
 | `ui.py` | The look: HTML cards and rows, table colors for the dark theme, plain column names. No data loading, no Streamlit. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `ruff.toml` | Formatter + linter settings (`ruff format .`, `ruff check .`). |
@@ -142,7 +146,7 @@ servers, so collection runs from a home or work machine, never a cloud host.
 
 - **Data:** 2024-25, 2025-26, 2026-27 (to date) on both machines. Home PC backfill checked 2026-12-19:
   1,230 games per past season, 82 per team, no gaps or duplicates, player points add up to team points.
-- **App:** 16 pages, any team, any season, player pages, exports, recaps, glossary,
+- **App:** 17 pages, search, any team, any season, player pages, exports, recaps, glossary,
   win probability (v1), Predictions, Home tab with standings / leaders / upcoming games,
   box scores and player game logs.
 - **Learning from itself (2026-12-18):** every `update.py` run freezes game picks (`predictions_log`),
@@ -160,11 +164,10 @@ servers, so collection runs from a home or work machine, never a cloud host.
   came out garbled; 163/163 rows on a real report). Lines and projections now collect
   every `update.py` run; read the market scoreboard after a few weeks.
 - **Visual overhaul done (phase 1 2026-12-18, phases 2-4 2026-12-19):** dark theme, sidebar, Home, Props rows, Overview cards, tables.
-- **Next up (in order; details in the `priority: next` issues):** homelab
-  (always-on box running `update.py` daily; needs hands-on setup and a Windows vs. Ubuntu choice) →
-  desktop app (Phase 7) → collect lines for a few weeks → search + mobile + speed → "beyond the game"
-  data (salaries, draft, fantasy) → AI question box → video tracking. Win probability v2 (possession,
-  timeouts) when there's a reason.
+- **Next up (in order; details in the `priority: next` issues):** phone (phone-friendly layouts, then a private
+  way to reach the app) → AI question box → more "beyond the game" data (games missed, awards, salaries, draft,
+  transactions) → speed → video tracking. The homelab (Windows) happens whenever there's time for hands-on setup.
+  Win probability v2 (possession, timeouts) when there's a reason.
 
 ## Audiences (who it's for)
 
@@ -191,7 +194,10 @@ track record (props: vs. the market too).
 - A finished season has no games left: check `games_left(schedule)` before anything about upcoming games, and test past seasons too.
 - Charts use the `nbalab` Plotly template and `theme=None` (so Streamlit's theme doesn't override it). Colors for the dark background: `GREEN`, `RED`, `INK` (light), `GOLD`, `BLUE`, `TEAM_COLORS`.
 - NBA.com lists games while they're in progress (WL empty, partial stats). `update.py` skips them and `repair_unfinished()` cleans any that slipped in; every read filters `WL IS NOT NULL`. Keep it that way.
-- Two programs writing `nba.db` at once can lock or damage it: one `update.py` at a time.
+- Two programs writing `nba.db` at once can lock or damage it. `update.main()` takes `data/update.lock` and returns False if another run has it: never write around it.
+- `update.py` steps swallow errors and print FAILED: `daily.py` looks for that in the log.
+- The sidebar search sets `team_pick` / `pp_player` in session state, so those boxes must not get an `index=` too.
+- In `desktop.py`, wait for `window.events.shown` before touching `window.native`.
 - Odds API credits are limited (500/month free). Never add a call without checking `odds.daily_budget`; lines skip if pulled <3 hours ago.
 - Secrets (the Odds API key) live in `.env`, which `.gitignore` covers. Never paste a key into code or docs.
 - Stat lines are lopsided (median under the mean), so a bell curve overrates the over.

@@ -35,12 +35,13 @@ menu in the sidebar (Today, My team, Players, Learn). Pick any **team** and any
 | 🧠 Schemes | Play types (pick-and-roll, spot-up, isolation...) on offense and defense vs. the league, who runs what, who guards whom |
 | 📋 Scouting | Pick an opponent: ratings and NBA ranks, keys to the game, biggest danger, how they shoot. **Downloadable report** |
 | 🛡️ Defense | Every shot opponents took against the team, zone by zone vs. the league |
+| 🏆 Fantasy | Rankings in any scoring format (or your league's own), 9-category values, players on the rise, and who plays most over the next 7 days |
 | 🧑 Roster | Per-game numbers and shooting profiles for everyone on the team |
 | 🔎 Player | A page for any player in the league: per-game averages, game log, shot chart, zones vs. league, percentile, trends, play types, who guards him / who he guards, on/off, season-by-season history |
 | ⚔️ Compare | Any two players in the league side by side |
 | 📖 Glossary | Plain-English definitions of every stat in the app |
 
-There's also a **clutch switch** in the sidebar (last 5 minutes, within 5 points)
+**Search** at the top of the sidebar jumps to any player or team. There's also a **clutch switch** in the sidebar (last 5 minutes, within 5 points)
 and a **Pull latest games** button to refresh the data without leaving the app.
 
 **Sharing:** every chart has a camera icon that downloads a branded, high-res PNG.
@@ -63,6 +64,10 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 | `db.py` | Reads from the database one team / season / player at a time, so the app stays fast as the data grows. |
 | `app.py` | **The dashboard.** NBA Lab, run with `streamlit run app.py`. |
 | `ui.py` | The look: cards, rows, table colors, column names. |
+| `desktop.py` | Opens NBA Lab in its own window, no browser or terminal. |
+| `fantasy.py` | Fantasy points, projections and category values. `python fantasy.py` prints the test behind them. |
+| `daily.py` | The unattended morning update. Writes logs to `data/logs/`. |
+| `setup_windows.ps1` | Windows: adds the desktop icon and schedules the daily update. |
 | `predict.py` | Pregame predictions. `python predict.py` prints how often it's been right. |
 | `availability.py` | Who's missing each game, and how much it matters. |
 | `season.py` | Season outlook. `python season.py` prints projected standings and playoff odds. |
@@ -109,6 +114,13 @@ Once per computer.
 6. Optional, for history: `python update.py --season 2025-26` for each past season you want
    (about 20 minutes each, or add `--skip-pbp` for a 2-minute version without lineups)
 
+7. Optional, Windows: a desktop icon and an automatic update every morning at 10:
+   ```
+   powershell -ExecutionPolicy Bypass -File setup_windows.ps1
+   ```
+   Only one computer should do the daily update. On the others add `-NoDaily` for just the icon.
+   `-At 11:30am` changes the time, `-Remove` undoes it all.
+
 The first `git push` from a new machine asks for a username and password.
 The password is a **GitHub personal access token**, not an account password
 (GitHub > Settings > Developer settings > Fine-grained tokens, Contents: Read and write).
@@ -120,7 +132,8 @@ cd ~/Projects/nba-analytics          # into the project
 git pull                             # grab changes pushed from another computer
 source .venv/bin/activate            # turn on the environment (Windows: .venv\Scripts\activate)
 python update.py                     # refresh the data
-streamlit run app.py                 # open the dashboard
+python desktop.py                    # open NBA Lab in its own window (or use the desktop icon)
+streamlit run app.py                 # or open it in the browser
 jupyter lab                          # or open the notebooks for deeper digging
 ```
 
