@@ -108,6 +108,9 @@ servers, so collection runs from a home or work machine, never a cloud host.
 - **App:** 14 tabs (new: Props), any team, any season, player pages, exports, recaps, glossary,
   win probability (v1), Predictions, Home tab with standings / leaders / upcoming games,
   box scores and player game logs.
+- **Learning from itself (2026-12-18):** every `update.py` run freezes game picks (`predictions_log`),
+  props projections and the season outlook; the Predictions tab grades live picks. Fine-tuning waits
+  for ~200+ graded games. Odds credits tracked in `api_usage` (sidebar).
 - **Predictions v2 + season outlook (2026-12-18):** who's out is a model feature (61.3% vs 60.0% winners, small
   sample); 10,000-season simulation for playoff odds. Props learn minutes share (~42%) and a usage bump
   from past absences; extra prop markets within a daily credit budget.
@@ -119,7 +122,7 @@ servers, so collection runs from a home or work machine, never a cloud host.
   on the PC), and the injury parser (rebuilt to read word positions after the first run
   came out garbled; 163/163 rows on a real report). Lines and projections now collect
   every `update.py` run; read the market scoreboard after a few weeks.
-- **Next up (in order):** homelab + automatic daily updates (unlocks alerts; needs Dill
+- **Next up (in order):** visual overhaul (Phase 4.10, mockup first, one tab at a time) → homelab + automatic daily updates (unlocks alerts; needs Dill
   hands-on with the Latitude and a Windows vs. Ubuntu choice; planned for 2026-12-19) →
   collect lines for a few weeks → predictions v2 (injuries, travel) → search + mobile + speed → "beyond the game" data (salaries, draft,
   fantasy) → AI question box → video tracking. Win probability v2 (possession, timeouts)
@@ -143,6 +146,7 @@ track record (props: vs. the market too).
   Use `winprob.is_home()`, which checks both.
 - A `.venv` breaks if the folder moves: delete and rebuild it.
 - Two programs writing `nba.db` at once can lock or damage it: one `update.py` at a time.
+- Odds API credits are limited (500/month free). Never add a call without checking `odds.daily_budget`; lines skip if pulled <3 hours ago.
 - Secrets (the Odds API key) live in `.env`, which `.gitignore` covers. Never paste a key into code or docs.
 - Stat lines are lopsided (median under the mean), so a bell curve overrates the over.
   `projections.prob_over` uses the empirical miss shape instead.

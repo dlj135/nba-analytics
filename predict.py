@@ -313,6 +313,75 @@ def upcoming_rows(schedule, team_games, season_id, missing=None):
     return pd.DataFrame(rows)
 
 
+# ---------- learning from itself: live picks, frozen before tip-off ----------
+
+MODEL_VERSION = "pregame-v2"  # bump when the features change, so the track record can be split by version
+
+
+def log_rows(up, win_coef, margin_coef, made_at):
+    """The picks as they stand right now, ready to save to predictions_log."""
+    p = win_chance(up, win_coef)
+    m = margin(up, margin_coef)
+    return pd.DataFrame(
+        {
+            "GAME_ID": up["GAME_ID"].astype(str),
+            "DATE": up["DATE"].dt.strftime("%Y-%m-%d"),
+            "HOME_TEAM": up["HOME_TEAM"],
+            "AWAY_TEAM": up["AWAY_TEAM"],
+            "P_HOME": p,
+            "PRED_MARGIN": m,
+            "HOME_MISSING": up["HOME_MISSING"],
+            "AWAY_MISSING": up["AWAY_MISSING"],
+            "made_at": made_at,
+            "model": MODEL_VERSION,
+        }
+    )
+
+
+def grade_live(log, team_games):
+    """
+    Score every saved pick against the final result. Uses each game's LAST pick made on or
+    before game day (the morning run, with the latest injury report), never one made after.
+    """
+    if log is None or log.empty:
+        return pd.DataFrame()
+    lg = log.copy()
+    lg["made_day"] = pd.to_datetime(lg["made_at"]).dt.strftime("%Y-%m-%d")
+    lg = lg[lg["made_day"] <= lg["DATE"]].sort_values("made_at").groupby("GAME_ID").tail(1)
+    res = game_rows(team_games)[["HOME_WON", "MARGIN", "HOME_PTS", "AWAY_PTS"]]
+    res.index = res.index.astype(str)
+    g = lg.merge(res, left_on="GAME_ID", right_index=True)
+    g["RIGHT"] = ((g["P_HOME"] >= 0.5) == (g["HOME_WON"] == 1)).astype(int)
+    return g.sort_values("DATE")
+
+
+def live_summary(graded):
+    if graded is None or graded.empty:
+        return None
+    return {
+        "games": len(graded),
+        "days": graded["DATE"].nunique(),
+        "since": graded["DATE"].min(),
+        "accuracy": float(graded["RIGHT"].mean()),
+        "brier": float(((graded["P_HOME"] - graded["HOME_WON"]) ** 2).mean()),
+        "margin_error": float((graded["PRED_MARGIN"] - graded["MARGIN"]).abs().mean()),
+    }
+
+
+def calibration_table(graded):
+    """When the favorite was given X%, how often did the favorite win? The check fine-tuning will use."""
+    if graded is None or graded.empty:
+        return pd.DataFrame()
+    fav_p = np.where(graded["P_HOME"] >= 0.5, graded["P_HOME"], 1 - graded["P_HOME"])
+    fav_won = np.where(graded["P_HOME"] >= 0.5, graded["HOME_WON"], 1 - graded["HOME_WON"])
+    b = pd.cut(fav_p, [0.5, 0.6, 0.7, 0.8, 1.0], include_lowest=True)
+    return (
+        pd.DataFrame({"p": fav_p, "won": fav_won})
+        .groupby(b, observed=True)
+        .agg(Games=("won", "size"), Said=("p", "mean"), Happened=("won", "mean"))
+    )
+
+
 def projected_scores(up, pred_margin):
     """Projected total from both teams' scoring and defense, split by the projected margin."""
     total = (up["HOME_PPG"] + up["AWAY_PAPG"]) / 2 + (up["AWAY_PPG"] + up["HOME_PAPG"]) / 2

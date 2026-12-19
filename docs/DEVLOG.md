@@ -5,6 +5,30 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Learning from itself (foundation) + credit tracker
+
+**Idea:** the app should check itself from today on: how did its picks actually do, and
+eventually tune itself from that.
+
+**Already true:** every model retrains on every new game each run. **Missing:** a frozen
+record of what it predicted *before* games. Props projections were saved; game picks weren't.
+
+**Built**
+- `update.py` step `self-check`: saves the next two days of game picks (`predictions_log`,
+  tagged with `predict.MODEL_VERSION`) and the full season outlook (`season_log`) every run.
+- `predict.grade_live`: each game's last pick made on or before game day vs. the final score.
+  Predictions tab: live accuracy, Brier, margin miss, live vs. simulated test, calibration table
+  (shown after 30 games).
+- Season outlook over time chart (playoff odds + projected wins), from `season_log`.
+- Credits: every pull saves credits left (`api_usage`); sidebar shows credits left and daily pace.
+  Optional `ODDS_DAILY_MAX` in `.env` caps the extra prop markets.
+
+**Plan for fine-tuning (not built yet, on purpose):** ~200 graded games first (about 3 weeks).
+Then recalibrate the win chances from live results and tune priors. Tuning on 30 games just
+chases noise.
+
+---
+
 ## 2026-12-18: Who's out, usage, more prop markets, season outlook
 
 **Built**

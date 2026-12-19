@@ -169,6 +169,25 @@ Saved so projections can be graded later against lines and results without hinds
 | `STATUS` | Injury report status at the time (blank = not listed) |
 | `made_at` | When it was made (the latest one before tip-off is the one graded) |
 
+### `predictions_log`: every game pick, saved before tip-off (appended each run)
+How the app learns from itself: picks are frozen when they're made, then graded after the game.
+
+| Column | Meaning |
+|---|---|
+| `GAME_ID`, `DATE`, `HOME_TEAM`, `AWAY_TEAM` | The game |
+| `P_HOME`, `PRED_MARGIN` | Home win chance and projected margin at the time |
+| `HOME_MISSING`, `AWAY_MISSING` | Value of players out at the time (Game Score above replacement) |
+| `made_at`, `model` | When, and which model version (`predict.MODEL_VERSION`) |
+
+`predict.grade_live()` scores each game's last pick made on or before game day.
+
+### `season_log`: the season outlook, saved each run
+`TEAM`, `Conf`, `W`, `L`, `Proj W`, `Playoffs`, `Top 6`, `Play-in`, `1 seed`, `made_at`, `SEASON_ID`.
+Feeds the "outlook over time" chart.
+
+### `api_usage`: Odds API credits left after each pull
+`checked_at`, `credits_left`. The sidebar shows credits left and the daily pace.
+
 ### Files in `data/` besides the database
 | File | What it is |
 |---|---|

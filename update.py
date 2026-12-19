@@ -21,6 +21,9 @@ What it collects (per season):
 Current season only, on top of that:
   injuries      the league's newest official injury report (one PDF per run)
   projections_log  each run's player projections for upcoming games (to grade later)
+  predictions_log  each run's game picks for the next 2 days (to grade later)
+  season_log       each run's season outlook (projected wins, playoff odds) per team
+  api_usage        Odds API credits left after each pull
   lines         sportsbook lines + player points props from The Odds API, only if you've
                 put a free key in .env (see odds.py). About 11 of 500 free credits a day.
 
@@ -370,6 +373,15 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
                     print(f"[lines] skipped: already pulled at {last} (saves credits; runs again after 3 hours)")
                     return
                 df, left = odds.fetch_lines(key)
+                if left is not None:  # credit tracker: one row per pull
+                    _write(
+                        conn,
+                        pd.DataFrame(
+                            [{"checked_at": datetime.now().isoformat(timespec="seconds"), "credits_left": left}]
+                        ),
+                        "api_usage",
+                    )
+                    conn.commit()
                 if df.empty:
                     print("[lines] no games on the board")
                     return
@@ -414,7 +426,48 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
 
             step("injuries", injury_report)
             step("lines", lines)
+
+            def self_check():
+                """Freeze today's game picks and season outlook, so they can be graded later."""
+                import availability
+                import predict
+                import season as season_sim
+
+                pg = pd.read_sql("SELECT * FROM player_games", conn)
+                tg = pd.read_sql("SELECT * FROM team_games", conn)
+                sid = season_id(season)
+                sched = pd.read_sql("SELECT * FROM schedule WHERE SEASON_ID = ?", conn, params=(sid,))
+                try:
+                    inj = pd.read_sql(
+                        "SELECT * FROM injuries WHERE report_time = (SELECT MAX(report_time) FROM injuries)", conn
+                    )
+                except Exception:
+                    inj = None
+                missing = availability.team_missing(availability.past_absences(pg, tg))
+                missing_next = availability.team_missing(availability.upcoming_absences(pg, tg, inj))
+                wc, mc, _ = predict.train(tg, missing)
+                up = predict.upcoming_rows(sched, tg, sid, missing_next)
+                now = datetime.now().isoformat(timespec="seconds")
+                n_picks = 0
+                if len(up):
+                    up = up[up["DATE"] <= up["DATE"].min() + pd.Timedelta(days=1)]  # next 2 days of games
+                    picks = predict.log_rows(up, wc, mc, now)
+                    _write(conn, picks, "predictions_log")
+                    n_picks = len(picks)
+                table, _, _ = season_sim.simulate(tg, sched, sid, wc, missing=missing_next)
+                snap = table.reset_index().rename(columns={"index": "TEAM"})
+                _write(
+                    conn,
+                    snap[["TEAM", "Conf", "W", "L", "Proj W", "Playoffs", "Top 6", "Play-in", "1 seed"]].assign(
+                        made_at=now, SEASON_ID=sid
+                    ),
+                    "season_log",
+                )
+                conn.commit()
+                print(f"[self-check] saved {n_picks} game picks and today's season outlook")
+
             step("props", props_model)
+            step("self-check", self_check)
 
         print(f"\nDone in {(time.time() - start) / 60:.1f} min. Database now holds:")
         for table in [
@@ -428,6 +481,8 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
             "injuries",
             "lines",
             "projections_log",
+            "predictions_log",
+            "season_log",
         ]:
             try:
                 n = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]

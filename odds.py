@@ -20,7 +20,10 @@ Credit budget (free plan = 500 credits/month, resets on the 1st):
     budget (credits left / days left in the month) and adds the extra markets for as many
     games as that allows, earliest games first. Early in the month that's usually some
     games; it never digs into the reserve.
-  Every response reports credits left; update.py prints it. update.py also skips lines if
+  Optional: ODDS_DAILY_MAX=15 in .env caps the daily budget at 15, which limits the extra
+  markets (game lines and points props still run, within the 25-credit reserve).
+  Every response reports credits left; update.py prints it and saves it (api_usage table,
+  shown in the app's sidebar). update.py also skips lines if
   they were pulled in the last 3 hours, so the app's refresh button can't burn credits.
 
 Odds are stored, never shown as advice. This is analysis, not betting advice.
@@ -43,16 +46,21 @@ MIN_CREDITS_LEFT = 25  # stop pulling props below this, so the month doesn't run
 PROJECT_DIR = Path(__file__).parent
 
 
-def api_key():
-    """ODDS_API_KEY from the environment or the project's .env file. None if not set up."""
-    if os.environ.get("ODDS_API_KEY"):
-        return os.environ["ODDS_API_KEY"]
+def setting(name):
+    """A value from the environment or the project's .env file (NAME=value). None if not set."""
+    if os.environ.get(name):
+        return os.environ[name]
     env = PROJECT_DIR / ".env"
     if env.exists():
         for line in env.read_text().splitlines():
-            if line.strip().startswith("ODDS_API_KEY="):
+            if line.strip().startswith(f"{name}="):
                 return line.split("=", 1)[1].strip().strip('"').strip("'") or None
     return None
+
+
+def api_key():
+    """ODDS_API_KEY from the environment or .env. None if not set up."""
+    return setting("ODDS_API_KEY")
 
 
 def _get(url, params):
@@ -93,7 +101,9 @@ def daily_budget(credits_left, today=None):
 
     today = today or datetime.now().date()
     days_left = calendar.monthrange(today.year, today.month)[1] - today.day + 1
-    return max(credits_left - MIN_CREDITS_LEFT, 0) / days_left
+    budget = max(credits_left - MIN_CREDITS_LEFT, 0) / days_left
+    cap = setting("ODDS_DAILY_MAX")  # optional limit on extras, e.g. ODDS_DAILY_MAX=15 in .env
+    return min(budget, float(cap)) if cap else budget
 
 
 def fetch_lines(key, prop_markets=PROP_MARKETS, extra_markets=EXTRA_MARKETS, log=print):

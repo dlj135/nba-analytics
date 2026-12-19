@@ -295,6 +295,8 @@ def load_predictions(season):
         outlook=outlook,
         sim_wins=wins,
         sim_teams=teams,
+        live=predict.grade_live(db.predictions_log(), tg_all),
+        season_log=db.season_log(),
     )
 
 
@@ -806,6 +808,18 @@ with st.sidebar:
         "Applies to Shot Chart, Lineups, Players and Compare.",
     )
     st.divider()
+    cr_ = db.credits()
+    if len(cr_):
+        cr_["T"] = pd.to_datetime(cr_["checked_at"])
+        month_ = cr_[cr_["T"].dt.to_period("M") == cr_["T"].max().to_period("M")]
+        left_ = int(month_["credits_left"].iloc[-1])
+        days_ = max((month_["T"].max() - month_["T"].min()).days, 1)
+        pace_ = (month_["credits_left"].max() - left_) / days_ if len(month_) > 1 else None
+        st.caption(
+            f"Odds API: **{left_}** credits left this month"
+            + (f" · about {pace_:.0f} a day" if pace_ else "")
+            + ". Resets on the 1st."
+        )
     log = db.read("SELECT * FROM update_log ORDER BY ran_at DESC LIMIT 1")
     st.caption(f"Data last updated: {log['ran_at'].iloc[0] if len(log) else 'never'}")
     if st.button("🔄 Pull latest games", width="stretch", help="Runs update.py for the current season"):
@@ -886,6 +900,44 @@ with tab_pred:
                 f"Tested on {s_['games']} games so far. More seasons in the database = a sharper model and a "
                 "more trustworthy track record."
             )
+
+    # ---- live track record: picks saved before tip-off, graded after ----
+    live_ = predict.live_summary(P["live"])
+    with st.container(border=True):
+        st.markdown("**Live track record** · picks frozen before tip-off, graded after the game")
+        if not live_:
+            st.caption(
+                "Starts with the first `update.py` run of this version: every run saves the next two days of "
+                "picks, and once those games finish they're scored here. The test above is a simulation; this "
+                "is the real thing."
+            )
+        else:
+            l_ = st.columns(4)
+            l_[0].metric(
+                "Picked the winner",
+                f"{live_['accuracy']:.1%}",
+                f"{live_['games']} games since {pd.to_datetime(live_['since']):%b %d}",
+                delta_color="off",
+            )
+            l_[1].metric("Brier score", f"{live_['brier']:.3f}")
+            l_[2].metric("Average margin miss", f"{live_['margin_error']:.1f} pts")
+            if s_:
+                l_[3].metric(
+                    "vs. simulated test",
+                    f"{live_['accuracy'] - s_['accuracy']:+.1%}",
+                    help="Live accuracy minus the walk-forward test above. Big gaps over many games = "
+                    "the test was too optimistic.",
+                )
+            cal_ = predict.calibration_table(P["live"])
+            if len(cal_) and live_["games"] >= 30:
+                cal_.index = [f"{iv.left:.0%}-{iv.right:.0%}" for iv in cal_.index]
+                st.dataframe(cal_.style.format({"Said": "{:.0%}", "Happened": "{:.0%}"}), width="stretch")
+                st.caption(
+                    "Favorite's win chance vs. how often favorites actually won. Once a few hundred games "
+                    "are in, gaps here are what fine-tuning will fix."
+                )
+            else:
+                st.caption(f"{live_['games']} graded so far. Give it a few weeks before reading much into it.")
 
     with st.expander("How the predictions work"):
         st.markdown(
@@ -1093,6 +1145,36 @@ with tab_pred:
             "Range = middle 80% of simulated win totals. Playoffs includes getting in through the play-in. "
             "Ties are coin flips (no head-to-head tiebreakers yet)."
         )
+        sl_ = P["season_log"]
+        if len(sl_) and (sl_["TEAM"] == team).any():
+            hist_ = sl_[sl_["TEAM"] == team].copy()
+            hist_["DAY"] = pd.to_datetime(hist_["made_at"]).dt.date
+            hist_ = hist_.groupby("DAY").last()
+            if len(hist_) >= 2:
+                fig = make_subplots(specs=[[{"secondary_y": True}]])
+                fig.add_trace(
+                    go.Scatter(
+                        x=hist_.index,
+                        y=hist_["Playoffs"],
+                        name="Playoff odds",
+                        line_color=GREEN,
+                        hovertemplate="%{x}: %{y:.0%}<extra></extra>",
+                    ),
+                    secondary_y=False,
+                )
+                fig.add_trace(
+                    go.Scatter(
+                        x=hist_.index,
+                        y=hist_["Proj W"],
+                        name="Projected wins",
+                        line_color=GOLD,
+                        hovertemplate="%{x}: %{y:.1f} wins<extra></extra>",
+                    ),
+                    secondary_y=True,
+                )
+                fig.update_yaxes(tickformat=".0%", range=[0, 1], secondary_y=False)
+                fig.update_layout(height=280, margin=dict(t=40, b=10), title=f"{team}: outlook over time")
+                show(fig, "season_trend", f"nba-lab_{team}_outlook_trend")
         if team in P["sim_teams"]:
             w_ = P["sim_wins"][:, P["sim_teams"].index(team)]
             vals, counts = np.unique(w_.astype(int), return_counts=True)

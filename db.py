@@ -214,3 +214,18 @@ def lines(since_hours=36):
 def projections_log():
     """Every projection saved before games, for grading against lines and results."""
     return read("SELECT * FROM projections_log") if has_table("projections_log") else pd.DataFrame()
+
+
+def predictions_log():
+    """Every game pick saved before tip-off (empty until update.py has run with this version)."""
+    return read("SELECT * FROM predictions_log") if has_table("predictions_log") else pd.DataFrame()
+
+
+def season_log():
+    """Every saved season outlook: one row per team per run."""
+    return read("SELECT * FROM season_log") if has_table("season_log") else pd.DataFrame()
+
+
+def credits():
+    """Odds API credits left after each pull."""
+    return read("SELECT * FROM api_usage ORDER BY checked_at") if has_table("api_usage") else pd.DataFrame()

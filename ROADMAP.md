@@ -128,6 +128,26 @@ the track record vs. the market is always shown, and the books usually win.
 - [x] Use injuries in the game predictions too (who's out → team strength)
 - [ ] Team-level: model spread/total vs. the market's, line movement over the day
 
+## Phase 4.9: Learning from itself
+Every model already retrains on every new game. This phase adds the honest check: predictions
+frozen before tip-off, graded after, and (once there's enough) tuned from what went wrong.
+- [x] Save game picks every run (`predictions_log`), props projections (`projections_log`), season outlook (`season_log`)
+- [x] Live track record in the Predictions tab: accuracy, Brier, margin miss, live vs. simulated test, calibration
+- [x] Season outlook over time chart (playoff odds + projected wins by day)
+- [x] Odds API credit tracker (sidebar), optional `ODDS_DAILY_MAX` cap
+- [ ] ~200+ graded picks (about 3 weeks): first calibration check
+- [ ] Fine-tuning: recalibrate win chances from live results (Platt scaling), tune priors and blend weights
+- [ ] Props: grade vs. results AND lines; tune the minutes share / usage bump from live data
+- [ ] Model versions side by side (when a change ships, compare old vs. new on the same games)
+
+## Phase 4.10: Visual overhaul
+Easier on the eyes, less wall-of-numbers. One tab at a time, mockup first.
+- [ ] Mockup: layout, typography, spacing, card style
+- [ ] Team colors as a soft accent (background tint / header band) for the selected team
+- [ ] Headline-first pages: the 3-4 numbers that matter up top, details in expanders
+- [ ] Consistent chart style (one theme for every Plotly chart)
+- [ ] Mobile-friendly layouts
+
 ## Phase 4.7: Beyond the game
 Public data only, collected responsibly (check terms, go slow, don't republish wholesale).
 - [ ] **Salaries and contracts:** player salaries, team payroll, cap space, contract length
