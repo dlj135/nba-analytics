@@ -26,7 +26,7 @@ import projections
 import season as season_sim
 import winprob
 from lineups import build_lineups
-from metrics import game_flow, lineup_stats, on_off, play_context
+from metrics import game_flow, lineup_stats, on_off, on_off_all, play_context
 
 GREEN, RED, INK, GOLD = "#3fb68b", "#e5636f", "#e9edf1", "#e0b36a"  # tuned for the dark theme
 BLUE, MUTED = "#6cb4ee", "#6b7785"
@@ -460,6 +460,81 @@ def standings(ag, ratings):
     return pd.concat(out)
 
 
+@st.cache_data(show_spinner="Working out who drives the team...")
+def team_on_off(team, season):
+    T_ = load_team(team, season)
+    if T_["pbp"] is None or not len(T_["pbp"]) or T_["lineups"] is None:
+        return pd.DataFrame()
+    return on_off_all(T_["pbp"], T_["lineups"], team)
+
+
+def game_net_ratings(all_games, team):
+    """One row per game for `team`: points per 100 possessions scored minus allowed."""
+    ag = all_games.copy()
+    ag["POSS"] = ag["FGA"] - ag["OREB"] + ag["TOV"] + 0.44 * ag["FTA"]
+    opp = ag[["GAME_ID", "TEAM_ID", "PTS", "POSS"]].rename(columns={"TEAM_ID": "OID", "PTS": "OPTS", "POSS": "OPOSS"})
+    m = ag[ag["TEAM_ABBREVIATION"] == team].merge(opp, on="GAME_ID")
+    m = m[m["TEAM_ID"] != m["OID"]].sort_values("GAME_DATE")
+    return m
+
+
+def schedule_strength(all_games, ratings, sched, team):
+    """Average net rating of opponents faced so far and still to play, with ranks (1 = toughest)."""
+    net = ratings["NET"]
+    ag = all_games.copy()
+    ag["OPP"] = np.where(
+        ag["MATCHUP"].str[:3] == ag["TEAM_ABBREVIATION"], ag["MATCHUP"].str[-3:], ag["MATCHUP"].str[:3]
+    )
+    played = ag.assign(OPP_NET=ag["OPP"].map(net)).groupby("TEAM_ABBREVIATION")["OPP_NET"].mean()
+    left = pd.Series(dtype=float)
+    if sched is not None and len(sched) and "homeTeam_teamTricode" in sched:
+        up = sched[
+            sched["gameId"].astype(str).str.startswith("002")
+            & ~sched["gameId"].astype(str).isin(set(all_games["GAME_ID"].astype(str)))
+        ]
+        long = pd.concat(
+            [
+                up[["homeTeam_teamTricode", "awayTeam_teamTricode"]].set_axis(["T", "O"], axis=1),
+                up[["awayTeam_teamTricode", "homeTeam_teamTricode"]].set_axis(["T", "O"], axis=1),
+            ]
+        )
+        left = long.assign(OPP_NET=long["O"].map(net)).groupby("T")["OPP_NET"].mean()
+    return {
+        "played": played.get(team, np.nan),
+        "played_rank": int(played.rank(ascending=False).get(team, 0)),
+        "left": left.get(team, np.nan),
+        "left_rank": int(left.rank(ascending=False).get(team, 0)) if len(left) else 0,
+        "n_teams": len(played),
+    }
+
+
+def rank_words(rank, n):
+    """#3 of 30 -> '3rd toughest'; #28 of 30 -> '3rd easiest'. Easier to read than '#28 toughest'."""
+    k, word = (rank, "toughest") if rank <= n / 2 else (n - rank + 1, "easiest")
+    suffix = "th" if 10 <= k % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(k % 10, "th")
+    return f"{k}{suffix} {word}" if k > 1 else word
+
+
+def four_factors(row, opp):
+    """Dean Oliver's Four Factors for one team-game (row) against its opponent's row."""
+    poss = row["FGA"] - row["OREB"] + row["TOV"] + 0.44 * row["FTA"]
+    return {
+        "Shooting (eFG%)": (row["FGM"] + 0.5 * row["FG3M"]) / row["FGA"],
+        "Turnovers (per 100 poss.)": row["TOV"] / poss * 100,
+        "Offensive rebound %": row["OREB"] / (row["OREB"] + opp["DREB"]),
+        "Free throws (FTM per FGA)": row["FTM"] / row["FGA"],
+    }
+
+
+def shot_quality(shots, league_zone):
+    """Points expected from where the shots came from (league FG% by zone) vs. points actually scored."""
+    if shots is None or shots.empty or league_zone is None:
+        return None
+    exp = (shots["SHOT_ZONE_BASIC"].map(league_zone).fillna(shots["SHOT_MADE_FLAG"].mean()) * shots["VALUE"]).sum()
+    act = (shots["SHOT_MADE_FLAG"] * shots["VALUE"]).sum()
+    return {"expected": float(exp), "actual": float(act), "shots": len(shots)}
+
+
 def friendly_day(d):
     """Tonight / Tomorrow / Sun Dec 20: how people talk about game days."""
     today = date.today()
@@ -866,7 +941,7 @@ if not db.DB_PATH.exists():
 # ---------- Navigation: grouped menu in the sidebar ----------
 # Only the open page runs, so the app stays fast as pages get added.
 PAGES = {
-    "Today": [("home", "Home"), ("pred", "Games & picks"), ("props", "Props")],
+    "Today": [("home", "Home"), ("pred", "Games & picks"), ("props", "Props"), ("race", "Playoff race")],
     "My team": [
         ("season", "Overview"),
         ("game", "Game recaps"),
@@ -878,7 +953,7 @@ PAGES = {
         ("roster", "Roster"),
     ],
     "Players": [("player", "Player pages"), ("compare", "Compare")],
-    "Learn": [("glossary", "Glossary")],
+    "Learn": [("record", "Track record"), ("glossary", "Glossary")],
 }
 PAGE_NAMES = {k: v for items in PAGES.values() for k, v in items}
 if "page" not in st.session_state:
@@ -924,6 +999,21 @@ with st.sidebar:
                 width="stretch",
             )
     st.query_params["page"] = PAGE
+
+# Switching pages starts you at the top of the new page (Streamlit keeps the old scroll spot otherwise).
+if st.session_state.get("_last_page") != PAGE:
+    st.session_state["_last_page"] = PAGE
+    import streamlit.components.v1 as components  # st.html can't reach the page scroll; this can
+
+    components.html(
+        f"""<script>/* {PAGE} */
+        const up = () => window.parent.document
+          .querySelectorAll('[data-testid="stMain"], [data-testid="stAppViewContainer"], section.main')
+          .forEach((el) => el.scrollTo(0, 0));
+        [0, 150, 500].forEach((t) => setTimeout(up, t));
+        </script>""",
+        height=0,
+    )
 
 T = load_team(team, season)
 L = load_league(season)
@@ -1117,216 +1207,18 @@ if PAGE == "pred":
             )
         st.caption("For a deeper look at how these two match up action by action, use the 📋 Scouting tab.")
 
-    # ---- how much to trust these picks: plain words first, stats for the curious ----
-    st.markdown("#### How much to trust these picks")
+    # ---- one line on the track record; the full report card is its own page ----
     if s_:
-        right_ = int(round(s_["accuracy"] * s_["games"]))
-        with st.container(border=True):
-            c1_, c2_ = st.columns([1, 1])
-            c1_.markdown(
-                f"**Right {s_['accuracy']:.0%} of the time** in a test on **{s_['games']} games already played**: "
-                f"{right_} of {s_['games']}. Each game was picked using only what the model knew before it "
-                f"started, the same way it picks tonight's games.\n\n"
-                f"For comparison, picking the home team every time gets **{s_['home_baseline']:.0%}**. "
-                f"Projected margins miss the final score by about **{s_['margin_error']:.0f} points** on average: "
-                "basketball is noisy, and even sportsbook spreads miss by around 9 to 10."
-            )
-            cal_bt = predict.calibration_table(P["backtest"])
-            if len(cal_bt):
-                cal_bt.index = [f"{iv.left:.0%} to {iv.right:.0%}" for iv in cal_bt.index]
-                c2_.markdown("**Are the percentages honest?**")
-                c2_.dataframe(
-                    cal_bt.rename(columns={"Said": "Avg. chance given", "Happened": "Favorites won"})
-                    .rename_axis("Favorite's chance")
-                    .style.format({"Avg. chance given": "{:.0%}", "Favorites won": "{:.0%}"}),
-                    width="stretch",
-                )
-                c2_.caption("If the model is honest, the two right-hand columns match.")
-            if s_["games"] < 500:
-                st.caption(
-                    f"{s_['games']} games is a small test. More seasons in the database make the model sharper "
-                    "and this number more trustworthy."
-                )
-
-    live_ = predict.live_summary(P["live"])
-    with st.container(border=True):
-        st.markdown("**Live record** · picks locked in before tip-off, checked after the final buzzer")
-        if not live_:
-            st.caption(
-                "The test above replays the past. This is the real thing: every `update.py` run locks in the next "
-                "two days of picks, and they show up here once the games are final."
-            )
-        else:
-            right_l = int(round(live_["accuracy"] * live_["games"]))
-            st.markdown(
-                f"**{right_l} of {live_['games']} right ({live_['accuracy']:.0%})** since "
-                f"{pd.to_datetime(live_['since']):%B} {pd.to_datetime(live_['since']).day}. Margins missed by **{live_['margin_error']:.0f} points** "
-                "on average."
-            )
-            if s_:
-                diff_ = live_["accuracy"] - s_["accuracy"]
-                st.caption(
-                    f"That's {abs(diff_):.0%} {'better' if diff_ >= 0 else 'worse'} than the test on past games. "
-                    + ("Too few games to read much into yet." if live_["games"] < 100 else "")
-                )
-            cal_ = predict.calibration_table(P["live"])
-            if len(cal_) and live_["games"] >= 30:
-                cal_.index = [f"{iv.left:.0%} to {iv.right:.0%}" for iv in cal_.index]
-                st.dataframe(
-                    cal_.rename(columns={"Said": "Avg. chance given", "Happened": "Favorites won"})
-                    .rename_axis("Favorite's chance")
-                    .style.format({"Avg. chance given": "{:.0%}", "Favorites won": "{:.0%}"}),
-                    width="stretch",
-                )
-
-    with st.expander("For the stats-minded: Brier scores and model weights"):
-        if s_:
-            st.markdown(
-                f"- **Brier score** (test): {s_['brier']:.3f}. Measures how good the percentages are, not just "
-                "right/wrong: 0 is perfect, 0.250 is a coin flip."
-                + (f"\n- **Brier score** (live): {live_['brier']:.3f}" if live_ else "")
-            )
-        st.markdown(
-            "Two models trained on every finished game in the database (`predict.py`):\n"
-            "- **Win chance:** logistic regression → the home team's chance to win.\n"
-            "- **Projected margin:** linear regression → points, like a point spread.\n\n"
-            "They look at **season strength** (average margin so far), **recent form** (last 10 games), "
-            "**rest** (days off, back-to-backs), **home court** and **who's out**. Each weight starts from "
-            "basketball common sense and the data adjusts it, so a small sample can't teach it nonsense.\n\n"
-            "**Who's out:** each missing regular (5+ of the team's last 10 games, 15+ minutes) counts as his "
-            "Game Score above what a replacement player gives in those minutes. Past games learn the weight "
-            "from who actually sat; upcoming games use the official injury report (Questionable = 30%).\n\n"
-            "Not included yet: trades, travel, motivation."
+        live_ = predict.live_summary(P["live"])
+        line_ = (
+            f"**Track record:** right {s_['accuracy']:.0%} in a test on {s_['games']} past games "
+            f"(always picking home: {s_['home_baseline']:.0%})"
         )
-        wtab = pd.DataFrame({"Win model (logit)": P["win"], "Margin model (points)": P["margin"]})
-        wtab.index = [
-            "Home court",
-            "Season strength gap (per point)",
-            "Recent form gap (per point)",
-            "Rest advantage (per day)",
-            "Home team on back-to-back",
-            "Away team on back-to-back",
-            "Players out (per point of Game Score)",
-        ]
-        st.dataframe(wtab.style.format("{:+.3f}"), width="stretch")
-
-    # ---- recent track record ----
-    bt_ = P["backtest"]
-    if len(bt_):
-        st.markdown("#### Recent picks")
-        recent = (
-            bt_[bt_["DATE"] >= bt_["DATE"].max() - pd.Timedelta(days=13)].sort_values("DATE", ascending=False).copy()
-        )
-        recent["Pick"] = np.where(recent["P_HOME"] >= 0.5, recent["HOME_TEAM"], recent["AWAY_TEAM"])
-        recent["Chance"] = np.where(recent["P_HOME"] >= 0.5, recent["P_HOME"], 1 - recent["P_HOME"])
-        recent["Winner"] = np.where(recent["HOME_WON"] == 1, recent["HOME_TEAM"], recent["AWAY_TEAM"])
-        recent["Right?"] = np.where(recent["Pick"] == recent["Winner"], "✅", "❌")
-        recent["Final"] = (
-            recent["AWAY_TEAM"]
-            + " "
-            + recent["AWAY_PTS"].astype(int).astype(str)
-            + " - "
-            + recent["HOME_TEAM"]
-            + " "
-            + recent["HOME_PTS"].astype(int).astype(str)
-        )
-        hit = (recent["Right?"] == "✅").mean()
-        st.caption(
-            f"Last two weeks: {(recent['Right?'] == '✅').sum()} of {len(recent)} right ({hit:.0%}). "
-            "Each pick was made using only games before it."
-        )
-        st.dataframe(
-            recent[["DATE", "Final", "Pick", "Chance", "Right?"]]
-            .rename(columns={"DATE": "Date"})
-            .style.format({"Chance": "{:.0%}", "Date": lambda d: f"{d:%b %d}"}),
-            hide_index=True,
-            width="stretch",
-            height=360,
-        )
-
-    # ---- season outlook ----
-    out_ = P["outlook"]
-    if out_ is not None:
-        st.markdown("#### Season outlook")
-        st.caption(
-            f"The rest of the season played out {season_sim.SIMS:,} times with the model above. "
-            "Each run also redraws how good every team really is, since 25 games is an estimate, not the truth."
-        )
-        fmt_ = {
-            "Proj W": "{:.1f}",
-            "Proj L": "{:.1f}",
-            "Playoffs": "{:.0%}",
-            "Top 6": "{:.0%}",
-            "Play-in": "{:.0%}",
-            "1 seed": "{:.0%}",
-        }
-        cols_ = st.columns(2)
-        for col_, conf_ in zip(cols_, ["East", "West"]):
-            t_ = out_[out_["Conf"] == conf_].copy()
-            t_.insert(0, "Record", t_["W"].astype(int).astype(str) + "-" + t_["L"].astype(int).astype(str))
-            t_["Range"] = t_["W low"].astype(int).astype(str) + "-" + t_["W high"].astype(int).astype(str)
-            col_.markdown(f"**{conf_}**")
-            col_.dataframe(
-                t_[["Record", "Proj W", "Proj L", "Range", "Playoffs", "Top 6", "Play-in", "1 seed"]]
-                .style.format(fmt_)
-                .background_gradient(subset=["Playoffs"], cmap="Greens", vmin=0, vmax=1),
-                width="stretch",
-                height=560,
-            )
-        st.caption(
-            "Range = middle 80% of simulated win totals. Playoffs includes getting in through the play-in. "
-            "Ties are coin flips (no head-to-head tiebreakers yet)."
-        )
-        sl_ = P["season_log"]
-        if len(sl_) and (sl_["TEAM"] == team).any():
-            hist_ = sl_[sl_["TEAM"] == team].copy()
-            hist_["DAY"] = pd.to_datetime(hist_["made_at"]).dt.date
-            hist_ = hist_.groupby("DAY").last()
-            if len(hist_) >= 2:
-                fig = make_subplots(specs=[[{"secondary_y": True}]])
-                fig.add_trace(
-                    go.Scatter(
-                        x=hist_.index,
-                        y=hist_["Playoffs"],
-                        name="Playoff odds",
-                        line_color=GREEN,
-                        hovertemplate="%{x}: %{y:.0%}<extra></extra>",
-                    ),
-                    secondary_y=False,
-                )
-                fig.add_trace(
-                    go.Scatter(
-                        x=hist_.index,
-                        y=hist_["Proj W"],
-                        name="Projected wins",
-                        line_color=GOLD,
-                        hovertemplate="%{x}: %{y:.1f} wins<extra></extra>",
-                    ),
-                    secondary_y=True,
-                )
-                fig.update_yaxes(tickformat=".0%", range=[0, 1], secondary_y=False)
-                fig.update_layout(height=280, margin=dict(t=40, b=10), title=f"{team}: outlook over time")
-                show(fig, "season_trend", f"nba-lab_{team}_outlook_trend")
-        if team in P["sim_teams"]:
-            w_ = P["sim_wins"][:, P["sim_teams"].index(team)]
-            vals, counts = np.unique(w_.astype(int), return_counts=True)
-            fig = go.Figure(
-                go.Bar(
-                    x=vals,
-                    y=counts / counts.sum(),
-                    marker_color=GREEN,
-                    hovertemplate="%{x} wins: %{y:.1%}<extra></extra>",
-                )
-            )
-            fig.update_layout(
-                height=280,
-                margin=dict(t=40, b=10),
-                title=f"{team}: final win total, all simulations",
-                xaxis_title="Wins",
-                yaxis_title="Share of simulations",
-                yaxis_tickformat=".0%",
-            )
-            show(fig, "season_wins", f"nba-lab_{team}_season_wins")
+        if live_:
+            line_ += f" · live: {int(round(live_['accuracy'] * live_['games']))} of {live_['games']} right"
+        c1_, c2_ = st.columns([4, 1])
+        c1_.markdown(line_ + ".")
+        c2_.button("Full track record", on_click=go_to, args=("record",), key="to_record_pred", width="stretch")
 
 # ---------- Props ----------
 if PAGE == "props":
@@ -1341,66 +1233,12 @@ if PAGE == "props":
         st.info("Needs player box scores. Run `python update.py` (it collects them now), then `python projections.py`.")
     else:
         STAT_LABEL = projections.STATS
-        sm_ = PR["summary"]
-        if len(sm_):
-            with st.expander("Track record: how good are these projections?", expanded=False):
-                st.markdown(
-                    f"Every past player-game ({len(PR['backtest']):,} of them) was projected using only games before it. "
-                    "**Avg miss** = how far off the projection was, on average. **Season-avg miss** = what you'd get "
-                    "just using the player's season average. **Leans right** = when the model clearly leaned over or "
-                    "under a test line (the player's last-10 average), how often it was right. Test lines are softer "
-                    "than real sportsbook lines, so that number flatters the model."
-                )
-                st.dataframe(
-                    sm_.drop(columns=["Projections"]).style.format(
-                        {
-                            "Avg miss": "{:.2f}",
-                            "Season-avg miss": "{:.2f}",
-                            "Better by": "{:+.2f}",
-                            "Over/under Brier": "{:.3f}",
-                            "Leans right": "{:.1%}",
-                        }
-                    ),
-                    hide_index=True,
-                    width="stretch",
-                )
-                st.caption(
-                    "Honest read: the projections are about as accurate as a season average for the typical "
-                    "player. Where they earn their keep is the context a season average ignores: "
-                    "teammates out, minutes trending up or down, tough or soft opponents. The real test "
-                    "is against sportsbook lines, which builds up day by day once odds are set up."
-                )
-
-        ms_ = projections.market_summary(PR["graded"])
-        st.markdown("#### Track record vs. the market")
-        if not ms_:
-            st.caption(
-                "Starts filling in once odds are set up: every run saves the model's projections and the books' "
-                "lines, and after the games it grades both. Give it a few weeks before reading anything into it."
-            )
-        else:
-            m_ = st.columns(4)
-            m_[0].metric("Props graded", f"{ms_['props']:,}", f"over {ms_['days']} days", delta_color="off")
-            m_[1].metric(
-                "Model Brier", f"{ms_['model_brier']:.3f}", help="Accuracy of the over chances: lower is better."
-            )
-            m_[2].metric(
-                "Market Brier",
-                f"{ms_['market_brier']:.3f}",
-                f"{'model better' if ms_['model_brier'] < ms_['market_brier'] else 'market better'}",
-                delta_color="off",
-            )
-            m_[3].metric(
-                "Big disagreements: model right",
-                f"{ms_['big_gaps_model_right']:.0%}" if ms_["big_gaps"] else "-",
-                f"{ms_['big_gaps']} props with a 10%+ gap",
-                delta_color="off",
-            )
-            st.caption(
-                "Rule of thumb: beating the market's Brier score over hundreds of props would be genuinely "
-                "impressive. Over a few dozen it's noise either way."
-            )
-
+        c1_, c2_ = st.columns([4, 1])
+        c1_.caption(
+            "Roughly as accurate as a season average overall; the edge is in context (who's out, minutes, opponent). "
+            "The real test is against sportsbook lines."
+        )
+        c2_.button("Track record", on_click=go_to, args=("record",), key="to_record_props", width="stretch")
         with st.expander("How the projections work"):
             st.markdown(
                 "`projections.py` builds each stat line from pieces you can check:\n"
@@ -1627,6 +1465,298 @@ if PAGE == "props":
                 height=320,
             )
 
+# ---------- Track record: where the app grades itself ----------
+if PAGE == "record":
+    st.markdown("### Track record")
+    st.caption(
+        "Every model here gets checked against what actually happened. Tests on past games replay history "
+        "fairly (each pick made with only what was known before); the live record is picks locked in before "
+        "tip-off. Small samples are flagged."
+    )
+    P = load_predictions(season)
+    s_ = P["summary"]
+    st.markdown("## Game picks")
+    # ---- how much to trust these picks: plain words first, stats for the curious ----
+    st.markdown("#### How much to trust the picks")
+    if s_:
+        right_ = int(round(s_["accuracy"] * s_["games"]))
+        with st.container(border=True):
+            c1_, c2_ = st.columns([1, 1])
+            c1_.markdown(
+                f"**Right {s_['accuracy']:.0%} of the time** in a test on **{s_['games']} games already played**: "
+                f"{right_} of {s_['games']}. Each game was picked using only what the model knew before it "
+                f"started, the same way it picks tonight's games.\n\n"
+                f"For comparison, picking the home team every time gets **{s_['home_baseline']:.0%}**. "
+                f"Projected margins miss the final score by about **{s_['margin_error']:.0f} points** on average: "
+                "basketball is noisy, and even sportsbook spreads miss by around 9 to 10."
+            )
+            cal_bt = predict.calibration_table(P["backtest"])
+            if len(cal_bt):
+                cal_bt.index = [f"{iv.left:.0%} to {iv.right:.0%}" for iv in cal_bt.index]
+                c2_.markdown("**Are the percentages honest?**")
+                c2_.dataframe(
+                    cal_bt.rename(columns={"Said": "Avg. chance given", "Happened": "Favorites won"})
+                    .rename_axis("Favorite's chance")
+                    .style.format({"Avg. chance given": "{:.0%}", "Favorites won": "{:.0%}"}),
+                    width="stretch",
+                )
+                c2_.caption("If the model is honest, the two right-hand columns match.")
+            if s_["games"] < 500:
+                st.caption(
+                    f"{s_['games']} games is a small test. More seasons in the database make the model sharper "
+                    "and this number more trustworthy."
+                )
+
+    live_ = predict.live_summary(P["live"])
+    with st.container(border=True):
+        st.markdown("**Live record** · picks locked in before tip-off, checked after the final buzzer")
+        if not live_:
+            st.caption(
+                "The test above replays the past. This is the real thing: every `update.py` run locks in the next "
+                "two days of picks, and they show up here once the games are final."
+            )
+        else:
+            right_l = int(round(live_["accuracy"] * live_["games"]))
+            st.markdown(
+                f"**{right_l} of {live_['games']} right ({live_['accuracy']:.0%})** since "
+                f"{pd.to_datetime(live_['since']):%B} {pd.to_datetime(live_['since']).day}. Margins missed by **{live_['margin_error']:.0f} points** "
+                "on average."
+            )
+            if s_:
+                diff_ = live_["accuracy"] - s_["accuracy"]
+                st.caption(
+                    f"That's {abs(diff_):.0%} {'better' if diff_ >= 0 else 'worse'} than the test on past games. "
+                    + ("Too few games to read much into yet." if live_["games"] < 100 else "")
+                )
+            cal_ = predict.calibration_table(P["live"])
+            if len(cal_) and live_["games"] >= 30:
+                cal_.index = [f"{iv.left:.0%} to {iv.right:.0%}" for iv in cal_.index]
+                st.dataframe(
+                    cal_.rename(columns={"Said": "Avg. chance given", "Happened": "Favorites won"})
+                    .rename_axis("Favorite's chance")
+                    .style.format({"Avg. chance given": "{:.0%}", "Favorites won": "{:.0%}"}),
+                    width="stretch",
+                )
+
+    with st.expander("For the stats-minded: Brier scores and model weights"):
+        if s_:
+            st.markdown(
+                f"- **Brier score** (test): {s_['brier']:.3f}. Measures how good the percentages are, not just "
+                "right/wrong: 0 is perfect, 0.250 is a coin flip."
+                + (f"\n- **Brier score** (live): {live_['brier']:.3f}" if live_ else "")
+            )
+        st.markdown(
+            "Two models trained on every finished game in the database (`predict.py`):\n"
+            "- **Win chance:** logistic regression → the home team's chance to win.\n"
+            "- **Projected margin:** linear regression → points, like a point spread.\n\n"
+            "They look at **season strength** (average margin so far), **recent form** (last 10 games), "
+            "**rest** (days off, back-to-backs), **home court** and **who's out**. Each weight starts from "
+            "basketball common sense and the data adjusts it, so a small sample can't teach it nonsense.\n\n"
+            "**Who's out:** each missing regular (5+ of the team's last 10 games, 15+ minutes) counts as his "
+            "Game Score above what a replacement player gives in those minutes. Past games learn the weight "
+            "from who actually sat; upcoming games use the official injury report (Questionable = 30%).\n\n"
+            "Not included yet: trades, travel, motivation."
+        )
+        wtab = pd.DataFrame({"Win model (logit)": P["win"], "Margin model (points)": P["margin"]})
+        wtab.index = [
+            "Home court",
+            "Season strength gap (per point)",
+            "Recent form gap (per point)",
+            "Rest advantage (per day)",
+            "Home team on back-to-back",
+            "Away team on back-to-back",
+            "Players out (per point of Game Score)",
+        ]
+        st.dataframe(wtab.style.format("{:+.3f}"), width="stretch")
+
+    # ---- recent track record ----
+    bt_ = P["backtest"]
+    if len(bt_):
+        st.markdown("#### Recent picks")
+        recent = (
+            bt_[bt_["DATE"] >= bt_["DATE"].max() - pd.Timedelta(days=13)].sort_values("DATE", ascending=False).copy()
+        )
+        recent["Pick"] = np.where(recent["P_HOME"] >= 0.5, recent["HOME_TEAM"], recent["AWAY_TEAM"])
+        recent["Chance"] = np.where(recent["P_HOME"] >= 0.5, recent["P_HOME"], 1 - recent["P_HOME"])
+        recent["Winner"] = np.where(recent["HOME_WON"] == 1, recent["HOME_TEAM"], recent["AWAY_TEAM"])
+        recent["Right?"] = np.where(recent["Pick"] == recent["Winner"], "✅", "❌")
+        recent["Final"] = (
+            recent["AWAY_TEAM"]
+            + " "
+            + recent["AWAY_PTS"].astype(int).astype(str)
+            + " - "
+            + recent["HOME_TEAM"]
+            + " "
+            + recent["HOME_PTS"].astype(int).astype(str)
+        )
+        hit = (recent["Right?"] == "✅").mean()
+        st.caption(
+            f"Last two weeks: {(recent['Right?'] == '✅').sum()} of {len(recent)} right ({hit:.0%}). "
+            "Each pick was made using only games before it."
+        )
+        st.dataframe(
+            recent[["DATE", "Final", "Pick", "Chance", "Right?"]]
+            .rename(columns={"DATE": "Date"})
+            .style.format({"Chance": "{:.0%}", "Date": lambda d: f"{d:%b %d}"}),
+            hide_index=True,
+            width="stretch",
+            height=360,
+        )
+
+    st.markdown("## Player props")
+    PR = load_props(season)
+    if PR is None:
+        st.caption("Needs player box scores: run `python update.py`.")
+    else:
+        sm_ = PR["summary"]
+        if len(sm_):
+            with st.expander("Track record: how good are these projections?", expanded=False):
+                st.markdown(
+                    f"Every past player-game ({len(PR['backtest']):,} of them) was projected using only games before it. "
+                    "**Avg miss** = how far off the projection was, on average. **Season-avg miss** = what you'd get "
+                    "just using the player's season average. **Leans right** = when the model clearly leaned over or "
+                    "under a test line (the player's last-10 average), how often it was right. Test lines are softer "
+                    "than real sportsbook lines, so that number flatters the model."
+                )
+                st.dataframe(
+                    sm_.drop(columns=["Projections"]).style.format(
+                        {
+                            "Avg miss": "{:.2f}",
+                            "Season-avg miss": "{:.2f}",
+                            "Better by": "{:+.2f}",
+                            "Over/under Brier": "{:.3f}",
+                            "Leans right": "{:.1%}",
+                        }
+                    ),
+                    hide_index=True,
+                    width="stretch",
+                )
+                st.caption(
+                    "Honest read: the projections are about as accurate as a season average for the typical "
+                    "player. Where they earn their keep is the context a season average ignores: "
+                    "teammates out, minutes trending up or down, tough or soft opponents. The real test "
+                    "is against sportsbook lines, which builds up day by day once odds are set up."
+                )
+
+        ms_ = projections.market_summary(PR["graded"])
+        st.markdown("#### Track record vs. the market")
+        if not ms_:
+            st.caption(
+                "Starts filling in once odds are set up: every run saves the model's projections and the books' "
+                "lines, and after the games it grades both. Give it a few weeks before reading anything into it."
+            )
+        else:
+            m_ = st.columns(4)
+            m_[0].metric("Props graded", f"{ms_['props']:,}", f"over {ms_['days']} days", delta_color="off")
+            m_[1].metric(
+                "Model Brier", f"{ms_['model_brier']:.3f}", help="Accuracy of the over chances: lower is better."
+            )
+            m_[2].metric(
+                "Market Brier",
+                f"{ms_['market_brier']:.3f}",
+                f"{'model better' if ms_['model_brier'] < ms_['market_brier'] else 'market better'}",
+                delta_color="off",
+            )
+            m_[3].metric(
+                "Big disagreements: model right",
+                f"{ms_['big_gaps_model_right']:.0%}" if ms_["big_gaps"] else "-",
+                f"{ms_['big_gaps']} props with a 10%+ gap",
+                delta_color="off",
+            )
+            st.caption(
+                "Rule of thumb: beating the market's Brier score over hundreds of props would be genuinely "
+                "impressive. Over a few dozen it's noise either way."
+            )
+
+
+# ---------- Playoff race: the season outlook ----------
+if PAGE == "race":
+    P = load_predictions(season)
+    st.markdown("### Playoff race")
+    # projected records and playoff odds for every team
+    out_ = P["outlook"]
+    if out_ is not None:
+        st.caption(
+            f"The rest of the season played out {season_sim.SIMS:,} times with the game-picks model. "
+            "Each run also redraws how good every team really is, since 25 games is an estimate, not the truth."
+        )
+        fmt_ = {
+            "Proj W": "{:.1f}",
+            "Proj L": "{:.1f}",
+            "Playoffs": "{:.0%}",
+            "Top 6": "{:.0%}",
+            "Play-in": "{:.0%}",
+            "1 seed": "{:.0%}",
+        }
+        cols_ = st.columns(2)
+        for col_, conf_ in zip(cols_, ["East", "West"]):
+            t_ = out_[out_["Conf"] == conf_].copy()
+            t_.insert(0, "Record", t_["W"].astype(int).astype(str) + "-" + t_["L"].astype(int).astype(str))
+            t_["Range"] = t_["W low"].astype(int).astype(str) + "-" + t_["W high"].astype(int).astype(str)
+            col_.markdown(f"**{conf_}**")
+            col_.dataframe(
+                t_[["Record", "Proj W", "Range", "Playoffs", "Top 6", "Play-in", "1 seed"]]
+                .style.format(fmt_)
+                .background_gradient(subset=["Playoffs"], cmap="Greens", vmin=0, vmax=1),
+                width="stretch",
+                height=560,
+            )
+        st.caption(
+            "Range = middle 80% of simulated win totals. Playoffs includes getting in through the play-in. "
+            "Ties are coin flips (no head-to-head tiebreakers yet)."
+        )
+        sl_ = P["season_log"]
+        if len(sl_) and (sl_["TEAM"] == team).any():
+            hist_ = sl_[sl_["TEAM"] == team].copy()
+            hist_["DAY"] = pd.to_datetime(hist_["made_at"]).dt.date
+            hist_ = hist_.groupby("DAY").last()
+            if len(hist_) >= 2:
+                fig = make_subplots(specs=[[{"secondary_y": True}]])
+                fig.add_trace(
+                    go.Scatter(
+                        x=hist_.index,
+                        y=hist_["Playoffs"],
+                        name="Playoff odds",
+                        line_color=GREEN,
+                        hovertemplate="%{x}: %{y:.0%}<extra></extra>",
+                    ),
+                    secondary_y=False,
+                )
+                fig.add_trace(
+                    go.Scatter(
+                        x=hist_.index,
+                        y=hist_["Proj W"],
+                        name="Projected wins",
+                        line_color=GOLD,
+                        hovertemplate="%{x}: %{y:.1f} wins<extra></extra>",
+                    ),
+                    secondary_y=True,
+                )
+                fig.update_yaxes(tickformat=".0%", range=[0, 1], secondary_y=False)
+                fig.update_layout(height=280, margin=dict(t=40, b=10), title=f"{team}: outlook over time")
+                show(fig, "season_trend", f"nba-lab_{team}_outlook_trend")
+        if team in P["sim_teams"]:
+            w_ = P["sim_wins"][:, P["sim_teams"].index(team)]
+            vals, counts = np.unique(w_.astype(int), return_counts=True)
+            fig = go.Figure(
+                go.Bar(
+                    x=vals,
+                    y=counts / counts.sum(),
+                    marker_color=GREEN,
+                    hovertemplate="%{x} wins: %{y:.1%}<extra></extra>",
+                )
+            )
+            fig.update_layout(
+                height=280,
+                margin=dict(t=40, b=10),
+                title=f"{team}: final win total, all simulations",
+                xaxis_title="Wins",
+                yaxis_title="Share of simulations",
+                yaxis_tickformat=".0%",
+            )
+            show(fig, "season_wins", f"nba-lab_{team}_season_wins")
+
+
 # ---------- Home ----------
 if PAGE == "home":
     ag_ = L["all_games"]
@@ -1771,27 +1901,126 @@ if PAGE == "season":
         c3.metric(f"Offense (#{rk['ORTG_RANK']})", f"{rk['ORTG']:.1f}", help="Points scored per 100 possessions")
         c4.metric(f"Defense (#{rk['DRTG_RANK']})", f"{rk['DRTG']:.1f}", help="Points allowed per 100 possessions")
 
-    st.subheader("Every game, by point margin")
-    margin = go.Figure(
-        go.Bar(
-            x=games["GAME_DATE"],
-            y=games["PLUS_MINUS"],
-            marker_color=[GREEN if v > 0 else RED for v in games["PLUS_MINUS"]],
-            customdata=games[["MATCHUP", "PTS"]],
-            hovertemplate="%{x}<br>%{customdata[0]}<br>%{customdata[1]} pts, %{y:+} margin<extra></extra>",
+    # ---- schedule: who they've played, and who's left ----
+    sos = schedule_strength(L["all_games"], L["ratings"], L["schedule"], team)
+    if rk is not None and not np.isnan(sos["played"]):
+        st.subheader("Schedule")
+        adj = rk["NET"] + sos["played"]
+        s1, s2, s3 = st.columns(3)
+        s1.metric(
+            "Schedule so far",
+            rank_words(sos["played_rank"], sos["n_teams"]),
+            f"opponents average {sos['played']:+.1f} net rating",
+            delta_color="off",
         )
-    )
-    margin.add_trace(
-        go.Scatter(
-            x=games["GAME_DATE"],
-            y=games["PLUS_MINUS"].rolling(5, min_periods=1).mean(),
-            mode="lines",
-            name="5-game average",
-            line=dict(color=INK, width=2),
+        if not np.isnan(sos["left"]):
+            s2.metric(
+                "What's left",
+                rank_words(sos["left_rank"], sos["n_teams"]),
+                f"opponents average {sos['left']:+.1f}",
+                delta_color="off",
+            )
+        s3.metric(
+            "Schedule-adjusted net rating",
+            f"{adj:+.1f}",
+            f"{adj - rk['NET']:+.1f} vs. raw",
+            delta_color="off",
+            help="Net rating plus how good their opponents were. A +5 team that played tough opponents is better "
+            "than a +5 team that beat up on bad ones.",
         )
-    )
-    margin.update_layout(height=360, margin=dict(t=10), showlegend=False, yaxis_title="Point margin")
-    show(margin, "margin_chart")
+
+    # ---- real form: rolling 10-game net rating, not single blowouts ----
+    gn = game_net_ratings(L["all_games"], team)
+    if len(gn) >= 5:
+        roll_pts = gn["PTS"].rolling(10, min_periods=5).sum()
+        roll = (
+            roll_pts / gn["POSS"].rolling(10, min_periods=5).sum()
+            - gn["OPTS"].rolling(10, min_periods=5).sum() / gn["OPOSS"].rolling(10, min_periods=5).sum()
+        ) * 100
+        st.subheader("Form")
+        fig = go.Figure()
+        fig.add_hline(y=0, line=dict(color="#3a4552"))
+        if rk is not None:
+            fig.add_hline(
+                y=rk["NET"],
+                line=dict(color=MUTED, dash="dot"),
+                annotation_text=f"Season {rk['NET']:+.1f}",
+                annotation_position="top left",
+            )
+        fig.add_trace(
+            go.Scatter(
+                x=pd.to_datetime(gn["GAME_DATE"]),
+                y=roll,
+                mode="lines",
+                line=dict(color=ACCENT, width=3),
+                customdata=gn[["MATCHUP"]],
+                hovertemplate="%{x|%b %d} (%{customdata[0]})<br>Last 10 games: %{y:+.1f} net rating<extra></extra>",
+            )
+        )
+        fig.update_layout(height=300, margin=dict(t=20), yaxis_title="Net rating, last 10 games", showlegend=False)
+        show(fig, "form_chart")
+        last_ = roll.dropna().iloc[-1]
+        st.caption(
+            f"Points per 100 possessions scored minus allowed, over each 10-game stretch. Right now: {last_:+.1f}. "
+            "Steadier than single-game margins, so a trend here is a real trend."
+        )
+
+    # ---- who drives it: on/off for the regulars ----
+    oo = team_on_off(team, season)
+    if len(oo):
+        names_ = L["player_games"].drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")["PLAYER_NAME"]
+        oo = oo[(oo["MIN_ON"] >= 150) & (oo["MIN_OFF"] >= 50)].copy()
+        oo["NAME"] = oo["PLAYER_ID"].map(names_).fillna(oo["PLAYER_ID"].astype(str))
+        oo = oo.sort_values("MIN_ON", ascending=False).head(9).sort_values("SWING")
+        if len(oo):
+            st.subheader("Who drives it")
+            fig = go.Figure()
+            for _, r in oo.iterrows():
+                fig.add_trace(
+                    go.Scatter(
+                        x=[r["NET_OFF"], r["NET_ON"]],
+                        y=[r["NAME"], r["NAME"]],
+                        mode="lines",
+                        line=dict(color="#3a4552", width=4),
+                        showlegend=False,
+                        hoverinfo="skip",
+                    )
+                )
+            fig.add_trace(
+                go.Scatter(
+                    x=oo["NET_OFF"],
+                    y=oo["NAME"],
+                    mode="markers",
+                    name="On the bench",
+                    marker=dict(color=MUTED, size=12),
+                    hovertemplate="%{y} on the bench: %{x:+.1f}<extra></extra>",
+                )
+            )
+            fig.add_trace(
+                go.Scatter(
+                    x=oo["NET_ON"],
+                    y=oo["NAME"],
+                    mode="markers",
+                    name="On the floor",
+                    marker=dict(color=ACCENT, size=14),
+                    customdata=oo[["MIN_ON"]],
+                    hovertemplate="%{y} on the floor: %{x:+.1f} (%{customdata[0]:.0f} min)<extra></extra>",
+                )
+            )
+            fig.add_vline(x=0, line=dict(color="#3a4552"))
+            fig.update_layout(
+                height=60 + 42 * len(oo),
+                margin=dict(t=30, l=10),
+                xaxis_title="Team net rating (points per 100 possessions, scored minus allowed)",
+                legend=dict(orientation="h", y=1.08, x=0),
+            )
+            show(fig, "on_off_all")
+            top_ = oo.iloc[-1]
+            st.caption(
+                f"Biggest swing: {top_['NAME']}, {top_['NET_ON']:+.1f} with him on the floor vs. "
+                f"{top_['NET_OFF']:+.1f} without ({top_['SWING']:+.1f}). On/off also reflects who a player shares "
+                "the floor with, so treat it as a lead, not a verdict. Players with 150+ minutes."
+            )
 
     if T["wp"] is not None:
         st.subheader("Comebacks, collapses and thrillers")
@@ -1841,27 +2070,27 @@ if PAGE == "season":
             )
         st.caption("Open any of these in the 🏀 Game tab to watch the win probability line.")
 
-    st.subheader("Game log")
-    st.dataframe(
-        games.sort_values("GAME_DATE", ascending=False)[
-            [
-                "GAME_DATE",
-                "MATCHUP",
-                "WL",
-                "PTS",
-                "PLUS_MINUS",
-                "FG_PCT",
-                "FG3M",
-                "FG3A",
-                "FG3_PCT",
-                "AST",
-                "TOV",
-                "REB",
-            ]
-        ],
-        hide_index=True,
-        width="stretch",
-    )
+    with st.expander("Game log: every game, box score line"):
+        st.dataframe(
+            games.sort_values("GAME_DATE", ascending=False)[
+                [
+                    "GAME_DATE",
+                    "MATCHUP",
+                    "WL",
+                    "PTS",
+                    "PLUS_MINUS",
+                    "FG_PCT",
+                    "FG3M",
+                    "FG3A",
+                    "FG3_PCT",
+                    "AST",
+                    "TOV",
+                    "REB",
+                ]
+            ],
+            hide_index=True,
+            width="stretch",
+        )
 
 # ---------- Game ----------
 if PAGE == "game":
@@ -1925,12 +2154,23 @@ if PAGE == "game":
                 yaxis=dict(title=f"{team} win probability", tickformat=".0%", range=[0, 1]),
             )
             show(fig, "wp_chart")
-            swing = gwp.loc[gwp["SWING"].abs().idxmax()]
-            st.caption(
-                f"Biggest single swing: Q{swing['period']}, {swing['description']} "
-                f"({swing['SWING']:+.0%} for {team}). Hover the line to see every play. "
-                "How it works: Glossary tab."
-            )
+            # the plays that moved it most
+            top3 = gwp.loc[gwp["SWING"].abs().nlargest(3).index].sort_values("MIN")
+            st.markdown("**Plays that decided it**")
+            for _, p_ in top3.iterrows():
+                secs = p_["SECS_LEFT"] - (4 - p_["period"]) * 720 if p_["period"] <= 4 else p_["SECS_LEFT"]
+                qtr = f"Q{int(p_['period'])}" if p_["period"] <= 4 else f"OT{int(p_['period']) - 4}"
+                color_ = GREEN if p_["SWING"] > 0 else RED
+                st.markdown(
+                    f"<div style='display:flex;gap:14px;align-items:baseline;padding:6px 0;"
+                    f"border-bottom:1px solid #222a33'>"
+                    f"<span style='color:#8b96a2;min-width:84px'>{qtr} {int(secs // 60)}:{int(secs % 60):02d}</span>"
+                    f"<span style='min-width:110px'>{team} {p_['US']:.0f}-{p_['THEM']:.0f}</span>"
+                    f"<span style='flex:1'>{p_['description']}</span>"
+                    f"<span style='color:{color_};font-weight:600'>{p_['SWING']:+.0%} {team}</span></div>",
+                    unsafe_allow_html=True,
+                )
+            st.caption("Swing = how much one play moved the win probability. Hover the line to see every play.")
         else:
             fig = go.Figure(
                 go.Scatter(
@@ -1972,6 +2212,49 @@ if PAGE == "game":
             file_name=f"recap_{team}_{game['GAME_DATE']}.txt",
             mime="text/plain",
         )
+
+        # ---- what decided it: the Four Factors and shot quality ----
+        ag_g = L["all_games"][L["all_games"]["GAME_ID"] == gid]
+        us_row = ag_g[ag_g["TEAM_ABBREVIATION"] == team]
+        them_row = ag_g[ag_g["TEAM_ABBREVIATION"] != team]
+        if len(us_row) and len(them_row):
+            us_r, them_r = us_row.iloc[0], them_row.iloc[0]
+            opp_ = them_r["TEAM_ABBREVIATION"]
+            st.subheader("What decided it")
+            f_us, f_them = four_factors(us_r, them_r), four_factors(them_r, us_r)
+            better_low = {"Turnovers (per 100 poss.)"}
+            rows_ = []
+            for k in f_us:
+                a_, b_ = f_us[k], f_them[k]
+                won_ = (a_ < b_) if k in better_low else (a_ > b_)
+                pct_ = k != "Turnovers (per 100 poss.)"
+                fmt_v = (lambda v: f"{v:.1%}") if pct_ else (lambda v: f"{v:.1f}")
+                rows_.append({"Factor": k, team: fmt_v(a_), opp_: fmt_v(b_), "Edge": team if won_ else opp_})
+            c1_, c2_ = st.columns([3, 2])
+            c1_.dataframe(pd.DataFrame(rows_), hide_index=True, width="stretch")
+            extra = int(us_r["FGA"] - them_r["FGA"])
+            c1_.caption(
+                f"{team} took {abs(extra)} {'more' if extra >= 0 else 'fewer'} shots than {opp_} "
+                f"(offensive rebounds {int(us_r['OREB'])}-{int(them_r['OREB'])}, "
+                f"turnovers {int(us_r['TOV'])}-{int(them_r['TOV'])}). The Four Factors explain most of any result: "
+                "shooting matters most, then turnovers, rebounding, free throws."
+            )
+            sq_us = shot_quality(shots_all[shots_all["GAME_ID"] == gid], league_zone)
+            sq_them = shot_quality(T["opp_shots"][T["opp_shots"]["GAME_ID"] == gid], league_zone)
+            with c2_:
+                st.markdown("**Hot hand or good looks?**")
+                for side_, sq in [(team, sq_us), (opp_, sq_them)]:
+                    if sq:
+                        d_ = sq["actual"] - sq["expected"]
+                        verdict = "shot hot" if d_ >= 5 else "shot cold" if d_ <= -5 else "about as expected"
+                        st.markdown(
+                            f"**{side_}**: {sq['actual']:.0f} pts on field goals, {sq['expected']:.0f} expected "
+                            f"from where they shot ({d_:+.0f}, {verdict})"
+                        )
+                st.caption(
+                    "Expected = what a league-average shooter makes from those spots. Beating it big usually "
+                    "means hot shooting that won't repeat; beating it on volume (more shots) is more real."
+                )
 
         box = db.game_box_score(gid)
         if len(box):

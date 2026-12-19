@@ -147,6 +147,9 @@ Easier on the eyes, less wall-of-numbers. One tab at a time, mockup first.
 - [x] Team colors as a soft accent (header band, `TEAM_COLORS` in app.py)
 - [ ] Phase 2: Home as in the mockup (your team tonight, "what are you here for?", game cards with win bars)
 - [ ] Phase 3: Props rows (line tick vs. projection dot), Team overview headline cards
+- [x] Overview: schedule strength (+ adjusted net rating), rolling 10-game form, who drives it (on/off for the roster); margin bars removed
+- [x] Game recaps: plays that decided it, Four Factors for the game, shot quality vs. shot making
+- [ ] Overview ideas not picked yet: season Four Factors with ranks, luck check (record vs. point differential)
 - [ ] Phase 4: the deeper pages, dataframe styling for dark (gradients), friendlier column names
 - [ ] Headline-first pages: the 3-4 numbers that matter up top, details in expanders
 - [x] Consistent chart style (one theme for every Plotly chart: `nbalab` template)

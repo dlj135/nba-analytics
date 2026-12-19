@@ -147,3 +147,24 @@ def lineup_stats_by_game(pbp, lineups, team, game_id):
     """Same as lineup_stats, for one game."""
     one = pbp[pbp["gameId"] == game_id]
     return lineup_stats(one, lineups[lineups["gameId"] == game_id], team)
+
+
+def on_off_all(pbp, lineups, team):
+    """
+    On/off for every player at once: team net rating with him on the floor vs. on the bench.
+    Same math as on_off(), done in one pass. Returns one row per player id.
+    """
+    df = _possessions(pbp, lineups, team)
+    cols = ["SECS", "PTS_US", "PTS_THEM", "POSS_US", "POSS_THEM"]
+    total = df[cols].sum()
+    ex = df[df["LINEUP_IDS"].apply(lambda x: isinstance(x, tuple))].explode("LINEUP_IDS")
+    on = ex.groupby("LINEUP_IDS")[cols].sum()
+    off = total - on
+
+    def net(t):
+        return (t["PTS_US"] / t["POSS_US"].replace(0, np.nan) - t["PTS_THEM"] / t["POSS_THEM"].replace(0, np.nan)) * 100
+
+    out = pd.DataFrame({"MIN_ON": on["SECS"] / 60, "MIN_OFF": off["SECS"] / 60, "NET_ON": net(on), "NET_OFF": net(off)})
+    out["SWING"] = out["NET_ON"] - out["NET_OFF"]
+    out.index.name = "PLAYER_ID"
+    return out.reset_index()

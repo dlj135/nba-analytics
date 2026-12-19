@@ -25,6 +25,8 @@ menu in the sidebar (Today, My team, Players, Learn). Pick any **team** and any
 |---|---|
 | 🏠 Home | Latest results, top performances, standings, league leaders, upcoming games with win chances |
 | 🔮 Predictions | Upcoming games: who wins, win chance, projected score, spread, who's out, why, the model's track record, and a **season outlook** (projected records, playoff and play-in odds from 10,000 simulated seasons) |
+| 🏆 Playoff race | Projected records and playoff, play-in and 1-seed odds for every team, from 10,000 simulated seasons |
+| ✅ Track record | Where the app grades itself: game picks and props, tested on past games and live, with plain-English explanations |
 | 🎲 Props | Projected points, rebounds, assists and threes for upcoming games, adjusted for injuries, opponent and pace. Check any line (chance of the over, hit rates), compare to sportsbook lines, read the official injury report. Analysis, not betting advice |
 | 📊 Season | Record, home/road, offensive/defensive/net rating, every game's margin with a trend line |
 | 🏀 Game | Any game's **win probability** or lead over all 48 minutes, an auto-written **recap** (scorers, biggest run, comebacks, stat of the night), the **box score**, both teams' shot charts, lineup +/- |

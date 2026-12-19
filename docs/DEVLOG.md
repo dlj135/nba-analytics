@@ -5,6 +5,51 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Overview and Game recaps: why, not just what
+
+**Feedback:** the point-margin bar charts led both pages, and they're "last 5" bait: they show
+what happened, never why. Picked from a list of replacements:
+
+**Overview (team)**
+- **Schedule:** how tough the schedule has been and what's left (opponents' average net
+  rating, ranked "3rd toughest" / "easiest"), plus a schedule-adjusted net rating.
+  Boston: easiest schedule so far, +8.4 raw → +6.7 adjusted.
+- **Form:** rolling 10-game net rating line in the team's color, with the season average
+  dotted. A trend here is real; one blowout doesn't move it much.
+- **Who drives it:** team net rating with each regular on the floor vs. on the bench
+  (`metrics.on_off_all`, one pass for the whole roster), dumbbell chart.
+  Boston: Paul George +15.4 on / +1.8 off.
+- Margin bar chart removed; game log moved into an expander.
+
+**Game recaps**
+- Win probability stays the default chart; **plays that decided it** lists the 3 biggest swings
+  (quarter, clock, score, play, swing).
+- **What decided it:** the Four Factors for both teams with who won each, plus a line on shot
+  volume (offensive rebounds, turnovers).
+- **Hot hand or good looks?** Points on field goals vs. points expected from where each team
+  shot (league FG% by zone). Washington scored 95, expected 103: shot cold.
+
+---
+
+## 2026-12-18: Track record and Playoff race get their own pages
+
+**Feedback:** Games & picks was still a wall: picks, the model grading itself, and the season
+outlook all on one page. And switching pages kept you scrolled to the bottom.
+
+**Done**
+- **Games & picks** = just the games: day buttons, picks table, game breakdown, and one line
+  on the track record with a "Full track record" button.
+- **Track record** (new, under Learn): everything where the app grades itself. Game picks
+  (test on past games, live record, "are the percentages honest?", recent picks ✅/❌, stats
+  for the curious) and props (test vs. season average, vs. the books).
+- **Playoff race** (new, under Today): the season outlook, both conferences, plus your team's
+  win-total chart and outlook over time.
+- Props: a one-line honest summary and a "Track record" button instead of the full report.
+- Changing pages scrolls to the top (a tiny script; `st.components.v1.html` is deprecated but
+  `st.html` can't reach the page scroll, so it stays for now).
+
+---
+
 ## 2026-12-18: Friendlier controls
 
 - Games & picks: the "Days ahead" slider is now day buttons (Tonight · Tomorrow · Sun Dec 20 ...).
