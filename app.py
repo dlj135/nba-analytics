@@ -1059,6 +1059,7 @@ PAGES = {
         ("race", "Playoff race"),
         ("awards", "Awards"),
         ("salaries", "Salaries"),
+        ("draft", "Draft"),
         ("fantasy", "Fantasy"),
     ],
     "Teams": [
@@ -4123,6 +4124,102 @@ if PAGE == "salaries":
             "Years left counts this season. A player listed with two teams is still owed money by the old one. "
             "Players on two-way or very short deals may be missing."
         )
+
+
+# ---------- Draft ----------
+if PAGE == "draft":
+    st.markdown("### Draft")
+    picks_ = db.draft()
+    if picks_.empty:
+        st.info("No draft history collected yet. The next `python update.py` grabs it.")
+    else:
+        st.caption("Every pick since 1947, and what became of him. Regular season only, through the last update.")
+        year_col, team_col, _ = st.columns([1, 2, 2])
+        years_ = sorted(picks_["YEAR"].unique(), reverse=True)
+        this_year_ = int(season[:4])  # the 2026-27 season opens on its newest rookies: the 2026 draft
+        with year_col:
+            year_ = st.selectbox(
+                "Draft year",
+                ["All years", *years_],  # not None: Streamlit reads that as "nothing picked"
+                index=years_.index(this_year_) + 1 if this_year_ in years_ else 1,
+                label_visibility="collapsed",
+                key=f"draft_year_{season}",
+            )
+        one_year_ = year_ != "All years"
+        with team_col:
+            only_ = team_filter("draft_team")
+        if one_year_:
+            picks_ = picks_[picks_["YEAR"] == year_]
+        if only_:  # by team ID, which stays the same when a team moves: the Thunder's list has Seattle's picks
+            picks_ = picks_[picks_["TEAM_ID"] == TEAMS[only_][0]]
+        # no pick number: very old drafts, and "territorial" picks (a team could claim a local college star)
+        picks_ = picks_.assign(PICK=picks_["OVERALL_PICK"].where(picks_["OVERALL_PICK"] > 0))
+        picks_ = picks_.sort_values(["YEAR", "PICK"], ascending=[False, True])
+        played_ = picks_[picks_["GP"].notna()]
+
+        if picks_.empty:
+            st.info("No picks: that team didn't choose anyone that year.")
+        else:
+
+            def pick_note(r):
+                number = f"No. {r['PICK']:.0f}" if pd.notna(r["PICK"]) else "No pick number"
+                return f"{number}, {r['TEAM']}" + ("" if one_year_ else f", {r['YEAR']}")
+
+            cards_ = []
+            if one_year_ and not only_ and (picks_["PICK"] == 1).any():
+                first_ = picks_[picks_["PICK"] == 1].iloc[0]
+                cards_.append(ui.stat_card("First pick", first_["PLAYER_NAME"], first_["TEAM"]))
+            for label_, group_ in [
+                ("Most career points", played_),
+                ("Most from round 2 or later", played_[played_["ROUND_NUMBER"] >= 2]),
+            ]:
+                if len(group_):
+                    top_ = group_.loc[group_["PTS"].idxmax()]
+                    cards_.append(
+                        ui.stat_card(label_, top_["PLAYER_NAME"], f"{top_['PTS']:,.0f} points. {pick_note(top_)}")
+                    )
+            cards_.append(
+                ui.stat_card("Made it to the NBA", f"{len(played_)} of {len(picks_)}", "Played at least one game")
+            )
+            st.html(ui.grid(cards_, "four" if len(cards_) == 4 else ""))
+
+            def season_name(col):  # some signed with a team but never got into a game: blank for them too
+                return [
+                    db.season_from_id(f"2{y}") if pd.notna(y) else "" for y in picks_[col].where(picks_["GP"].notna())
+                ]
+
+            table_ = pd.DataFrame(
+                {
+                    "Year": picks_["YEAR"],
+                    "Pick": picks_["PICK"],
+                    "Player": picks_["PLAYER_NAME"],
+                    "Drafted by": picks_["TEAM"],
+                    "From": picks_["ORGANIZATION"],
+                    "Games": picks_["GP"],
+                    "Points": picks_["PTS"] / picks_["GP"],
+                    "Rebounds": picks_["REB"] / picks_["GP"],
+                    "Assists": picks_["AST"] / picks_["GP"],
+                    "First season": season_name("FROM_YEAR"),
+                    "Last season": season_name("TO_YEAR"),
+                }
+            )
+            st.dataframe(
+                table_.drop(columns="Year") if one_year_ else table_,
+                hide_index=True,
+                width="stretch",
+                height=min(38 + 35 * len(table_), 700),
+                column_config={
+                    "Year": st.column_config.NumberColumn(format="%d"),
+                    "Pick": st.column_config.NumberColumn(format="%d"),
+                    "Games": st.column_config.NumberColumn(format="%d"),
+                    **{c: st.column_config.NumberColumn(format="%.1f") for c in ["Points", "Rebounds", "Assists"]},
+                },
+            )
+            st.caption(
+                "Points, rebounds and assists are per game, for the whole career. Blank means he hasn't played in the NBA. "
+                "“Drafted by” is the team that made the pick, even if he was traded that night. "
+                "A few older players were drafted twice, and show up both times."
+            )
 
 
 # ---------- Ask a question ----------

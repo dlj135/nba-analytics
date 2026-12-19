@@ -11,7 +11,7 @@ paths:
 
 ## What's on each page
 
-Streamlit dashboard "NBA Lab", soft dark theme with a grouped sidebar menu (League: Home, Games & picks, Props, Playoff race, Fantasy / Teams / Players / Learn: Track record, Glossary; only the open page runs; team pages have their own team picker): Home (game of the night, results, standings, leaders, upcoming games), Predictions (track record, upcoming picks with who's out, projected scores, why, season outlook), Props (player projections, model vs. lines, check a line, injury report),  Overview (+Four Factors, luck, comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game, games missed), Player (+card, game log), Compare, Awards (five races, 65-game rule), Salaries (payrolls vs. the cap, room, player contracts), Ask (the question box), Glossary.
+Streamlit dashboard "NBA Lab", soft dark theme with a grouped sidebar menu (League: Home, Games & picks, Props, Playoff race, Fantasy / Teams / Players / Learn: Track record, Glossary; only the open page runs; team pages have their own team picker): Home (game of the night, results, standings, leaders, upcoming games), Predictions (track record, upcoming picks with who's out, projected scores, why, season outlook), Props (player projections, model vs. lines, check a line, injury report),  Overview (+Four Factors, luck, comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game, games missed), Player (+card, game log), Compare, Awards (five races, 65-game rule), Salaries (payrolls vs. the cap, room, player contracts), Draft (every pick since 1947 with career numbers), Ask (the question box), Glossary.
 
 ## Gotchas
 
@@ -21,6 +21,7 @@ Streamlit dashboard "NBA Lab", soft dark theme with a grouped sidebar menu (Leag
 - Charts use the `nbalab` Plotly template and `theme=None` (so Streamlit's theme doesn't override it). Colors for the dark background: `GREEN`, `RED`, `INK` (light), `GOLD`, `BLUE`, `TEAM_COLORS`.
 - **League pages never depend on a chosen team.** Team data (`T`, `games`, `shots`, `ACCENT`...) only exists on `TEAM_PAGES`. A league page that needs to narrow down uses `team_filter()`.
 - Streamlit forgets a box when its page closes. The chosen team and player live in `st.session_state.team` / `.player`; `team_picker()` copies them into the box. Set those, not the box's own key, and don't give the boxes an `index=`.
+- A selectbox option can't be `None`: Streamlit reads it as "nothing picked" and goes back to the default. Use text like "All years".
 - `PHONE` (from the browser's user agent) handles what CSS can't: chart heights, column order. Test phone layouts with a real phone user agent, not just a narrow window.
 - On a phone the open menu covers the page: the script after the sidebar closes it on every page change.
 - Streamlit only notices changed files while a page is open, so a long-running copy can mix new `app.py` with old modules. `forget_old_code()` at the top of `app.py` reloads them: keep it above the project imports. (`phone.py` itself still needs a restart.)

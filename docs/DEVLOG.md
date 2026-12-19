@@ -5,6 +5,20 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: draft history
+
+**Built:** a Draft page: every pick since 1947, by year or by team, with career numbers. Two new tables, `draft` and `career_totals`, one
+request each per run. The big draft issue (32) is now three: this one (70), what a pick is worth (71), and prospects (72).
+
+**Checked:** career totals match our own box scores for all 269 players whose whole career we have. Pick numbers match the player list for
+all 1,905 players drafted since 1990 who are on it.
+
+**What bit me:** picking "All years" jumped back to 2026. Streamlit reads an option of `None` as "nothing picked".
+
+**Watch out:** `nba_api` says the career totals function is going away. It works today. If it stops, the old totals stay and the log says FAILED.
+
+---
+
 ## 2026-12-19: the same fix for the schedule, players and season stats
 
 **Fixed:** the other steps that delete old rows before writing new ones (schedule, players, player roles, play types, matchups) now do

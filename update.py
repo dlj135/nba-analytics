@@ -18,6 +18,8 @@ What it collects (per season):
   player_games  every player's box score line for every game (one request per season)
   schedule      the whole season's schedule, played and upcoming (one request per season)
   players       everyone who ever played in the NBA: first season, draft pick, size (one request)
+  draft         every draft pick since 1947 (one request)
+  career_totals  regular season career totals for everyone who ever played (one request)
   player_roles  games started, plus minutes in the NBA Cup final (two requests per season)
 
 Current season only, on top of that:
@@ -46,9 +48,11 @@ import pandas as pd
 from filelock import FileLock, Timeout
 from nba_api.stats.endpoints import (
     boxscoretraditionalv3,
+    drafthistory,
     leaguedashplayerstats,
     leaguegamefinder,
     leaguegamelog,
+    leagueleaders,
     leagueseasonmatchups,
     playbyplayv3,
     playerindex,
@@ -145,6 +149,22 @@ def fetch_schedule(season):
 def fetch_players():
     """Everyone who ever played in the NBA: first and last season, draft pick, size, college. One request."""
     return playerindex.PlayerIndex(season=CURRENT_SEASON, historical_nullable="1").get_data_frames()[0]
+
+
+def fetch_draft():
+    """Every NBA draft pick since 1947. One request."""
+    return drafthistory.DraftHistory(league_id="00").get_data_frames()[0]
+
+
+def fetch_careers():
+    """
+    Career totals for everyone who ever played (regular season, this season included). One request.
+    nba_api calls this one deprecated. It still works, and nothing else gives whole careers without asking player by player.
+    """
+    df = leagueleaders.LeagueLeaders(
+        season="All Time", per_mode48="Totals", season_type_all_star="Regular Season"
+    ).get_data_frames()[0]
+    return df[[c for c in df.columns if not c.endswith("_RANK")]]
 
 
 def fetch_roles(season, cup_final=None):
@@ -246,6 +266,17 @@ def replace_season(conn, df, table, season):
             conn.execute(f"DELETE FROM {table}")  # not DROP: pandas saves right after remaking a table, so no undo
         elif cols:
             conn.execute(f"DELETE FROM {table} WHERE SEASON_ID = ?", (season_id(season),))
+        _write(conn, df, table)
+    return len(df)
+
+
+def replace_all(conn, df, table):
+    """For lists that come back whole every time: swap the old rows for the new ones. Returns how many."""
+    if df.empty:
+        return 0  # an empty reply isn't news: keep what we have
+    with conn:  # both or neither, like replace_season()
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone():
+            conn.execute(f"DELETE FROM {table}")
         _write(conn, df, table)
     return len(df)
 
@@ -427,11 +458,7 @@ def collect(season, skip_pbp):
                     return []
 
             people = fetch_players()
-            if len(people):
-                with conn:  # both or neither, like replace_season()
-                    if saved("SELECT name FROM sqlite_master WHERE name = 'players'"):
-                        conn.execute("DELETE FROM players")  # a snapshot: the whole list comes back every time
-                    _write(conn, people, "players")
+            replace_all(conn, people, "players")
             # this season, plus any older one in the database that doesn't have them yet
             have = set(saved("SELECT DISTINCT SEASON_ID FROM player_roles"))
             older = [s for s in saved("SELECT DISTINCT SEASON_ID FROM player_games") if s not in have]
@@ -446,10 +473,23 @@ def collect(season, skip_pbp):
                 print(f"[roles] {s}: {n} players with a start")
             print(f"[players] {len(people)} players, past and present")
 
+        def draft():
+            n = replace_all(conn, fetch_draft(), "draft")
+            log_run(conn, "draft", n, season)
+            print(f"[draft] {n} picks since 1947")
+
+        def careers():
+            time.sleep(0.8)
+            n = replace_all(conn, fetch_careers(), "career_totals")
+            log_run(conn, "career_totals", n, season)
+            print(f"[careers] {n} players' career totals")
+
         step("games", games)
         step("player_games", player_games)
         step("schedule", schedule)
         step("roles", roles)
+        step("draft", draft)
+        step("careers", careers)
         step("shots", shots)
         if not skip_pbp:
             step("pbp", pbp)
@@ -625,6 +665,8 @@ def collect(season, skip_pbp):
             "schedule",
             "players",
             "player_roles",
+            "draft",
+            "career_totals",
             "shots",
             "play_by_play",
             "play_types",

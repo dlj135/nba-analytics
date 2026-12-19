@@ -36,6 +36,7 @@ a **team picker** at the top and take on that team's color. The **season** is in
 | 📋 Scouting | Pick an opponent: ratings and NBA ranks, keys to the game, biggest danger, how they shoot. **Downloadable report** |
 | 🛡️ Defense | Every shot opponents took against the team, zone by zone vs. the league |
 | 🏆 Fantasy | Rankings in any scoring format (or your league's own), 9-category values, players on the rise, and who plays most over the next 7 days |
+| 🎓 Draft | Every pick since 1947: who took him, where he came from, and what his career became |
 | 💰 Salaries | Every team's payroll against the cap, luxury tax and aprons, room under the cap, and every player's contract |
 | 🧑 Roster | Per-game numbers and shooting profiles for everyone on the team, plus games missed and how the team did without each player |
 | 🔎 Player | A page for any player in the league: per-game averages, game log, shot chart, zones vs. league, percentile, trends, play types, who guards him / who he guards, on/off, season-by-season history |
