@@ -382,8 +382,8 @@ def load_league(season):
         """SELECT PLAYER_ID, COUNT(*) AS FGA, SUM(SHOT_MADE_FLAG) AS FGM,
                   SUM(CASE WHEN SHOT_TYPE LIKE '3PT%' THEN SHOT_MADE_FLAG ELSE 0 END) AS FG3M,
                   SUM(CASE WHEN SHOT_TYPE LIKE '3PT%' THEN 1 ELSE 0 END) AS FG3A
-           FROM shots WHERE GAME_ID LIKE ? GROUP BY PLAYER_ID""",
-        (db.game_prefix(season) + "%",),
+           FROM shots WHERE GAME_ID BETWEEN ? AND ? GROUP BY PLAYER_ID""",
+        db.game_range(season),
     )
     ps["EFG"] = (ps["FGM"] + 0.5 * ps["FG3M"]) / ps["FGA"]
     pg = db.player_games(season)
@@ -392,7 +392,6 @@ def load_league(season):
         ratings=r,
         league_zone=db.league_zone_fg(season),
         play_types=db.play_types(season),
-        matchups=db.matchups(season),
         players=players,
         player_shooting=ps,
         shot_teams=db.shot_team_count(season),
@@ -400,6 +399,12 @@ def load_league(season):
         player_games=pg,
         schedule=sched,
     )
+
+
+@st.cache_data(show_spinner="Loading matchups...")
+def load_matchups(season):
+    """Who guarded whom. Apart from load_league() because it's big and one page uses it."""
+    return db.matchups(season)
 
 
 @st.cache_data(show_spinner="Building predictions...")
@@ -2951,7 +2956,7 @@ if PAGE == "schemes":
 
     st.divider()
     st.subheader("Who guards whom")
-    mu = L["matchups"]
+    mu = load_matchups(season)
     if mu.empty:
         st.info("No league-wide matchup data yet. Run `python update.py`.")
     else:

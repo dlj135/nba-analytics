@@ -89,8 +89,9 @@ def simulate(team_games, schedule, season_id, win_coef=None, sims=SIMS, seed=7, 
         a = up["AWAY_TEAM"].map(idx).to_numpy()
         logit = logit[None, :] + win_coef["strength_gap"] * (true_shift[:, h] - true_shift[:, a])
         home_won = rng.random(logit.shape) < 1 / (1 + np.exp(-logit))
-        np.add.at(wins.T, h, home_won.T)
-        np.add.at(wins.T, a, ~home_won.T)
+        # (sims x games) times (games x teams) adds up each team's wins, much faster than np.add.at
+        each_team = np.eye(n_t)
+        wins += home_won.astype(float) @ each_team[h] + (~home_won).astype(float) @ each_team[a]
 
     strength = rec.reindex(teams)["MARGIN"].fillna(0).to_numpy() + true_shift  # for play-in games
 
