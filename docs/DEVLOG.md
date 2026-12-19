@@ -5,6 +5,16 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: updates reach a copy that's already running
+
+**Fixed:** after a `git pull`, the phone's copy showed `module 'ui' has no attribute 'ask_columns'`. It had been running since
+before the update, with the old `ui.py` in memory. Streamlit only watches for changed files while a page is open.
+
+`app.py` now checks the project's files on every page load and reloads them if any changed. No restart needed after a
+pull. Reproduced the error with a separate copy that was open during an update, then confirmed the fix clears it.
+
+---
+
 ## 2026-12-19: ask a question in plain English
 
 **Built:** an "Ask a question" page. A free AI model runs on the home PC through Ollama, so it costs nothing and questions

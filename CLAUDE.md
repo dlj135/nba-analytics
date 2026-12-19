@@ -203,6 +203,7 @@ track record (props: vs. the market too).
 - `PHONE` (from the browser's user agent) handles what CSS can't: chart heights, column order. Test phone layouts with a real phone user agent, not just a narrow window.
 - The question box: new questions go in `ask_test.py` with a hand-written answer *before* tuning. `FRESH` questions are never used for tuning; once you've tuned on them, move them up and write new ones.
 - The views in `ask.py` are what the model sees. A new table needs a view and a line in `TABLES`.
+- Streamlit only notices changed files while a page is open, so a long-running copy can mix new `app.py` with old modules. `forget_old_code()` at the top of `app.py` reloads them: keep it above the project imports. (`phone.py` itself still needs a restart.)
 - The phone copy runs from this same folder, so whatever branch is checked out is what the phone shows.
 - **No paid services.** Anything new has to be free to run (free tiers count).
 - Never change `address = "localhost"` to reach the app from a phone, and never use `tailscale funnel` (that one is public). Streamlit also refuses pages from names it doesn't know: `phone.py` passes the Tailscale name in `server.corsAllowedOrigins`.
