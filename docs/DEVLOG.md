@@ -5,6 +5,27 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: win probability v2: who has the ball
+
+**Added:** the model now knows who has the ball, worked out from the play-by-play (`winprob.possession`), and has a second clock that keeps
+tightening through the last minute. Down 1 with the ball and down 1 without it are no longer the same.
+
+**Tested** on five blocks of unseen games (all 2,870). Brier score, lower is better:
+
+| | Before | After |
+|---|---|---|
+| Whole game | 0.1505 | 0.1503 |
+| Last 5 minutes, within 8 points | 0.1278 | 0.1259 |
+| Last minute, within 8 | 0.0767 | 0.0730 |
+| Last 20 seconds, within 4 | 0.1018 | 0.0948 |
+
+**Tried and left out:** timeouts left, team fouls and free throws still to come. None beat luck once the model knew who had the ball.
+
+**Check:** right before a shot or turnover, the team the model says has the ball is the one that shot or lost it 98.4% of the time. The rest is
+nearly all offensive fouls, which are logged just before their own turnover.
+
+---
+
 ## 2026-12-19: Player pages: the headline first
 
 **Changed:** a Player page now opens with four cards (points, rebounds / assists, true shooting, the team with and without him), one line on his
