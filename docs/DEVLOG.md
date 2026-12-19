@@ -5,6 +5,24 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: security check, and a shorter CLAUDE.md
+
+**Security, fixed:**
+- If a sportsbook lines request failed, the error message included the Odds API key, and `daily.py` saves those messages to
+  its log. The key is now left out. No key was found in the logs or in the git history.
+- The question box could build one giant value (900 MB in a test) and eat the memory. Values are now capped at 1 MB.
+
+**Security, checked and fine:** the app only answers to this computer, Tailscale only shares it with the owner's own devices,
+files outside `static/` can't be opened through the app, the question box can't read files, and none of the 119 packages has a
+known security problem. GitHub's alerts for vulnerable packages are now on.
+
+**CLAUDE.md:** 221 lines down to 199. Long instruction files get followed less closely, so rules that only matter for one area
+moved to `.claude/rules/`, where they load by themselves when a matching file is opened. Rules that always apply stayed. Added
+four: think before coding, simplest thing that works, small focused changes, decide what "done" looks like. A script compared
+old and new: 221 of 226 statements are word for word the same, the other five were reworded on purpose.
+
+---
+
 ## 2026-12-19: award races
 
 **Built:** an Awards page with five races (MVP, Defensive Player, Rookie, Sixth Man, Most Improved) and a 65-game rule tracker

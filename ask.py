@@ -38,6 +38,7 @@ MODEL = "qwen3.5:9b"  # picked by ask_test.py
 OLLAMA = "http://127.0.0.1:11434"
 MAX_ROWS = 200
 MAX_SECONDS = 15  # a lookup that takes longer than this is stopped
+MAX_VALUE = 1_000_000  # no single value in a lookup can be bigger than this (1 MB), so one can't eat the memory
 TRIES = 3  # if a lookup fails, the model sees the error and tries again
 
 SEASON = "(substr({c}, 2) || '-' || substr(CAST(substr({c}, 2) AS INTEGER) + 1, 3))"
@@ -205,6 +206,7 @@ def connect():
         if set(re.findall(r"main\.(\w+)", sql)) <= have:  # a new setup may not have every table yet
             conn.execute(f"CREATE TEMP VIEW {name} AS {sql}")
     conn.set_authorizer(_only_reading)
+    conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE)
     return conn
 
 
