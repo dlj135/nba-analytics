@@ -3,8 +3,9 @@
 Everything lives in one SQLite file: `data/nba.db`. It's **not on GitHub** (too big, and
 rebuildable), so on a new computer run `python update.py` to recreate it.
 
-All data comes from NBA.com's stats site through [`nba_api`](https://github.com/swar/nba_api).
-Regular season only.
+Most data comes from NBA.com's stats site through [`nba_api`](https://github.com/swar/nba_api)
+(regular season only). Injuries come from the league's official injury report; lines from
+The Odds API (optional).
 
 ## Season codes
 
@@ -126,6 +127,47 @@ Every game, played and upcoming. Replaced each run.
 | `homeTeam_teamTricode`, `awayTeam_teamTricode` | Who's playing |
 | `isNeutral` | Neutral site (international games, NBA Cup finals) |
 | `SEASON_ID` | Added by the collector |
+
+### `injuries`: official NBA injury reports (current season, appended each run)
+One row per player per report. Source: the league's injury report PDF, read by `injuries.py`.
+
+| Column | Meaning |
+|---|---|
+| `game_date`, `game_time`, `matchup` | The game the listing is for (`matchup` like `NYK@BOS`) |
+| `team` | 3-letter team code |
+| `player` | "First Last", as the report writes it (accents included) |
+| `status` | Out, Doubtful, Questionable, Probable, Available |
+| `reason` | e.g. `Injury/Illness - Left Ankle; Sprain`, `G League - Two-Way` |
+| `report_time`, `report_url` | Which report (the league posts a new one every 15 min on game days) |
+
+Use `db.injuries_latest()` for the newest report only.
+
+### `lines`: sportsbook prices (current season, appended each run; only with an Odds API key)
+One row per bookmaker x market x outcome, each time `update.py` pulls. Source: The Odds API.
+
+| Column | Meaning |
+|---|---|
+| `event_id`, `commence_time`, `home_team`, `away_team` | The game (full team names; tip-off in UTC) |
+| `bookmaker` | e.g. `fanduel`, `draftkings` |
+| `market` | `h2h` (moneyline), `spreads`, `totals`, `player_points` (more prop markets possible) |
+| `name` | Team name, or `Over` / `Under` for totals and props |
+| `player` | Player name for props (blank for game lines) |
+| `price` | American odds (-110, +130) |
+| `point` | The spread, total or prop line (blank for moneyline) |
+| `last_update`, `pulled_at` | When the book changed it / when we pulled it |
+
+`odds.latest_props()` turns this into one row per player prop: median line across books and
+the fair (vig-removed) chance of the over.
+
+### `projections_log`: every prop projection made before games (appended each run)
+Saved so projections can be graded later against lines and results without hindsight.
+
+| Column | Meaning |
+|---|---|
+| `GAME_ID`, `DATE`, `PLAYER_ID`, `PLAYER_NAME`, `TEAM_ABBREVIATION`, `OPP` | Who and which game |
+| `PROJ_MIN`, `PROJ_PTS`, `PROJ_REB`, `PROJ_AST`, `PROJ_FG3M` | The projection at the time |
+| `STATUS` | Injury report status at the time (blank = not listed) |
+| `made_at` | When it was made (the latest one before tip-off is the one graded) |
 
 ### `update_log`: every collector run
 `ran_at`, `season`, `rows_added`, `source` (which table). Shown in the app's sidebar.

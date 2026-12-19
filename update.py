@@ -18,6 +18,12 @@ What it collects (per season):
   player_games  every player's box score line for every game (one request per season)
   schedule      the whole season's schedule, played and upcoming (one request per season)
 
+Current season only, on top of that:
+  injuries      the league's newest official injury report (one PDF per run)
+  projections_log  each run's player projections for upcoming games (to grade later)
+  lines         sportsbook lines + player points props from The Odds API, only if you've
+                put a free key in .env (see odds.py). About 11 of 500 free credits a day.
+
 play_types, matchups and schedule are season snapshots, so each run swaps out that
 season's rows for fresh ones instead of adding to them.
 
@@ -324,8 +330,59 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
 
         step("winprob", win_probability)
 
+        if season == CURRENT_SEASON:
+            def injury_report():
+                import injuries
+                df, url = injuries.fetch_report(season)
+                if df.empty:
+                    print("[injuries] no report found (off day, or the league hasn't posted one yet)")
+                    return
+                added = append_new(conn, df, "injuries", ["report_time", "player", "game_date"])
+                log_run(conn, "injuries", added, season)
+                print(f"[injuries] {len(df)} players on the {df['report_time'].iloc[0]} report ({added} new rows)")
+
+            def lines():
+                import odds
+                key = odds.api_key()
+                if not key:
+                    print("[lines] skipped: no ODDS_API_KEY in .env (optional, see odds.py)")
+                    return
+                df, left = odds.fetch_lines(key)
+                if df.empty:
+                    print("[lines] no games on the board")
+                    return
+                added = append_new(conn, df, "lines", ["pulled_at", "event_id", "bookmaker", "market", "name", "player"])
+                log_run(conn, "lines", added, season)
+                print(f"[lines] {added} prices saved, {left} credits left this month")
+
+            def props_model():
+                import projections
+                pg = pd.read_sql("SELECT * FROM player_games", conn)
+                tg = pd.read_sql("SELECT * FROM team_games", conn)
+                projections.train(pg, tg)
+                # save today's projections, so they can be graded against lines and results later
+                sched = pd.read_sql("SELECT * FROM schedule WHERE SEASON_ID = ?", conn, params=(season_id(season),))
+                try:
+                    inj = pd.read_sql("SELECT * FROM injuries WHERE report_time = (SELECT MAX(report_time) FROM injuries)", conn)
+                except Exception:
+                    inj = None
+                up = projections.upcoming(pg, tg, projections.next_games(sched), inj)
+                if len(up):
+                    keep = ["GAME_ID", "DATE", "PLAYER_ID", "PLAYER_NAME", "TEAM_ABBREVIATION", "OPP", "PROJ_MIN",
+                            "STATUS"] + [f"PROJ_{s}" for s in projections.STATS]
+                    snap = up[keep].assign(DATE=up["DATE"].astype(str),
+                                           made_at=datetime.now().isoformat(timespec="seconds"))
+                    _write(conn, snap, "projections_log")
+                    conn.commit()
+                print(f"[props] Model refreshed, {len(up)} player projections saved for upcoming games")
+
+            step("injuries", injury_report)
+            step("lines", lines)
+            step("props", props_model)
+
         print(f"\nDone in {(time.time() - start) / 60:.1f} min. Database now holds:")
-        for table in ["team_games", "player_games", "schedule", "shots", "play_by_play", "play_types", "matchups"]:
+        for table in ["team_games", "player_games", "schedule", "shots", "play_by_play", "play_types", "matchups",
+                      "injuries", "lines", "projections_log"]:
             try:
                 n = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
             except sqlite3.OperationalError:

@@ -181,3 +181,26 @@ def game_box_score(game_id):
 
 def schedule(season):
     return read("SELECT * FROM schedule WHERE SEASON_ID = ?", (season_id(season),))
+
+
+def injuries_latest():
+    """Rows from the newest injury report collected (empty if none yet)."""
+    if not has_table("injuries"):
+        return pd.DataFrame()
+    return read("SELECT * FROM injuries WHERE report_time = (SELECT MAX(report_time) FROM injuries)")
+
+
+def lines(since_hours=36):
+    """Sportsbook prices pulled in the last `since_hours` hours (empty if odds aren't set up)."""
+    if not has_table("lines"):
+        return pd.DataFrame()
+    df = read("SELECT * FROM lines")
+    if df.empty:
+        return df
+    pulled = pd.to_datetime(df["pulled_at"], utc=True)
+    return df[pulled >= pulled.max() - pd.Timedelta(hours=since_hours)]
+
+
+def projections_log():
+    """Every projection saved before games, for grading against lines and results."""
+    return read("SELECT * FROM projections_log") if has_table("projections_log") else pd.DataFrame()

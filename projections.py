@@ -1,0 +1,376 @@
+"""
+projections.py - player stat projections for upcoming games (points, rebounds, assists, threes).
+
+For each player and game it estimates:
+    minutes  x  production per minute  x  opponent  x  pace  x  home/away
+and a spread around that number, so it can answer "what's the chance he scores 25+?"
+
+The pieces, all using only games played BEFORE the one being projected:
+  minutes      60% last 5 games, 40% season average. If teammates are ruled out on the
+               injury report, their minutes are handed to the rest of the rotation.
+  per minute   70% season rate, 30% last 10 games (hot streaks count, but not too much)
+  opponent     how much of that stat the opponent allows vs. league average (softened)
+  pace         both teams' possessions per game vs. league average
+  home/away    a small bump at home
+  spread       how far real games land from projections, learned from the backtest:
+               spread = c x sqrt(projection), one c per stat
+
+Run it:   python projections.py
+          Walk-forward test over every game in the database: how close the projections
+          land, compared with simply using the season average, and whether "60% chance
+          of the over" actually happens about 60% of the time.
+
+Analysis, not betting advice. Books have injury news, lineups and sharp money that
+this doesn't.
+"""
+import math
+import sqlite3
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+PROJECT_DIR = Path(__file__).parent
+DB_PATH = PROJECT_DIR / "data" / "nba.db"
+STATS = {"PTS": "Points", "REB": "Rebounds", "AST": "Assists", "FG3M": "Threes"}
+DEFAULT_SPREAD = {"PTS": 1.35, "REB": 0.95, "AST": 0.95, "FG3M": 0.95}  # until a backtest sets them
+
+
+# ---------- context: opponent defense and pace ----------
+
+def team_context(team_games):
+    """For every team-game: what that team ALLOWED and its pace, going into the game."""
+    tg = team_games.copy()
+    tg["DATE"] = pd.to_datetime(tg["GAME_DATE"])
+    tg["POSS"] = tg["FGA"] - tg["OREB"] + tg["TOV"] + 0.44 * tg["FTA"]
+    opp = tg[["GAME_ID", "TEAM_ID"] + list(STATS)].rename(columns={"TEAM_ID": "OPP_ID", **{s: f"OPP_{s}" for s in STATS}})
+    m = tg.merge(opp, on="GAME_ID")
+    m = m[m["TEAM_ID"] != m["OPP_ID"]].sort_values("DATE")
+    g = m.groupby(["SEASON_ID", "TEAM_ID"])
+    out = m[["GAME_ID", "SEASON_ID", "TEAM_ID", "TEAM_ABBREVIATION", "DATE"]].copy()
+    for s in STATS:  # what this team's opponents did, before this game
+        out[f"ALLOW_{s}"] = g[f"OPP_{s}"].transform(lambda x: x.shift(1).expanding().mean())
+    out["PACE"] = g["POSS"].transform(lambda x: x.shift(1).expanding().mean())
+    # league averages to date (per team-game), same season
+    lg = m.groupby("SEASON_ID")
+    for s in STATS:
+        out[f"LG_{s}"] = lg[s].transform(lambda x: x.shift(1).expanding().mean())
+    out["LG_PACE"] = lg["POSS"].transform(lambda x: x.shift(1).expanding().mean())
+    return out
+
+
+def _soft(ratio, strength=0.6):
+    """Soften a ratio so one bad defense doesn't double a projection: 1.20 -> ~1.12."""
+    return np.power(ratio.fillna(1.0).clip(0.7, 1.4), strength)
+
+
+# ---------- player history -> projections ----------
+
+def player_features(player_games):
+    """Per player-game: minutes and per-minute rates going INTO that game."""
+    pg = player_games.copy()
+    pg["DATE"] = pd.to_datetime(pg["GAME_DATE"])
+    pg["MIN"] = pd.to_numeric(pg["MIN"], errors="coerce").fillna(0)
+    pg = pg.sort_values(["PLAYER_ID", "DATE"])
+    g = pg.groupby(["PLAYER_ID", "SEASON_ID"])
+    min_season = g["MIN"].transform(lambda x: x.shift(1).expanding().mean())
+    min_l5 = g["MIN"].transform(lambda x: x.shift(1).rolling(5, min_periods=1).mean())
+    pg["PROJ_MIN"] = (0.6 * min_l5 + 0.4 * min_season)
+    pg["GP_BEFORE"] = g.cumcount()
+    cum_min = g["MIN"].transform(lambda x: x.shift(1).cumsum())
+    l10_min = g["MIN"].transform(lambda x: x.shift(1).rolling(10, min_periods=1).sum())
+    for s in STATS:
+        cum = g[s].transform(lambda x: x.shift(1).cumsum())
+        l10 = g[s].transform(lambda x: x.shift(1).rolling(10, min_periods=1).sum())
+        season_rate = cum / cum_min.replace(0, np.nan)
+        l10_rate = l10 / l10_min.replace(0, np.nan)
+        pg[f"RATE_{s}"] = (0.7 * season_rate + 0.3 * l10_rate.fillna(season_rate))
+        pg[f"AVG_{s}"] = g[s].transform(lambda x: x.shift(1).expanding().mean())  # the naive baseline
+        pg[f"L10_{s}"] = g[s].transform(lambda x: x.shift(1).rolling(10, min_periods=3).mean())
+    first, last = pg["MATCHUP"].str[:3], pg["MATCHUP"].str[-3:]
+    # "BOS vs. NYK" = home, "BOS @ NYK" = away; NBA Cup games sometimes list the team second
+    pg["HOME"] = (pg["MATCHUP"].str.contains("vs.") & (first == pg["TEAM_ABBREVIATION"])) | \
+                 (pg["MATCHUP"].str.contains("@") & (last == pg["TEAM_ABBREVIATION"]))
+    pg["OPP"] = last.where(first == pg["TEAM_ABBREVIATION"], first)
+    return pg
+
+
+def apply_context(df, ctx, opp_col="OPP", team_col="TEAM_ABBREVIATION", game_col="GAME_ID"):
+    """Multiply minutes x rate by opponent, pace and home factors."""
+    opp_ctx = ctx.rename(columns={"TEAM_ABBREVIATION": opp_col})
+    cols = [game_col, opp_col] + [f"ALLOW_{s}" for s in STATS] + ["PACE"] + [f"LG_{s}" for s in STATS] + ["LG_PACE"]
+    df = df.merge(opp_ctx[cols].rename(columns={"PACE": "OPP_PACE"}), on=[game_col, opp_col], how="left")
+    own = ctx[[game_col, "TEAM_ABBREVIATION", "PACE"]].rename(columns={"TEAM_ABBREVIATION": team_col, "PACE": "OWN_PACE"})
+    df = df.merge(own, on=[game_col, team_col], how="left")
+    pace = _soft(((df["OWN_PACE"] + df["OPP_PACE"]) / 2) / df["LG_PACE"], 1.0)
+    home = np.where(df["HOME"], 1.01, 0.99)
+    for s in STATS:
+        opp = _soft(df[f"ALLOW_{s}"] / df[f"LG_{s}"])
+        df[f"PROJ_{s}"] = df["PROJ_MIN"] * df[f"RATE_{s}"] * opp * pace * home
+    return df
+
+
+def prob_over(mean, line, stat, spread=None):
+    """
+    Chance of going OVER a line (lines end in .5, so no pushes).
+
+    Real stat lines are lopsided: a 20-point scorer has more 30-point nights than
+    10-point ones, and his MEDIAN game is under his average. So instead of a bell curve,
+    this uses the actual shape of past misses: z = (actual - projection) / sqrt(projection),
+    stored as percentiles per stat. Without a fitted shape it falls back to a bell curve.
+    """
+    mean = np.maximum(np.asarray(mean, dtype=float), 0.3)
+    z_line = (np.asarray(line, dtype=float) - mean) / np.sqrt(mean)
+    q = (spread or {}).get(stat)
+    if q is None:
+        c = DEFAULT_SPREAD[stat]
+        return 0.5 * (1 - np.vectorize(math.erf)(z_line / c / math.sqrt(2)))
+    return 1 - np.interp(z_line, q, np.linspace(0, 1, len(q)))
+
+
+# ---------- the honest test ----------
+
+def backtest(player_games, team_games, min_games=5, min_proj_min=12):
+    """Every player-game projected using only earlier games."""
+    pg = player_features(player_games)
+    ctx = team_context(team_games)
+    df = apply_context(pg, ctx)
+    df = df[(df["GP_BEFORE"] >= min_games) & (df["PROJ_MIN"] >= min_proj_min) & (df["MIN"] > 0)]
+    return df.dropna(subset=[f"PROJ_{s}" for s in STATS])
+
+
+def fit_spread(bt):
+    """The shape of past misses per stat, as 101 percentiles of z = (actual - proj) / sqrt(proj)."""
+    out = {}
+    for s in STATS:
+        z = (bt[s] - bt[f"PROJ_{s}"]) / np.sqrt(bt[f"PROJ_{s}"].clip(lower=0.3))
+        out[s] = [float(v) for v in np.quantile(z, np.linspace(0, 1, 101))]
+    return out
+
+
+def train(player_games, team_games):
+    """Fit the miss shapes on every past game and save them for the dashboard."""
+    import json
+    bt = backtest(player_games, team_games)
+    spread = fit_spread(bt)
+    (PROJECT_DIR / "data").mkdir(exist_ok=True)
+    (PROJECT_DIR / "data" / "props_model.json").write_text(json.dumps({"spread": spread, "games": len(bt)}))
+    return spread
+
+
+def load_spread():
+    import json
+    f = PROJECT_DIR / "data" / "props_model.json"
+    return json.loads(f.read_text())["spread"] if f.exists() else None
+
+
+def summarize(bt, spread):
+    """Projection error vs. the season-average baseline, and calibration of over/under chances."""
+    rows = []
+    for s, label in STATS.items():
+        err = (bt[s] - bt[f"PROJ_{s}"]).abs().mean()
+        base = (bt[s] - bt[f"AVG_{s}"]).abs().mean()
+        # test lines: each player's last-10 average, rounded to the nearest .5 below
+        line = np.floor(bt[f"L10_{s}"].fillna(bt[f"AVG_{s}"])) + 0.5
+        p = prob_over(bt[f"PROJ_{s}"].to_numpy(), line.to_numpy(), s, spread)
+        hit = (bt[s].to_numpy() > line.to_numpy()).astype(float)
+        brier = float(np.mean((p - hit) ** 2))
+        lean = np.abs(p - 0.5) >= 0.08  # times the model leaned clearly one way
+        lean_right = float(((p[lean] > 0.5) == (hit[lean] == 1)).mean()) if lean.any() else float("nan")
+        rows.append({"Stat": label, "Projections": len(bt), "Avg miss": err, "Season-avg miss": base,
+                     "Better by": base - err, "Over/under Brier": brier,
+                     "Clear leans": int(lean.sum()), "Leans right": lean_right})
+    return pd.DataFrame(rows)
+
+
+def calibration(bt, spread, stat="PTS"):
+    line = np.floor(bt[f"L10_{stat}"].fillna(bt[f"AVG_{stat}"])) + 0.5
+    p = prob_over(bt[f"PROJ_{stat}"].to_numpy(), line.to_numpy(), stat, spread)
+    hit = (bt[stat].to_numpy() > line.to_numpy()).astype(float)
+    bins = pd.cut(p, [0, .3, .4, .45, .5, .55, .6, .7, 1], include_lowest=True)
+    return pd.DataFrame({"p": p, "hit": hit}).groupby(bins, observed=True).agg(
+        n=("hit", "size"), predicted=("p", "mean"), actual=("hit", "mean"))
+
+
+# ---------- upcoming games ----------
+
+def next_games(schedule, days=2):
+    """Games not played yet in the next `days` days: GAME_ID, DATE, HOME_TEAM, AWAY_TEAM."""
+    if schedule is None or schedule.empty or "homeTeam_teamTricode" not in schedule:
+        return pd.DataFrame(columns=["GAME_ID", "DATE", "HOME_TEAM", "AWAY_TEAM"])
+    sch = schedule.copy()
+    date_col = "gameDateEst" if "gameDateEst" in sch else "gameDate"
+    sch["DATE"] = pd.to_datetime(sch[date_col].astype(str).str[:10], errors="coerce")
+    sch = sch[sch["gameId"].astype(str).str.startswith("002") & (sch["gameStatus"].astype(int) == 1)]
+    if sch.empty:
+        return pd.DataFrame(columns=["GAME_ID", "DATE", "HOME_TEAM", "AWAY_TEAM"])
+    first = sch["DATE"].min()
+    sch = sch[sch["DATE"] < first + pd.Timedelta(days=days)].sort_values("DATE")
+    return sch.rename(columns={"gameId": "GAME_ID", "homeTeam_teamTricode": "HOME_TEAM",
+                               "awayTeam_teamTricode": "AWAY_TEAM"})[["GAME_ID", "DATE", "HOME_TEAM", "AWAY_TEAM"]]
+
+
+def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
+    """
+    Projections for every rotation player in upcoming `games` (from next_games()).
+    injuries: rows from the newest injury report. Players listed Out or Doubtful are
+    dropped, and 85% of their usual minutes are shared out to healthy teammates in
+    proportion to the minutes those teammates already play.
+    """
+    from injuries import plain  # local import keeps this module usable without pdfplumber
+
+    pg = player_features(player_games)
+    season = pg[pg["SEASON_ID"] == pg["SEASON_ID"].max()].sort_values("DATE")
+    last_date = season["DATE"].max()
+    roster = season[season["DATE"] >= last_date - pd.Timedelta(days=recent_days)] \
+        .groupby("PLAYER_ID").tail(1)[["PLAYER_ID", "PLAYER_NAME", "TEAM_ABBREVIATION"]]
+
+    # going into the next game = everything through each player's latest game
+    sg = season.groupby("PLAYER_ID")
+    nxt = pd.DataFrame({"MIN_SEASON": sg["MIN"].mean(), "MIN_L5": sg["MIN"].apply(lambda x: x.tail(5).mean()),
+                        "GP": sg.size()})
+    tot_min, l10_min = sg["MIN"].sum(), sg["MIN"].apply(lambda x: x.tail(10).sum())
+    for s in STATS:
+        season_rate = sg[s].sum() / tot_min.replace(0, np.nan)
+        l10_rate = sg[s].apply(lambda x: x.tail(10).sum()) / l10_min.replace(0, np.nan)
+        nxt[f"RATE_{s}"] = 0.7 * season_rate + 0.3 * l10_rate.fillna(season_rate)
+        nxt[f"AVG_{s}"] = sg[s].mean()
+        nxt[f"L10_{s}"] = sg[s].apply(lambda x: x.tail(10).mean())
+    nxt["PROJ_MIN"] = 0.6 * nxt["MIN_L5"] + 0.4 * nxt["MIN_SEASON"]
+    roster = roster.merge(nxt, left_on="PLAYER_ID", right_index=True)
+
+    roster["STATUS"], roster["REASON"] = "", ""
+    if injuries is not None and len(injuries):
+        inj = injuries.drop_duplicates("player", keep="last").assign(KEY=lambda d: d["player"].map(plain)).set_index("KEY")
+        key = roster["PLAYER_NAME"].map(plain)
+        roster["STATUS"] = key.map(inj["status"]).fillna("")
+        roster["REASON"] = key.map(inj["reason"]).fillna("")
+
+    rows = []
+    for gm in games.itertuples():
+        for team, opp, is_home in [(gm.HOME_TEAM, gm.AWAY_TEAM, True), (gm.AWAY_TEAM, gm.HOME_TEAM, False)]:
+            r = roster[roster["TEAM_ABBREVIATION"] == team]
+            if r.empty:
+                continue
+            out = r["STATUS"].isin(["Out", "Doubtful"])
+            regulars_out = r[out & (r["MIN_L5"] >= 10)]
+            active = r[~out].copy()
+            missing = regulars_out["PROJ_MIN"].sum()
+            active["MIN_BOOST"] = 0.0
+            if missing > 0 and active["PROJ_MIN"].sum() > 0:
+                share = active["PROJ_MIN"] / active["PROJ_MIN"].sum()
+                active["MIN_BOOST"] = 0.85 * missing * share
+                active["PROJ_MIN"] = (active["PROJ_MIN"] + active["MIN_BOOST"]).clip(upper=40)
+            active = active.assign(OPP=opp, HOME=is_home, GAME_ID=gm.GAME_ID, DATE=gm.DATE,
+                                   TEAMMATES_OUT=", ".join(regulars_out["PLAYER_NAME"]))
+            rows.append(active)
+    if not rows:
+        return pd.DataFrame()
+    df = pd.concat(rows, ignore_index=True)
+
+    # opponent + pace, from each team's season so far
+    tg = team_games[team_games["SEASON_ID"] == team_games["SEASON_ID"].max()].copy()
+    tg["POSS"] = tg["FGA"] - tg["OREB"] + tg["TOV"] + 0.44 * tg["FTA"]
+    vs = tg.merge(tg[["GAME_ID", "TEAM_ID"] + list(STATS)].rename(
+        columns={"TEAM_ID": "OID", **{s: f"O_{s}" for s in STATS}}), on="GAME_ID")
+    vs = vs[vs["TEAM_ID"] != vs["OID"]]
+    allow = vs.groupby("TEAM_ABBREVIATION")[[f"O_{s}" for s in STATS]].mean()
+    pace = tg.groupby("TEAM_ABBREVIATION")["POSS"].mean()
+    league = tg[list(STATS)].mean()
+    pace_f = _soft(((df["TEAM_ABBREVIATION"].map(pace) + df["OPP"].map(pace)) / 2) / pace.mean(), 1.0)
+    home = np.where(df["HOME"], 1.01, 0.99)
+    for s in STATS:
+        df[f"OPP_F_{s}"] = _soft(df["OPP"].map(allow[f"O_{s}"]) / league[s])
+        df[f"PROJ_{s}"] = df["PROJ_MIN"] * df[f"RATE_{s}"] * df[f"OPP_F_{s}"] * pace_f * home
+    df["PACE_F"] = pace_f
+    return df[df["PROJ_MIN"] >= 8].sort_values("PROJ_PTS", ascending=False).reset_index(drop=True)
+
+
+def compare_to_lines(proj, props, spread=None):
+    """
+    Put projections next to sportsbook props (odds.latest_props()).
+    edge = model's over chance minus the market's fair over chance. Big edges usually mean
+    the model is missing something (injury news, a role change), not free money.
+    """
+    from injuries import TEAM_CODES, plain
+    market_stat = {"player_points": "PTS", "player_rebounds": "REB", "player_assists": "AST", "player_threes": "FG3M"}
+    if props is None or props.empty or proj.empty:
+        return pd.DataFrame()
+    p = props.copy()
+    p["STAT"] = p["market"].map(market_stat)
+    p["KEY"] = p["player"].map(plain)
+    pr = proj.assign(KEY=proj["PLAYER_NAME"].map(plain))
+    m = p.merge(pr, on="KEY", how="inner")
+    if m.empty:
+        return m
+    m["PROJ"] = [row[f"PROJ_{row['STAT']}"] for _, row in m.iterrows()]
+    m["MODEL_OVER"] = [float(prob_over(row["PROJ"], row["line"], row["STAT"], spread)) for _, row in m.iterrows()]
+    m["EDGE"] = m["MODEL_OVER"] - m["fair_over"]
+    return m
+
+
+def grade_vs_market(log, lines, player_games, spread=None):
+    """
+    The real test, once days of data pile up: for every prop that has a line, our saved
+    projection (made before the game) and a final result, who called it better, us or the
+    market? Uses the LAST line pulled before tip-off (closest thing to the closing line).
+    Returns one row per prop with both chances and what happened.
+    """
+    import odds
+    from injuries import plain
+    if log is None or log.empty or lines is None or lines.empty:
+        return pd.DataFrame()
+    props = odds.latest_props(lines[pd.to_datetime(lines["pulled_at"], utc=True)
+                                    < pd.to_datetime(lines["commence_time"], utc=True)])
+    if props.empty:
+        return pd.DataFrame()
+    market_stat = {"player_points": "PTS", "player_rebounds": "REB", "player_assists": "AST", "player_threes": "FG3M"}
+    props["STAT"] = props["market"].map(market_stat)
+    props["KEY"] = props["player"].map(plain)
+    props["DAY"] = pd.to_datetime(props["commence_time"], utc=True).dt.tz_convert("US/Eastern").dt.date
+    lg = log.sort_values("made_at").groupby(["GAME_ID", "PLAYER_ID"]).tail(1).copy()
+    lg["KEY"], lg["DAY"] = lg["PLAYER_NAME"].map(plain), pd.to_datetime(lg["DATE"]).dt.date
+    res = player_games[["GAME_ID", "PLAYER_ID"] + list(STATS)]
+    m = props.merge(lg, on=["KEY", "DAY"]).merge(res, on=["GAME_ID", "PLAYER_ID"])
+    if m.empty:
+        return m
+    m["PROJ"] = [r[f"PROJ_{r['STAT']}"] for _, r in m.iterrows()]
+    m["ACTUAL"] = [r[r["STAT"]] for _, r in m.iterrows()]
+    m["MODEL_OVER"] = [float(prob_over(r["PROJ"], r["line"], r["STAT"], spread)) for _, r in m.iterrows()]
+    m["WENT_OVER"] = (m["ACTUAL"] > m["line"]).astype(int)
+    return m[["DAY", "PLAYER_NAME", "STAT", "line", "PROJ", "ACTUAL", "MODEL_OVER", "fair_over", "WENT_OVER"]]
+
+
+def market_summary(graded):
+    """Brier scores (lower = better) for us vs. the market, plus how the big disagreements went."""
+    if graded is None or graded.empty:
+        return {}
+    g = graded
+    model_b = float(((g["MODEL_OVER"] - g["WENT_OVER"]) ** 2).mean())
+    market_b = float(((g["fair_over"] - g["WENT_OVER"]) ** 2).mean())
+    big = g[(g["MODEL_OVER"] - g["fair_over"]).abs() >= 0.10]
+    big_right = float(((big["MODEL_OVER"] > big["fair_over"]) == (big["WENT_OVER"] == 1)).mean()) if len(big) else float("nan")
+    return {"props": len(g), "days": g["DAY"].nunique(), "model_brier": model_b, "market_brier": market_b,
+            "big_gaps": len(big), "big_gaps_model_right": big_right}
+
+
+if __name__ == "__main__":
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        pg = pd.read_sql("SELECT * FROM player_games", conn)
+    except Exception:
+        raise SystemExit("No player_games table yet. Run `python update.py` first.")
+    tg = pd.read_sql("SELECT * FROM team_games", conn)
+    conn.close()
+    bt = backtest(pg, tg).sort_values("DATE")
+    # honest split: learn the miss shape on the first half, grade on the second half
+    half = bt["DATE"].iloc[len(bt) // 2]
+    early, late = bt[bt["DATE"] < half], bt[bt["DATE"] >= half]
+    spread = fit_spread(early)
+    print(f"Walk-forward test: {len(bt):,} player-games, each projected using only earlier games.")
+    print(f"Over/under chances graded on the {len(late):,} games after {half.date()} (shape learned before that).\n")
+    print(summarize(late, spread).round(3).to_string(index=False))
+    print("\nPoints: when it says X% chance of the over, how often did it happen?")
+    print(calibration(late, spread).round(3).to_string())
+    train(pg, tg)
+    print("\nSaved data/props_model.json (miss shapes from all games) for the dashboard.")

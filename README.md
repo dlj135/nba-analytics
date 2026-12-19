@@ -24,6 +24,7 @@ Run `streamlit run app.py` and you get **NBA Lab**. Pick any **team** and any
 |---|---|
 | 🏠 Home | Latest results, top performances, standings, league leaders, upcoming games with win chances |
 | 🔮 Predictions | Upcoming games: who wins, win chance, projected score, spread, why, plus the model's track record |
+| 🎲 Props | Projected points, rebounds, assists and threes for upcoming games, adjusted for injuries, opponent and pace. Check any line (chance of the over, hit rates), compare to sportsbook lines, read the official injury report. Analysis, not betting advice |
 | 📊 Season | Record, home/road, offensive/defensive/net rating, every game's margin with a trend line |
 | 🏀 Game | Any game's **win probability** or lead over all 48 minutes, an auto-written **recap** (scorers, biggest run, comebacks, stat of the night), the **box score**, both teams' shot charts, lineup +/- |
 | 🎯 Shot Chart | Every shot, filterable by player, quarter, 2s/3s, home/road, dates. Hover for details. Zone breakdown vs. the league |
@@ -59,6 +60,9 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 | `db.py` | Reads from the database one team / season / player at a time, so the app stays fast as the data grows. |
 | `app.py` | **The dashboard.** NBA Lab, run with `streamlit run app.py`. |
 | `predict.py` | Pregame predictions. `python predict.py` prints how often it's been right. |
+| `projections.py` | Player prop projections. `python projections.py` prints how close they land. |
+| `injuries.py` | Reads the NBA's official injury report. `python injuries.py` prints the newest one. |
+| `odds.py` | Sportsbook lines from The Odds API (optional, free key). |
 | `winprob.py` | Win probability model. `python winprob.py` trains it and prints how accurate it is. |
 | `metrics.py` | The analyst math: possessions, offensive/defensive/net rating per lineup, score flow, clutch situations. |
 | `lineups.py` | Rebuilds which five players were on the floor for every play, using the substitution log. |
@@ -93,7 +97,10 @@ Once per computer.
    pip install -r requirements.txt
    ```
 4. Build the database: `python update.py` (around 10 minutes the first time)
-5. Optional, for history: `python update.py --season 2025-26` for each past season you want
+5. Optional, for sportsbook lines: get a free key at [the-odds-api.com](https://the-odds-api.com)
+   and put `ODDS_API_KEY=your_key` in a file named `.env` in the project folder. It stays on
+   your computer (`.env` is in `.gitignore`).
+6. Optional, for history: `python update.py --season 2025-26` for each past season you want
    (about 20 minutes each, or add `--skip-pbp` for a 2-minute version without lineups)
 
 The first `git push` from a new machine asks for a username and password.
@@ -121,9 +128,14 @@ git push
 
 ## Data
 
-Everything comes from NBA.com's stats site through the
+Stats come from NBA.com's stats site through the
 [`nba_api`](https://github.com/swar/nba_api) Python package. Free, no key
 needed. NBA.com can be slow or flaky, so if a pull times out, just run it again.
+Injuries come from the league's official injury report (a public PDF, one per run).
+Sportsbook lines are optional, from The Odds API's free plan.
+
+Props and predictions are for analysis and fun, not betting advice. Every model
+in the app shows its track record, and sportsbooks are hard to beat.
 
 A note on what public data can and can't do: shot locations, play-by-play,
 play types and matchups are all public. Full player positioning and spacing

@@ -76,15 +76,19 @@ it can be is. It's also a learning project: Python, data, SQL, automation, homel
 | `update.py` | Collector: NBA.com → `data/nba.db`. `--season YYYY-YY` for history, `--skip-pbp` for fast. Only adds what's new. |
 | `db.py` | All database reads, scoped to one team / season / player. |
 | `lineups.py` | Rebuilds the five players on the floor for every play from the sub log. |
+| `projections.py` | Player prop projections (PTS/REB/AST/3PM): minutes x rate x opponent x pace x home, over/under chances from the real shape of past misses, walk-forward backtest, grading vs. sportsbook lines. `python projections.py` prints the track record. |
+| `injuries.py` | Reads the NBA's official injury report PDF (pdfplumber). `python injuries.py` prints the newest one. |
+| `odds.py` | Sportsbook lines from The Odds API (free key in `.env`, never committed). Credit-budgeted. |
 | `predict.py` | Pregame predictions: win chance (logistic) + projected margin (linear), with common-sense priors; walk-forward backtest. `python predict.py` prints the track record. |
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow. |
 | `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
-| `app.py` | Streamlit dashboard "NBA Lab": Home (results, standings, leaders, upcoming games), Predictions (track record, upcoming picks, projected scores, why),  Season (+comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game), Player (+card, game log), Compare, Glossary. |
+| `app.py` | Streamlit dashboard "NBA Lab": Home (results, standings, leaders, upcoming games), Predictions (track record, upcoming picks, projected scores, why), Props (player projections, model vs. lines, check a line, injury report),  Season (+comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game), Player (+card, game log), Compare, Glossary. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `notebooks/` | One-question investigations (Celtics case studies). |
 | `docs/` | DEVLOG, DATA (data dictionary), CHEATSHEET. |
 
-Data source today: NBA.com stats via `nba_api` (regular season). NBA.com blocks cloud
+Data sources: NBA.com stats via `nba_api` (regular season); the NBA's official injury report
+(public PDF, one per run); The Odds API for lines (optional, free key). NBA.com blocks cloud
 servers, so collection runs from a home or work machine, never a cloud host.
 
 ## Current state (update this section every session)
@@ -93,14 +97,19 @@ servers, so collection runs from a home or work machine, never a cloud host.
 
 - **Data:** 2024-25, 2025-26, 2026-27 (to date) on the Mac. Home PC is collecting 2026-27
   now; past seasons to be backfilled overnight.
-- **App:** 13 tabs (new: Predictions), any team, any season, player pages, exports, recaps, glossary,
-  win probability (v1), Home tab with standings / leaders / upcoming games, box scores
-  and player game logs.
-- **Not yet verified against live NBA.com:** the new `player_games` and `schedule` steps
-  (written and tested on simulated data). Check the first `update.py` run after 2026-12-18.
+- **App:** 14 tabs (new: Props), any team, any season, player pages, exports, recaps, glossary,
+  win probability (v1), Predictions, Home tab with standings / leaders / upcoming games,
+  box scores and player game logs.
+- **Props (Phase 4.8):** projections, injuries and lines all built. Projections tested on
+  box scores rebuilt from play-by-play (2026-27): about as accurate as a season average on
+  average, over/under chances well calibrated. Real test = vs. sportsbook lines, which
+  starts once an Odds API key is in `.env`.
+- **Not yet verified live:** `player_games`, `schedule` (NBA.com), the injury PDF parser
+  (written against the report's known layout, tested on sample text: run `python injuries.py`),
+  and `odds.py` (tested with mocked responses).
 - **Next up (in order):** homelab + automatic daily updates (unlocks alerts; needs Dill
   hands-on with the Latitude and a Windows vs. Ubuntu choice; planned for 2026-12-19) →
-  predictions v2 (injuries, travel) → search + mobile + speed → "beyond the game" data (salaries, draft,
+  verify props pieces live + collect lines for a few weeks → predictions v2 (injuries, travel) → search + mobile + speed → "beyond the game" data (salaries, draft,
   fantasy) → AI question box → video tracking. Win probability v2 (possession, timeouts)
   when there's a reason.
 
@@ -108,8 +117,8 @@ servers, so collection runs from a home or work machine, never a cloud host.
 
 Fans (stories, recaps), analysts (efficiency, lineups, honest samples), coaches (scouting),
 fantasy and prediction players (who wins, by how much, how often the model is right).
-Predictions are framed as analysis and fun, never betting advice, and always show their
-track record.
+Predictions and props are framed as analysis and fun, never betting advice, and always show their
+track record (props: vs. the market too).
 
 ## Known gotchas
 
@@ -122,3 +131,8 @@ track record.
   Use `winprob.is_home()`, which checks both.
 - A `.venv` breaks if the folder moves: delete and rebuild it.
 - Two programs writing `nba.db` at once can lock or damage it: one `update.py` at a time.
+- Secrets (the Odds API key) live in `.env`, which `.gitignore` covers. Never paste a key into code or docs.
+- Stat lines are lopsided (median under the mean), so a bell curve overrates the over.
+  `projections.prob_over` uses the empirical miss shape instead.
+- The injury report spells names "Last, First" and with accents; match with `injuries.plain()`.
+  Team names map to codes with `injuries.TEAM_CODES` (also used for sportsbook team names).

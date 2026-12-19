@@ -19,6 +19,7 @@ import streamlit as st
 
 import db
 import predict
+import projections
 import winprob
 from lineups import build_lineups
 from metrics import game_flow, lineup_stats, on_off, play_context
@@ -178,6 +179,34 @@ def load_predictions(season):
         up["PRED_MARGIN"] = predict.margin(up, mc)
         up["PROJ_HOME"], up["PROJ_AWAY"] = predict.projected_scores(up, up["PRED_MARGIN"])
     return dict(win=wc, margin=mc, backtest=bt, summary=predict.summarize(bt), upcoming=up)
+
+
+@st.cache_data(show_spinner="Projecting player stat lines...")
+def load_props(season):
+    """Prop projections for upcoming games, the walk-forward track record, injuries and market lines."""
+    if not db.has_table("player_games"):
+        return None
+    pg_all = db.read("SELECT * FROM player_games")
+    tg_all = db.read("SELECT * FROM team_games")
+    if pg_all.empty:
+        return None
+    bt = projections.backtest(pg_all, tg_all).sort_values("DATE")
+    spread = projections.load_spread() or projections.fit_spread(bt)
+    half = bt["DATE"].iloc[len(bt) // 2] if len(bt) else None
+    late = bt[bt["DATE"] >= half] if half is not None else bt
+    summary = projections.summarize(late, projections.fit_spread(bt[bt["DATE"] < half])) if len(bt) > 200 else pd.DataFrame()
+    inj = db.injuries_latest()
+    games = projections.next_games(db.schedule(season))
+    up = projections.upcoming(pg_all, tg_all, games, inj) if len(games) else pd.DataFrame()
+    lines_ = db.lines()
+    cmp_ = pd.DataFrame()
+    if len(lines_) and len(up):
+        import odds
+        cmp_ = projections.compare_to_lines(up, odds.latest_props(lines_), spread)
+    graded = projections.grade_vs_market(db.projections_log(), db.read("SELECT * FROM lines") if db.has_table("lines")
+                                         else pd.DataFrame(), pg_all, spread)
+    return dict(backtest=bt, summary=summary, spread=spread, injuries=inj, games=games, upcoming=up,
+                lines=lines_, compare=cmp_, player_games=pg_all, graded=graded)
 
 
 def standings(ag, ratings):
@@ -533,9 +562,9 @@ if CLUTCH:
     st.info(f"🔥 **Clutch mode:** last 5 minutes of close games only "
             f"({shots['GAME_ID'].nunique()} games, {len(shots)} shots). Small samples: a lead, not a verdict.")
 
-tabs = st.tabs(["🏠 Home", "🔮 Predictions", "📊 Season", "🏀 Game", "🎯 Shot Chart", "👥 Lineups", "🧠 Schemes",
+tabs = st.tabs(["🏠 Home", "🔮 Predictions", "🎲 Props", "📊 Season", "🏀 Game", "🎯 Shot Chart", "👥 Lineups", "🧠 Schemes",
                 "📋 Scouting", "🛡️ Defense", "🧑 Roster", "🔎 Player", "⚔️ Compare", "📖 Glossary"])
-(tab_home, tab_pred, tab_season, tab_game, tab_shots, tab_lineups, tab_schemes, tab_scout,
+(tab_home, tab_pred, tab_props, tab_season, tab_game, tab_shots, tab_lineups, tab_schemes, tab_scout,
  tab_defense, tab_roster, tab_player, tab_compare, tab_glossary) = tabs
 
 # ---------- Predictions ----------
@@ -663,6 +692,185 @@ with tab_pred:
                      .rename(columns={"DATE": "Date"})
                      .style.format({"Chance": "{:.0%}", "Date": lambda d: f"{d:%b %d}"}),
                      hide_index=True, width="stretch", height=360)
+
+# ---------- Props ----------
+with tab_props:
+    st.markdown("### Player props")
+    st.caption("Projected stat lines for upcoming games, for analysis and fun. **Not betting advice.** "
+               "Sportsbooks know about injuries, lineups and sharp money before this does, and they keep a cut "
+               "on every bet: beating them long-term is rare.")
+    PR = load_props(season)
+    if PR is None:
+        st.info("Needs player box scores. Run `python update.py` (it collects them now), then `python projections.py`.")
+    else:
+        STAT_LABEL = projections.STATS
+        sm_ = PR["summary"]
+        if len(sm_):
+            with st.expander("Track record: how good are these projections?", expanded=False):
+                st.markdown(
+                    f"Every past player-game ({len(PR['backtest']):,} of them) was projected using only games before it. "
+                    "**Avg miss** = how far off the projection was, on average. **Season-avg miss** = what you'd get "
+                    "just using the player's season average. **Leans right** = when the model clearly leaned over or "
+                    "under a test line (the player's last-10 average), how often it was right. Test lines are softer "
+                    "than real sportsbook lines, so that number flatters the model.")
+                st.dataframe(sm_.drop(columns=["Projections"]).style.format({
+                    "Avg miss": "{:.2f}", "Season-avg miss": "{:.2f}", "Better by": "{:+.2f}",
+                    "Over/under Brier": "{:.3f}", "Leans right": "{:.1%}"}), hide_index=True, width="stretch")
+                st.caption("Honest read: the projections are about as accurate as a season average for the typical "
+                           "player. Where they earn their keep is the context a season average ignores: "
+                           "teammates out, minutes trending up or down, tough or soft opponents. The real test "
+                           "is against sportsbook lines, which builds up day by day once odds are set up.")
+
+        ms_ = projections.market_summary(PR["graded"])
+        st.markdown("#### Track record vs. the market")
+        if not ms_:
+            st.caption("Starts filling in once odds are set up: every run saves the model's projections and the books' "
+                       "lines, and after the games it grades both. Give it a few weeks before reading anything into it.")
+        else:
+            m_ = st.columns(4)
+            m_[0].metric("Props graded", f"{ms_['props']:,}", f"over {ms_['days']} days", delta_color="off")
+            m_[1].metric("Model Brier", f"{ms_['model_brier']:.3f}", help="Accuracy of the over chances: lower is better.")
+            m_[2].metric("Market Brier", f"{ms_['market_brier']:.3f}",
+                         f"{'model better' if ms_['model_brier'] < ms_['market_brier'] else 'market better'}",
+                         delta_color="off")
+            m_[3].metric("Big disagreements: model right", f"{ms_['big_gaps_model_right']:.0%}" if ms_["big_gaps"] else "-",
+                         f"{ms_['big_gaps']} props with a 10%+ gap", delta_color="off")
+            st.caption("Rule of thumb: beating the market's Brier score over hundreds of props would be genuinely "
+                       "impressive. Over a few dozen it's noise either way.")
+
+        with st.expander("How the projections work"):
+            st.markdown(
+                "`projections.py` builds each stat line from pieces you can check:\n"
+                "- **Minutes:** 60% last 5 games, 40% season average.\n"
+                "- **Per-minute production:** 70% season rate, 30% last 10 games.\n"
+                "- **Opponent:** how much of that stat they allow vs. league average (softened).\n"
+                "- **Pace:** both teams' possessions per game vs. league average.\n"
+                "- **Home/away:** a small bump at home.\n"
+                "- **Injuries:** players listed Out or Doubtful on the league's official report are removed, and "
+                "85% of their minutes are shared out to healthy teammates.\n\n"
+                "**Over/under chances** come from the real shape of past misses, not a bell curve: stat lines are "
+                "lopsided (a 20 ppg scorer's typical night is a bit under 20, with the occasional 35 pulling the "
+                "average up), so the over hits less often than you'd think.\n\n"
+                "Not in it yet: usage going up when a star sits (only minutes do), blowout risk, matchups with "
+                "specific defenders, coaching changes.")
+
+        inj_ = PR["injuries"]
+        games_ = PR["games"]
+        up_ = PR["upcoming"]
+        if len(games_) == 0 or len(up_) == 0:
+            st.info("No upcoming games found. Run `python update.py` to pull the latest schedule.")
+        else:
+            labels_ = {"All upcoming games": None}
+            for g in games_.itertuples():
+                labels_[f"{g.DATE:%a %b %d}: {g.AWAY_TEAM} @ {g.HOME_TEAM}"] = g.GAME_ID
+            c1, c2, c3 = st.columns([2, 1, 1])
+            gpick = c1.selectbox("Game", list(labels_), key="props_game")
+            stat_ = c2.selectbox("Stat", list(STAT_LABEL), format_func=STAT_LABEL.get, key="props_stat")
+            min_min = c3.slider("Min. projected minutes", 8, 30, 18, key="props_min")
+            view = up_ if labels_[gpick] is None else up_[up_["GAME_ID"] == labels_[gpick]]
+            view = view[view["PROJ_MIN"] >= min_min].sort_values(f"PROJ_{stat_}", ascending=False)
+
+            tbl = pd.DataFrame({
+                "Player": view["PLAYER_NAME"], "Team": view["TEAM_ABBREVIATION"],
+                "Opp": np.where(view["HOME"], "vs " + view["OPP"], "@ " + view["OPP"]),
+                "Min": view["PROJ_MIN"], f"Proj {STAT_LABEL[stat_].lower()}": view[f"PROJ_{stat_}"],
+                "Season avg": view[f"AVG_{stat_}"], "Last 10": view[f"L10_{stat_}"],
+                "Opp factor": view[f"OPP_F_{stat_}"], "Status": view["STATUS"].replace("", "-"),
+                "Teammates out": view["TEAMMATES_OUT"].replace("", "-"),
+            })
+            st.markdown(f"#### Projected {STAT_LABEL[stat_].lower()}")
+            st.dataframe(tbl.style.format({"Min": "{:.0f}", f"Proj {STAT_LABEL[stat_].lower()}": "{:.1f}",
+                                           "Season avg": "{:.1f}", "Last 10": "{:.1f}", "Opp factor": "{:.2f}"})
+                         .background_gradient(subset=["Opp factor"], cmap="RdYlGn", vmin=0.85, vmax=1.15),
+                         hide_index=True, width="stretch", height=420)
+            st.caption("Opp factor: above 1 = this opponent gives up more of this stat than average. "
+                       "Minutes include any boost from teammates ruled out.")
+
+            # ---- model vs. the market ----
+            cmp_ = PR["compare"]
+            st.markdown("#### Model vs. sportsbook lines")
+            if len(PR["lines"]) == 0:
+                st.info("No sportsbook lines yet. Optional setup: get a free key at the-odds-api.com, put "
+                        "`ODDS_API_KEY=your_key` in a file named `.env` in the project folder, then run "
+                        "`python update.py`. The key stays on your computer (`.env` is never committed).")
+            elif len(cmp_) == 0:
+                st.caption("Lines are in, but none matched these players yet (books post props closer to tip-off).")
+            else:
+                c_ = cmp_.copy()
+                c_["Stat"] = c_["STAT"].map(STAT_LABEL)
+                c_ = c_.sort_values("EDGE", key=abs, ascending=False)
+                st.dataframe(pd.DataFrame({
+                    "Player": c_["PLAYER_NAME"], "Stat": c_["Stat"], "Line": c_["line"], "Projection": c_["PROJ"],
+                    "Model: over": c_["MODEL_OVER"], "Market: over": c_["fair_over"], "Gap": c_["EDGE"],
+                    "Books": c_["books"], "Status": c_["STATUS"].replace("", "-"),
+                }).style.format({"Line": "{:.1f}", "Projection": "{:.1f}", "Model: over": "{:.0%}",
+                                 "Market: over": "{:.0%}", "Gap": "{:+.0%}"})
+                  .background_gradient(subset=["Gap"], cmap="RdBu", vmin=-0.25, vmax=0.25),
+                  hide_index=True, width="stretch")
+                st.caption("Market: over = the books' price with their cut removed (median across books). "
+                           "A big gap usually means the model is missing news, not that the book is wrong. "
+                           "Whether the gaps mean anything gets measured as lines and results pile up.")
+
+            # ---- one player, any line ----
+            st.markdown("#### Check a line")
+            names_ = view["PLAYER_NAME"].tolist() or up_["PLAYER_NAME"].tolist()
+            c1, c2, c3 = st.columns([2, 1, 1])
+            who = c1.selectbox("Player", names_, key="props_player")
+            prow = up_[up_["PLAYER_NAME"] == who].iloc[0]
+            proj_ = float(prow[f"PROJ_{stat_}"])
+            mkt = cmp_[(cmp_["PLAYER_NAME"] == who) & (cmp_["STAT"] == stat_)] if len(cmp_) else pd.DataFrame()
+            default_line = float(mkt["line"].iloc[0]) if len(mkt) else math.floor(proj_) + 0.5
+            line_ = c2.number_input("Line", value=default_line, step=1.0, format="%.1f", key="props_line")
+            p_over = float(projections.prob_over(proj_, line_, stat_, PR["spread"]))
+            c3.metric("Model: chance of over", f"{p_over:.0%}", help=f"Projection {proj_:.1f}")
+
+            log_ = PR["player_games"]
+            log_ = log_[(log_["PLAYER_ID"] == prow["PLAYER_ID"]) & (log_["SEASON_ID"] == log_["SEASON_ID"].max())] \
+                .sort_values("GAME_DATE")
+            vals = log_[stat_].astype(float)
+            hits = [(n, (vals.tail(n) > line_).mean(), len(vals.tail(n))) for n in (5, 10, len(vals))]
+            m_ = st.columns(4)
+            m_[0].metric("Projection", f"{proj_:.1f}", f"{proj_ - line_:+.1f} vs line", delta_color="off")
+            for i, (n, rate, k) in enumerate(hits):
+                m_[i + 1].metric("Season" if n == len(vals) else f"Last {n}", f"{rate:.0%} over" if k else "-",
+                                 f"{int(round(rate * k))} of {k} games", delta_color="off")
+            recent_ = log_.tail(20)
+            fig = go.Figure(go.Bar(
+                x=pd.to_datetime(recent_["GAME_DATE"]).dt.strftime("%b %d") + " " + recent_["MATCHUP"].str[-5:],
+                y=recent_[stat_], marker_color=[GREEN if v > line_ else RED for v in recent_[stat_]],
+                hovertemplate="%{x}: %{y}<extra></extra>"))
+            fig.add_hline(y=line_, line=dict(color="#888", dash="dash"), annotation_text=f"Line {line_:.1f}")
+            fig.add_hline(y=proj_, line=dict(color="#1f77b4", dash="dot"), annotation_text=f"Projection {proj_:.1f}",
+                          annotation_position="bottom right")
+            fig.update_layout(height=340, margin=dict(t=40, b=10),
+                              title=f"{who}: {STAT_LABEL[stat_].lower()}, last {len(recent_)} games",
+                              yaxis_title=STAT_LABEL[stat_])
+            show(fig, "props_chart", f"nba-lab_{who}_{stat_}")
+            notes_ = []
+            if prow["MIN_BOOST"] > 0.5:
+                notes_.append(f"+{prow['MIN_BOOST']:.1f} projected minutes with {prow['TEAMMATES_OUT']} out")
+            if prow["STATUS"]:
+                notes_.append(f"listed **{prow['STATUS']}** ({prow['REASON']})")
+            if abs(prow[f"OPP_F_{stat_}"] - 1) >= 0.05:
+                notes_.append(f"{prow['OPP']} allows {abs(prow[f'OPP_F_{stat_}'] - 1):.0%} "
+                              f"{'more' if prow[f'OPP_F_{stat_}'] > 1 else 'less'} of this stat than average")
+            if notes_:
+                st.markdown("**Context:** " + "; ".join(notes_) + ".")
+
+        st.markdown("#### Injury report")
+        if len(inj_) == 0:
+            st.caption("No injury report collected yet. `python update.py` grabs the league's newest one each run "
+                       "(needs `pip install pdfplumber`).")
+        else:
+            show_inj = inj_[inj_["status"] != "Available"]
+            teams_up = set(games_["HOME_TEAM"]) | set(games_["AWAY_TEAM"]) if len(games_) else set()
+            only = st.toggle("Only teams playing next", value=bool(teams_up), key="inj_only")
+            if only and teams_up:
+                show_inj = show_inj[show_inj["team"].isin(teams_up)]
+            st.caption(f"Official NBA report from {pd.to_datetime(inj_['report_time'].iloc[0]):%b %d, %I:%M %p} ET.")
+            st.dataframe(show_inj[["team", "player", "status", "reason", "matchup"]]
+                         .rename(columns=str.title).sort_values(["Team", "Status"]),
+                         hide_index=True, width="stretch", height=320)
 
 # ---------- Home ----------
 with tab_home:
@@ -1598,6 +1806,21 @@ Not in the model yet: who has the ball, timeouts and fouls. Those matter most in
 | **Back-to-back** | Playing on consecutive nights. Tired legs: usually a small disadvantage. |
 | **Walk-forward test** | Each past game is predicted using only games played before it, the honest way to measure a model. |
 | **Prior** | The starting value for a model weight, from basketball common sense. Data moves it away from there. |
+
+**Props**
+
+| Term | Meaning |
+|---|---|
+| **Prop** | A bet on one player's stat line, like "over/under 24.5 points" |
+| **Line** | The number the book sets. Ends in .5 so there are no ties. |
+| **Projection** | The model's expected stat line: minutes x production per minute x opponent x pace x home (`projections.py`) |
+| **Opp factor** | How much of a stat an opponent allows vs. league average. 1.10 = 10% more. |
+| **Vig / juice** | The book's cut. Both sides at -110 add up to 104.8%: the extra 4.8% is the vig. |
+| **Fair probability** | The book's price with the vig removed, so over + under = 100% |
+| **Gap (edge)** | Model's chance of the over minus the market's fair chance. Big gaps usually mean missing news. |
+| **Closing line** | A line's final number at tip-off. The sharpest number there is: beating it consistently is the real test. |
+| **Hit rate** | How often a player went over a line in recent games. Small samples, so a lead, not a verdict. |
+| **Injury report** | The league's official list (Out / Doubtful / Questionable / Probable), posted through the day before games |
 
 **Matchups**
 

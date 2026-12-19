@@ -89,7 +89,7 @@ How it fits together: the **lab** (notebooks, where good questions get found) fe
 - [ ] Win probability v2: possession, timeouts, fouls (sharpens the last minute)
 - [x] Pregame predictions for upcoming games (Home tab)
 - [x] **Predictions tab** (`predict.py`): pregame win chance + projected score/spread using season strength, recent form, rest and back-to-backs; common-sense priors; walk-forward track record; "what's driving it" breakdown; recent picks ✅/❌
-- [ ] Predictions v2: injuries / who's out, travel, player-level strength (needs injury data, Phase 4.7)
+- [ ] Predictions v2: injuries / who's out, travel, player-level strength (injury data now collected, Phase 4.8)
 - [ ] Season projections: projected final records and playoff odds (simulate the rest of the schedule)
 - [x] Glossary tab (net rating, eFG%, PPP, play types, zones, matchups, reading numbers honestly)
 - [ ] League ranks/percentiles next to more numbers
@@ -102,12 +102,34 @@ How it fits together: the **lab** (notebooks, where good questions get found) fe
 - [ ] Mobile-friendly layouts
 - [ ] Faster loads as data grows (pre-computed tables)
 
+## Phase 4.8: Props, injuries and the market
+For people looking at player props and sportsbook lines. Analysis, never betting advice:
+the track record vs. the market is always shown, and the books usually win.
+- [x] **Step 1: player prop projections** (`projections.py`): points, rebounds, assists, threes
+  from minutes x per-minute rate x opponent x pace x home; over/under chances from the real
+  (lopsided) shape of past misses; walk-forward backtest vs. a season-average baseline
+- [x] **🎲 Props tab:** projections for upcoming games, opponent factor, check any line (chance
+  of over, hit rates last 5 / 10 / season, last-20 chart), context notes
+- [x] **Step 2: injuries** (`injuries.py`): the league's official injury report PDF, saved each
+  `update.py` run (`injuries` table); Out/Doubtful players dropped and their minutes shared out
+- [ ] Verify the injury PDF parser against a real report (`python injuries.py` on the PC)
+- [x] **Step 3: sportsbook lines** (`odds.py`, The Odds API free plan): game lines + points props,
+  vig removed, consensus across books; model vs. market table in the Props tab
+- [x] Grading vs. the market: every run saves projections (`projections_log`); once games finish
+  they're scored against the last line before tip-off (Brier: model vs. market)
+- [ ] Get a free Odds API key and put it in `.env` (then lines collect every run)
+- [ ] A few weeks of lines → first honest read on model vs. market
+- [ ] Usage bump when a star sits (today only minutes shift), blowout risk, back-to-back minutes
+- [ ] More prop markets (rebounds, assists, threes) if the credit budget allows
+- [ ] Use injuries in the game predictions too (who's out → team strength)
+- [ ] Team-level: model spread/total vs. the market's, line movement over the day
+
 ## Phase 4.7: Beyond the game
 Public data only, collected responsibly (check terms, go slow, don't republish wholesale).
 - [ ] **Salaries and contracts:** player salaries, team payroll, cap space, contract length
 - [ ] **Draft:** draft history by pick, prospects, mock-draft style tools, draft pick value
 - [ ] **Fantasy:** fantasy points by scoring format, trends, waiver-wire risers, schedule strength
-- [ ] **Injuries and availability:** who's out, games missed, how teams play without them
+- [ ] **Injuries and availability:** who's out (official report: done, Phase 4.8), games missed, how teams play without them
 - [ ] **Transactions:** trades, signings, waivers, with how the numbers changed after
 - [ ] **Awards and history:** MVP/ROY races, all-time comparisons
 

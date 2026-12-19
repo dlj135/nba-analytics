@@ -5,6 +5,51 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Props, injuries and lines (Phase 4.8)
+
+**Idea:** make NBA Lab useful for people looking at player props, in three steps:
+projections, injury data, then sportsbook lines to test against.
+
+**Research (where the data comes from)**
+- **Injuries:** the NBA's official injury report. Teams must file it, the league posts it as a
+  PDF every 15 minutes on game days. One PDF per run, read with `pdfplumber`.
+- **Lines:** The Odds API. Free plan = 500 credits a month. Game lines for the slate cost 3
+  credits; props cost 1 credit per market per game. Points props for a normal day ≈ 11 credits.
+  Historical odds are paid only, so the history gets built by collecting every day.
+
+**Built**
+- `projections.py`: minutes (60% last 5, 40% season) x per-minute rate (70% season, 30% last
+  10) x opponent allowed (softened) x pace x home. Over/under chances from the actual shape
+  of past misses, not a bell curve.
+- `injuries.py`: finds the newest report, parses the PDF, maps team names to codes.
+  `python injuries.py` prints it.
+- `odds.py`: pulls game lines + points props, removes the vig, takes the median across books.
+  Stops pulling props when credits run low. Key lives in `.env`.
+- `update.py`: three new steps for the current season: `injuries`, `lines` (skipped without a
+  key), `props` (refreshes the model and saves projections to `projections_log`).
+- **🎲 Props tab:** projections table, model vs. sportsbook lines, check any line (chance of the
+  over, hit rates, last-20 chart, context), injury report, track record, and a "vs. the market"
+  scoreboard that fills in as lines and results pile up.
+- Glossary: prop, line, vig, fair probability, gap, closing line, hit rate, injury report.
+
+**Checked (2026-27, box scores rebuilt from play-by-play since the real ones aren't collected yet)**
+- Walk-forward on 5,620 player-games. Average miss: points 4.7, rebounds 1.9, assists 1.4,
+  threes 1.0. **Same as just using the season average** (within 0.01). Honest result.
+- Over/under chances are well calibrated once the miss shape is used: "45% over" happened
+  41-47% of the time.
+- First try used a bell curve and overrated the over every time. Stat lines are lopsided:
+  the median game is ~6% below the average for points, ~17% below for threes.
+- Injuries: a fake "Tatum out" shared 85% of his 37 minutes with teammates (~3.5 more each for starters).
+- Odds: tested with mocked API responses. Injury parser: tested on sample text. Both need a
+  live check on the PC.
+
+**Learned**
+- Beating a season average is hard; the value is in the context it misses (injuries, minutes
+  trends, opponent). The market is the real bar, and that needs weeks of saved lines.
+- Grade against what was known *before* the game. That's why projections get saved every run.
+
+---
+
 ## 2026-12-18: Predictions tab
 
 **Idea:** a tab for people who want to predict outcomes: who wins upcoming games, by how
