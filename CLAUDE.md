@@ -5,7 +5,7 @@ where it's going, and how we work on it. It's written for Claude (or any collabo
 picking the project up cold, possibly weeks later. Keep it current: it gets updated in
 the same session as any change that affects it.
 
-Read next, in order: [ROADMAP.md](ROADMAP.md) (what's done / next),
+Read next, in order: [GitHub issues](https://github.com/dlj135/nba-analytics/issues) (what's next),
 [docs/DEVLOG.md](docs/DEVLOG.md) (newest entries first: what changed and why),
 [docs/DATA.md](docs/DATA.md) (every table and column).
 
@@ -27,8 +27,32 @@ That means:
 - **Honest numbers:** sample sizes shown, small samples flagged, makes-only data called out.
 
 The goal is for it to become a downloadable **app (desktop and mobile), not a website**, maybe shipped one day
-with a download page (ROADMAP Phase 7). Posting it publicly is **not** the main goal. Growing it into the most complete, useful tool
+with a download page (issues labeled `area: shipping`). Posting it publicly is **not** the main goal. Growing it into the most complete, useful tool
 it can be is. It's also a learning project: Python, data, SQL, automation, homelab, and AI tools.
+
+## Project scope (the big picture)
+
+How it fits together: the **lab** (notebooks, where good questions get found) feeds the
+**factory** (automation that keeps answering them), which feeds the **showcase** (the app).
+
+This table is the high-level view: what each area is for and where it stands. The individual
+tasks are GitHub issues, grouped by the label shown. Update a row when an area's scope or
+status really changes, not for every task.
+
+| Area | What it's for | Built so far | Where it's headed | Issues |
+|---|---|---|---|---|
+| Research | Answer one basketball question at a time | Corner three case studies | Home/road, good vs. bad teams, back-to-backs | `type: research` |
+| Data | Collect and store every team, player and game | Collector, play-by-play, shots, lineups, box scores | Automatic daily runs, faster loads | `area: data` |
+| App | Make it all easy to see and use | Every page, dark theme, sidebar menu, exports | Finish the visual overhaul, search, mobile | `area: app` |
+| Scouting | Prepare for an opponent | Scouting report, lineups, schemes | Opponent lineups, play types by player | `area: scouting` |
+| Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading | Tune from live results, better inputs | `area: predictions` |
+| Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading | First honest read vs. the market | `area: props` |
+| Beyond the game | The league around the games | Official injury report | Salaries, draft, fantasy, transactions, awards | `area: league` |
+| AI | Ask in plain English | Not started | Question box over the project's own data | `area: ai` |
+| Video | Positioning and spacing from game footage | Not started | Detect players, map the court, track spacing | `area: video` |
+| Shipping | A real app on desktop and phone | Not started | Homelab, then desktop, then phone, then maybe public | `area: shipping` |
+
+The order of work is under "Next up" in [Current state](#current-state-update-this-section-every-session).
 
 ## Product principles (how to decide things)
 
@@ -45,9 +69,14 @@ it can be is. It's also a learning project: Python, data, SQL, automation, homel
 
 ## Working agreement (how we work)
 
-- **Docs stay current every session:** this file (if scope or architecture changed),
-  `ROADMAP.md` (check boxes, add items), `docs/DEVLOG.md` (new entry at the top), and
-  `docs/DATA.md` (if a table or column changed). Then commit and push.
+- **GitHub issues are the roadmap.** Planned work lives there, not in a file. Every issue gets
+  one `type:` label and, when one fits, an `area:` label. `priority: next` = up next,
+  `status: blocked` = waiting on something (say what in the issue).
+- **Issues are closed by their pull request.** Work on a branch, open a PR into `main`, and put
+  `Closes #12` in the PR description (one `Closes` per issue). Merging closes the issue; don't
+  close finished work by hand. If a PR only does part of an issue, write `Part of #12` instead.
+- **Docs stay current in the same PR:** this file (if scope or architecture changed),
+  `docs/DEVLOG.md` (new entry at the top), and `docs/DATA.md` (if a table or column changed).
 - **Use existing libraries, don't reinvent existing technology.** Before writing something
   by hand, check whether a well-known package already does it (pandas, nba_api, plotly,
   pdfplumber...). Add new ones to `requirements.txt`.
@@ -58,7 +87,11 @@ it can be is. It's also a learning project: Python, data, SQL, automation, homel
 - **Test on real data before handing over.** Check numbers against official totals when
   possible (e.g., rebuilt player points matched box scores 54/54).
 - **Never hand-edit the database.** Everything in `data/` is rebuildable with `update.py`.
-- **Ideas go to the ROADMAP parking lot first**, then get scheduled.
+- **Ideas become issues labeled `idea` first**, then get scheduled (swap `idea` for an `area:`
+  or `priority: next` label). Finish what's open before starting something new.
+- **One question per notebook.** If a notebook starts answering two things, split it.
+- **Check the sample size** before believing a number, and when a row looks weird, find out why
+  before working around it.
 - **Writing style for docs:** project-focused (not personal), casual and direct, short
   sentences, plain words.
 - **No personal info in the repo:** no names, usernames, home paths, emails or anything that
@@ -104,7 +137,7 @@ servers, so collection runs from a home or work machine, never a cloud host.
 
 ## Current state (update this section every session)
 
-*Last updated: 2026-12-18*
+*Last updated: 2026-12-19*
 
 - **Data:** 2024-25, 2025-26, 2026-27 (to date) on the Mac. Home PC is collecting 2026-27
   now; past seasons to be backfilled overnight.
@@ -126,7 +159,7 @@ servers, so collection runs from a home or work machine, never a cloud host.
   came out garbled; 163/163 rows on a real report). Lines and projections now collect
   every `update.py` run; read the market scoreboard after a few weeks.
 - **Visual overhaul phase 1 done (2026-12-18):** dark theme, grouped sidebar, team band, chart template.
-- **Next up (in order):** visual overhaul phases 2-4 (Home, Props, Team, deeper pages) → homelab
+- **Next up (in order; details in the `priority: next` issues):** visual overhaul phases 2-4 (Home, Props, Team, deeper pages) → homelab
   (always-on box running `update.py` daily; needs hands-on setup and a Windows vs. Ubuntu choice) →
   desktop app (Phase 7) → collect lines for a few weeks → search + mobile + speed → "beyond the game"
   data (salaries, draft, fantasy) → AI question box → video tracking. Win probability v2 (possession,

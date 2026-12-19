@@ -49,8 +49,8 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 
 ## Project docs
 
-- **[CLAUDE.md](CLAUDE.md):** the project brief: vision, principles, architecture, current state. Start here.
-- **[ROADMAP.md](ROADMAP.md):** what's done, what's next, where it's headed
+- **[CLAUDE.md](CLAUDE.md):** the project brief: vision, scope, principles, architecture, current state. Start here.
+- **[GitHub issues](https://github.com/dlj135/nba-analytics/issues):** what's next and where it's headed, sorted by label
 - **[docs/DEVLOG.md](docs/DEVLOG.md):** session-by-session notes: what got built, what got found, what went wrong
 - **[docs/DATA.md](docs/DATA.md):** every table in the database, what's in it, and how it gets updated
 - **[docs/CHEATSHEET.md](docs/CHEATSHEET.md):** Git, Python, Jupyter and pandas basics used in this project
@@ -145,4 +145,4 @@ in the app shows its track record, and sportsbooks are hard to beat.
 A note on what public data can and can't do: shot locations, play-by-play,
 play types and matchups are all public. Full player positioning and spacing
 (where all 10 players are on every frame) comes from optical tracking that
-isn't public. That piece is on the roadmap as a computer vision project.
+isn't public. That piece is planned as a computer vision project.
