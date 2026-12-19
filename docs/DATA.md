@@ -197,7 +197,7 @@ Feeds the "outlook over time" chart.
 | `last_update.txt` | When the last update finished. An open app sees it change and reloads. |
 | `update.lock`, `desktop.lock` | Keep two updates, or two windows, from running at once |
 | `my_league.json` | Your fantasy league's scoring, typed in on the Fantasy page |
-| `logs/` | One log per daily update (newest 30), plus `desktop.log` |
+| `logs/` | One log per daily update (newest 30), plus `desktop.log` and `phone.log` |
 | `injury_sample.pdf` | A saved real injury report, for fixing the parser if the layout changes |
 
 ### `update_log`: every collector run

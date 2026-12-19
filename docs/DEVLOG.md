@@ -5,6 +5,26 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: NBA Lab on an iPhone
+
+**Decided:** no paid services. So the phone gets this same app through a home screen icon and Tailscale (free), not a
+separate mobile app. The question box will use a free AI model running on the home PC instead of a paid one.
+
+**Built**
+- `phone.py` runs a copy of the app for the phone, and `setup_windows.ps1 -Phone` starts it at every login.
+- The app still only answers to its own computer. `tailscale serve` passes it to devices on the same Tailscale account, so
+  nothing opens on the Wi-Fi or the internet.
+- Plain http on purpose: Tailscale already encrypts the traffic, and an https certificate would put the computer's
+  name on a public list.
+- A home screen icon, and no Safari bars when it's opened from there.
+
+**Tested with a stand-in for Tailscale:** the app loads under a Tailscale name in an iPhone-sized browser, another
+website's connection is refused, and the Wi-Fi address is refused. The real iPhone is still to do.
+
+**Didn't need:** the private data service (#42). The phone shows the app itself, so it reads the same database.
+
+---
+
 ## 2026-12-19: League pages, team pages, and phones
 
 **Why:** the sidebar had a team picker right under a team search, and the picked team leaked into pages about the

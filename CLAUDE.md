@@ -50,7 +50,7 @@ status really changes, not for every task.
 | Beyond the game | The league around the games | Official injury report, fantasy page | Salaries, draft, transactions, awards | `area: league` |
 | AI | Ask in plain English | Not started | Question box over the project's own data | `area: ai` |
 | Video | Positioning and spacing from game footage | Not started | Detect players, map the court, track spacing | `area: video` |
-| Shipping | A real app on desktop and phone | Desktop window + icon on Windows, daily update | Phone, standalone `.exe`, homelab, then maybe public | `area: shipping` |
+| Shipping | A real app on desktop and phone | Desktop window + icon on Windows, daily update, iPhone access over Tailscale | Standalone `.exe`, homelab, then maybe public | `area: shipping` |
 
 The order of work is under "Next up" in [Current state](#current-state-update-this-section-every-session).
 
@@ -116,7 +116,8 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 |---|---|
 | `update.py` | Collector: NBA.com → `data/nba.db`. `--season YYYY-YY` for history, `--skip-pbp` for fast. Only adds what's new. |
 | `daily.py` | The unattended daily update: runs `update.main()`, logs to `data/logs/`, exits with an error if a step failed. |
-| `setup_windows.ps1` | Schedules `daily.py` and makes the desktop icon. `-NoDaily`, `-At`, `-Remove`. |
+| `setup_windows.ps1` | Schedules `daily.py` and makes the desktop icon. `-Phone` sets up iPhone access. `-NoDaily`, `-At`, `-Remove`. |
+| `phone.py` | The copy of the app the iPhone opens: fixed port 8765, still localhost only, passed to the owner's own devices by `tailscale serve`. `python phone.py link` prints the address. |
 | `desktop.py` | NBA Lab in its own window (pywebview over a hidden Streamlit on a free port). |
 | `db.py` | All database reads, scoped to one team / season / player. |
 | `fantasy.py` | Fantasy points by format, 7-day projections, 9-category values, opponent generosity. `python fantasy.py` prints the test. |
@@ -164,8 +165,8 @@ servers, so collection runs from a home or work machine, never a cloud host.
   came out garbled; 163/163 rows on a real report). Lines and projections now collect
   every `update.py` run; read the market scoreboard after a few weeks.
 - **Visual overhaul done (phase 1 2026-12-18, phases 2-4 2026-12-19):** dark theme, sidebar, Home, Props rows, Overview cards, tables.
-- **Next up (in order; details in the `priority: next` issues):** a private way to reach the app from a phone
-  (the layouts are done) → AI question box → more "beyond the game" data (awards, salaries, draft,
+- **Next up (in order; details in the `priority: next` issues):** confirm iPhone access on the real phone →
+  question box with a free AI model on the home PC (no paid APIs) → more "beyond the game" data (awards, salaries, draft,
   transactions) → speed → video tracking. The homelab (Windows) happens whenever there's time for hands-on setup.
   Win probability v2 (possession, timeouts) when there's a reason.
 
@@ -199,6 +200,8 @@ track record (props: vs. the market too).
 - **League pages never depend on a chosen team.** Team data (`T`, `games`, `shots`, `ACCENT`...) only exists on `TEAM_PAGES`. A league page that needs to narrow down uses `team_filter()`.
 - Streamlit forgets a box when its page closes. The chosen team and player live in `st.session_state.team` / `.player`; `team_picker()` copies them into the box. Set those, not the box's own key, and don't give the boxes an `index=`.
 - `PHONE` (from the browser's user agent) handles what CSS can't: chart heights, column order. Test phone layouts with a real phone user agent, not just a narrow window.
+- **No paid services.** Anything new has to be free to run (free tiers count).
+- Never change `address = "localhost"` to reach the app from a phone, and never use `tailscale funnel` (that one is public). Streamlit also refuses pages from names it doesn't know: `phone.py` passes the Tailscale name in `server.corsAllowedOrigins`.
 - On a phone the open menu covers the page: the script after the sidebar closes it on every page change.
 - In `desktop.py`, wait for `window.events.shown` before touching `window.native`.
 - Odds API credits are limited (500/month free). Never add a call without checking `odds.daily_budget`; lines skip if pulled <3 hours ago.
