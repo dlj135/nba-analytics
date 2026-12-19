@@ -28,6 +28,8 @@ If I commit at work and forget to push, home can't see it. **Push before leaving
 | `python desktop.py` | Open NBA Lab in its own window |
 | `powershell -ExecutionPolicy Bypass -File setup_windows.ps1` | Windows: desktop icon + daily update at 10:00 (`-NoDaily`, `-At`, `-Remove`) |
 | `powershell -ExecutionPolicy Bypass -File setup_windows.ps1 -Phone` | iPhone access, once, in an administrator Terminal (needs Tailscale) |
+| `python ask.py who leads the league in blocks` | Ask a question from the terminal |
+| `python ask_test.py` | Score the question box on 64 questions with known answers (add model names to compare) |
 | `python phone.py link` | Show the phone address and QR code again |
 | `python fantasy.py` | Test behind the fantasy projection |
 | `python projections.py` | Prop projections track record (needs `player_games`) |
