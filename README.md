@@ -22,15 +22,17 @@ Run `streamlit run app.py` and you get **NBA Lab**. Pick any **team** and any
 
 | Tab | What it shows |
 |---|---|
+| 🏠 Home | Latest results, top performances, standings, league leaders, upcoming games with win chances |
+| 🔮 Predictions | Upcoming games: who wins, win chance, projected score, spread, why, plus the model's track record |
 | 📊 Season | Record, home/road, offensive/defensive/net rating, every game's margin with a trend line |
-| 🏀 Game | Any game's **win probability** or lead over all 48 minutes, an auto-written **recap** (scorers, biggest run, comebacks, stat of the night), both teams' shot charts, lineup +/- |
+| 🏀 Game | Any game's **win probability** or lead over all 48 minutes, an auto-written **recap** (scorers, biggest run, comebacks, stat of the night), the **box score**, both teams' shot charts, lineup +/- |
 | 🎯 Shot Chart | Every shot, filterable by player, quarter, 2s/3s, home/road, dates. Hover for details. Zone breakdown vs. the league |
 | 👥 Lineups | Net rating for every five-man group, plus an on/off explorer (who's on, who's off, what happens) |
 | 🧠 Schemes | Play types (pick-and-roll, spot-up, isolation...) on offense and defense vs. the league, who runs what, who guards whom |
 | 📋 Scouting | Pick an opponent: ratings and NBA ranks, keys to the game, biggest danger, how they shoot. **Downloadable report** |
 | 🛡️ Defense | Every shot opponents took against the team, zone by zone vs. the league |
-| 🧑 Roster | Shooting profiles for everyone on the team |
-| 🔎 Player | A page for any player in the league: shot chart, zones vs. league, percentile, trends, play types, who guards him / who he guards, on/off, season-by-season history |
+| 🧑 Roster | Per-game numbers and shooting profiles for everyone on the team |
+| 🔎 Player | A page for any player in the league: per-game averages, game log, shot chart, zones vs. league, percentile, trends, play types, who guards him / who he guards, on/off, season-by-season history |
 | ⚔️ Compare | Any two players in the league side by side |
 | 📖 Glossary | Plain-English definitions of every stat in the app |
 
@@ -56,6 +58,7 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 | `update.py` | **The collector.** Pulls games, shots, play-by-play, Synergy play types and who-guarded-whom matchups for all 30 teams into `data/nba.db`. Safe to run anytime: it only adds what's new. `--season 2025-26` backfills a past season. |
 | `db.py` | Reads from the database one team / season / player at a time, so the app stays fast as the data grows. |
 | `app.py` | **The dashboard.** NBA Lab, run with `streamlit run app.py`. |
+| `predict.py` | Pregame predictions. `python predict.py` prints how often it's been right. |
 | `winprob.py` | Win probability model. `python winprob.py` trains it and prints how accurate it is. |
 | `metrics.py` | The analyst math: possessions, offensive/defensive/net rating per lineup, score flow, clutch situations. |
 | `lineups.py` | Rebuilds which five players were on the floor for every play, using the substitution log. |

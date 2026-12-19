@@ -124,6 +124,19 @@ def predict(states, coef):
     return p
 
 
+def pregame(home_strength, away_strength, coef):
+    """Home team's chance to win before tip-off: tied game, 48 minutes left."""
+    one = pd.DataFrame({"SECS_LEFT": [2880.0], "LEAD": [0.0], "TALENT": [home_strength - away_strength]})
+    return float(predict(one, coef)[0])
+
+
+def current_strength(team_games, season_id_):
+    """Each team's strength right now (same formula the model trains on), for upcoming games."""
+    tg = team_games[team_games["SEASON_ID"] == season_id_]
+    g = tg.groupby("TEAM_ABBREVIATION")["PLUS_MINUS"].agg(["sum", "count"])
+    return (g["sum"] / g["count"] * g["count"] / (g["count"] + 5)).to_dict()
+
+
 # ---------- checking it ----------
 
 def evaluate(states, coef):

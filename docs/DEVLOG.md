@@ -5,6 +5,71 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Predictions tab
+
+**Idea:** a tab for people who want to predict outcomes: who wins upcoming games, by how
+much, and why. Framed as analysis and fun, with the track record always visible.
+
+**First, an honest check:** the in-game win probability model's tip-off number picked the
+winner 64% of the time but its percentages were barely better than a coin flip (Brier
+0.234). It was built for in-game situations, so predictions get their own model.
+
+**Built**
+- `predict.py`, the pregame model:
+  - features: season strength gap, last-10 form gap, rest gap, back-to-back flags, home court
+  - win chance (logistic regression) + projected margin (linear regression)
+  - **priors:** every weight starts at a common-sense value and the data adjusts it. Without
+    them, a few hundred games taught it that a back-to-back *helps* the home team.
+  - walk-forward backtest: each week predicted using only earlier games
+- **🔮 Predictions tab:** track record, upcoming games (pick, win chance, projected score,
+  spread, notes like back-to-backs and hot streaks), a breakdown of what's driving any one
+  prediction, team comparison, head-to-head, and recent picks marked ✅/❌.
+- Glossary: win chance, projected score/spread, back-to-back, walk-forward test, prior.
+
+**Checked (PC, 2026-27 only)**
+- Walk-forward on 150 games: **60.0%** winners picked (always-home baseline: 51.3%),
+  Brier 0.231, average margin miss 10.8 points. Last two weeks: 43 of 73.
+- That's a real but modest edge. Expect it to sharpen with three seasons of history.
+- Upcoming-games section tested with a made-up schedule; the real one arrives with the next
+  `update.py`.
+
+**Learned**
+- A model can look accurate and still have bad percentages. Accuracy (right/wrong) and
+  Brier (how good the percentages are) measure different things.
+- Small data needs priors, or the model memorizes noise.
+
+---
+
+## 2026-12-18: Home tab, box scores, game logs
+
+**Why:** the goal is to never need another site for a score, a box score or the standings.
+
+**Built**
+- `update.py` now also pulls:
+  - `player_games`: every player's box score line for every game (one request per season)
+  - `schedule`: the full season schedule, played and upcoming (one request per season)
+- **🏠 Home tab** (first tab, league-wide):
+  - latest results as score cards + the night's top performances
+  - **up next** with pregame win chances from the win probability model
+  - standings by conference: W-L, PCT, games back, net rating, last 10, streak
+  - league leaders (points, rebounds, assists, steals, blocks, threes) + most efficient scorers
+- **Game tab:** full box score for both teams.
+- **Player page:** per-game averages (minutes, points, rebounds, assists, stocks, true
+  shooting) and a full game log.
+- **Roster tab:** per-game table for the whole team.
+- **Glossary:** true shooting %, stocks.
+
+**Checked**
+- Standings, results and predictions tested on the PC's real 2026-27 data.
+- Box scores, leaders and game logs tested on **simulated** box scores. The two new NBA.com
+  requests haven't run for real yet: the next `python update.py` is their first real test.
+
+**Learned**
+- `GB` (games back) = ((leader's wins - your wins) + (your losses - leader's losses)) / 2.
+- True shooting % = PTS / (2 x (FGA + 0.44 x FTA)). Counts free throws, unlike eFG%.
+
+---
+
 ## 2026-12-18: Win probability v1
 
 **Built**

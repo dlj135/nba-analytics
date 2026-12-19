@@ -87,15 +87,18 @@ How it fits together: the **lab** (notebooks, where good questions get found) fe
 - [ ] Alerts when something unusual happens (needs automatic updates first)
 - [x] **Win probability v1:** score + time + home court + pregame strength, logistic regression (`winprob.py`); WP chart, recap lines, comebacks/collapses/drama
 - [ ] Win probability v2: possession, timeouts, fouls (sharpens the last minute)
-- [ ] Pregame predictions for upcoming games (needs the schedule)
+- [x] Pregame predictions for upcoming games (Home tab)
+- [x] **Predictions tab** (`predict.py`): pregame win chance + projected score/spread using season strength, recent form, rest and back-to-backs; common-sense priors; walk-forward track record; "what's driving it" breakdown; recent picks ✅/❌
+- [ ] Predictions v2: injuries / who's out, travel, player-level strength (needs injury data, Phase 4.7)
+- [ ] Season projections: projected final records and playoff odds (simulate the rest of the schedule)
 - [x] Glossary tab (net rating, eFG%, PPP, play types, zones, matchups, reading numbers honestly)
 - [ ] League ranks/percentiles next to more numbers
 - [ ] Pre-compute heavy stuff (lineups) so big seasons stay fast
 
 ## Phase 4.6: Everyday use (make it the first place to look)
-- [ ] Home page: last night's games, standings, league leaders, today's schedule
-- [ ] Player box scores for every game (points, rebounds, assists...) and player game logs
-- [ ] Global search: type any player or team, jump straight to their page
+- [x] Home page: latest results, top performances, standings (East/West with GB, net, last 10, streak), league leaders, upcoming games with pregame win chances
+- [x] Player box scores for every game (`player_games`), box score in the Game tab, game log + per-game averages on Player pages, per-game table on Roster
+- [ ] Global search: type any player or team, jump straight to their page (Player tab search works today)
 - [ ] Mobile-friendly layouts
 - [ ] Faster loads as data grows (pre-computed tables)
 

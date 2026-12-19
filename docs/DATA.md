@@ -103,6 +103,30 @@ One row per offensive player / defender pair.
 **Updates:** replaces that season's rows each run.
 **Switching signal:** a scorer guarded by many different defenders, none with a big share.
 
+### `player_games`: one row per player per game
+Official box score lines from NBA.com's game log (one request per season).
+
+| Column | Meaning |
+|---|---|
+| `SEASON_ID`, `GAME_ID`, `GAME_DATE`, `MATCHUP`, `WL` | Which game, and the result for his team |
+| `PLAYER_ID`, `PLAYER_NAME`, `TEAM_ID`, `TEAM_ABBREVIATION` | Who |
+| `MIN`, `PTS`, `REB` (`OREB`/`DREB`), `AST`, `STL`, `BLK`, `TOV`, `PF` | The box score |
+| `FGM`/`FGA`, `FG3M`/`FG3A`, `FTM`/`FTA` and `_PCT` columns | Shooting |
+| `PLUS_MINUS` | Team point margin while he was on the floor |
+
+**Unique key:** `GAME_ID` + `PLAYER_ID`. **Updates:** new rows added.
+
+### `schedule`: the season schedule (snapshot)
+Every game, played and upcoming. Replaced each run.
+
+| Column | Meaning |
+|---|---|
+| `gameId`, `gameDateEst`, `gameStatusText` | Game, date, tip time / status text |
+| `gameStatus` | 1 = upcoming, 2 = live, 3 = final |
+| `homeTeam_teamTricode`, `awayTeam_teamTricode` | Who's playing |
+| `isNeutral` | Neutral site (international games, NBA Cup finals) |
+| `SEASON_ID` | Added by the collector |
+
 ### `update_log`: every collector run
 `ran_at`, `season`, `rows_added`, `source` (which table). Shown in the app's sidebar.
 

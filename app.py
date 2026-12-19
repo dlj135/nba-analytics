@@ -18,11 +18,17 @@ from plotly.subplots import make_subplots
 import streamlit as st
 
 import db
+import predict
 import winprob
 from lineups import build_lineups
 from metrics import game_flow, lineup_stats, on_off, play_context
 
 GREEN, RED, INK, GOLD = "#2a9d8f", "#d1495b", "#222", "#e9c46a"
+CONFERENCE = {
+    **{t: "East" for t in ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DET", "IND", "MIA", "MIL", "NYK", "ORL", "PHI", "TOR", "WAS"]},
+    **{t: "West" for t in ["DAL", "DEN", "GSW", "HOU", "LAC", "LAL", "MEM", "MIN", "NOP", "OKC", "PHX", "POR", "SAC", "SAS", "UTA"]},
+}
+BOX_COLS = ["MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV", "FGM", "FGA", "FG3M", "FG3A", "FTM", "FTA", "PF", "PLUS_MINUS"]
 DEFAULT_TEAM = "BOS"  # the team the app opens on. Change to any abbreviation.
 
 PLAY_TYPE_NAMES = {  # keys lowercase: NBA.com isn't consistent ("PRRollMan" vs "PRRollman")
@@ -153,9 +159,65 @@ def load_league(season):
         (db.game_prefix(season) + "%",),
     )
     ps["EFG"] = (ps["FGM"] + 0.5 * ps["FG3M"]) / ps["FGA"]
+    pg = db.player_games(season)
+    sched = db.schedule(season)
     return dict(ratings=r, league_zone=db.league_zone_fg(season), play_types=db.play_types(season),
                 matchups=db.matchups(season), players=players, player_shooting=ps,
-                shot_teams=db.shot_team_count(season))
+                shot_teams=db.shot_team_count(season), all_games=ag, player_games=pg, schedule=sched)
+
+
+@st.cache_data(show_spinner="Building predictions...")
+def load_predictions(season):
+    """Pregame models trained on every finished game, the walk-forward track record, and upcoming games."""
+    tg_all = db.read("SELECT * FROM team_games")
+    wc, mc, _ = predict.train(tg_all)
+    bt = predict.backtest(tg_all)
+    up = predict.upcoming_rows(db.schedule(season), tg_all, db.season_id(season))
+    if len(up):
+        up["P_HOME"] = predict.win_chance(up, wc)
+        up["PRED_MARGIN"] = predict.margin(up, mc)
+        up["PROJ_HOME"], up["PROJ_AWAY"] = predict.projected_scores(up, up["PRED_MARGIN"])
+    return dict(win=wc, margin=mc, backtest=bt, summary=predict.summarize(bt), upcoming=up)
+
+
+def standings(ag, ratings):
+    """W-L, games back, net rating, last 10 and streak for every team."""
+    rows = []
+    for t, g in ag.sort_values("GAME_DATE").groupby("TEAM_ABBREVIATION"):
+        wl = g["WL"].tolist()
+        streak_len = 1
+        while streak_len < len(wl) and wl[-streak_len - 1] == wl[-1]:
+            streak_len += 1
+        last10 = wl[-10:]
+        rows.append({"Team": t, "Conf": CONFERENCE.get(t, "?"), "W": wl.count("W"), "L": wl.count("L"),
+                     "Last 10": f"{last10.count('W')}-{last10.count('L')}",
+                     "Streak": f"{wl[-1]}{streak_len}" if wl else "-",
+                     "Net": ratings.loc[t, "NET"] if t in ratings.index else None})
+    st_ = pd.DataFrame(rows)
+    st_["PCT"] = st_["W"] / (st_["W"] + st_["L"])
+    out = []
+    for conf, c in st_.groupby("Conf"):
+        c = c.sort_values(["PCT", "W"], ascending=False).copy()
+        lead = c.iloc[0]
+        c["GB"] = ((lead["W"] - c["W"]) + (c["L"] - lead["L"])) / 2
+        c.insert(0, "#", range(1, len(c) + 1))
+        out.append(c)
+    return pd.concat(out)
+
+
+def per_game(pg):
+    """Per-game averages from box score lines."""
+    g = pg.groupby(["PLAYER_ID", "PLAYER_NAME"]).agg(
+        TEAM=("TEAM_ABBREVIATION", "last"), GP=("GAME_ID", "nunique"),
+        **{c: (c, "mean") for c in ["MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV", "FG3M"]},
+        FGM=("FGM", "sum"), FGA=("FGA", "sum"), FG3M_T=("FG3M", "sum"), FG3A=("FG3A", "sum"),
+        FTM=("FTM", "sum"), FTA=("FTA", "sum"),
+    ).reset_index()
+    g["FG%"] = g["FGM"] / g["FGA"].replace(0, float("nan"))
+    g["3P%"] = g["FG3M_T"] / g["FG3A"].replace(0, float("nan"))
+    g["FT%"] = g["FTM"] / g["FTA"].replace(0, float("nan"))
+    g["TS%"] = (g["PTS"] * g["GP"]) / (2 * (g["FGA"] + 0.44 * g["FTA"])).replace(0, float("nan"))
+    return g
 
 
 @st.cache_data(show_spinner="Loading player...")
@@ -471,10 +533,231 @@ if CLUTCH:
     st.info(f"🔥 **Clutch mode:** last 5 minutes of close games only "
             f"({shots['GAME_ID'].nunique()} games, {len(shots)} shots). Small samples: a lead, not a verdict.")
 
-tabs = st.tabs(["📊 Season", "🏀 Game", "🎯 Shot Chart", "👥 Lineups", "🧠 Schemes", "📋 Scouting",
-                "🛡️ Defense", "🧑 Roster", "🔎 Player", "⚔️ Compare", "📖 Glossary"])
-(tab_season, tab_game, tab_shots, tab_lineups, tab_schemes, tab_scout,
+tabs = st.tabs(["🏠 Home", "🔮 Predictions", "📊 Season", "🏀 Game", "🎯 Shot Chart", "👥 Lineups", "🧠 Schemes",
+                "📋 Scouting", "🛡️ Defense", "🧑 Roster", "🔎 Player", "⚔️ Compare", "📖 Glossary"])
+(tab_home, tab_pred, tab_season, tab_game, tab_shots, tab_lineups, tab_schemes, tab_scout,
  tab_defense, tab_roster, tab_player, tab_compare, tab_glossary) = tabs
+
+# ---------- Predictions ----------
+with tab_pred:
+    P = load_predictions(season)
+    st.markdown("### Who wins next")
+    st.caption("Model predictions for fun and analysis, not betting advice. Every number below says how sure it is "
+               "and how often it's been right.")
+
+    s_ = P["summary"]
+    if s_:
+        m_ = st.columns(4)
+        m_[0].metric("Picked the winner", f"{s_['accuracy']:.1%}",
+                     f"{s_['accuracy'] - s_['home_baseline']:+.1%} vs. always picking home", delta_color="normal")
+        m_[1].metric("Games tested", f"{s_['games']:,}", help="Each one predicted using only games played before it.")
+        m_[2].metric("Brier score", f"{s_['brier']:.3f}", help="Accuracy of the percentages: 0 is perfect, 0.25 is a coin flip.")
+        m_[3].metric("Average margin miss", f"{s_['margin_error']:.1f} pts")
+        if s_["games"] < 500:
+            st.caption(f"Tested on {s_['games']} games so far. More seasons in the database = a sharper model and a "
+                       "more trustworthy track record.")
+
+    with st.expander("How the predictions work"):
+        st.markdown(
+            "Two models trained on every finished game in the database (`predict.py`):\n"
+            "- **Win chance:** logistic regression → the home team's chance to win.\n"
+            "- **Projected margin:** linear regression → points, like a point spread.\n\n"
+            "They look at **season strength** (average margin so far), **recent form** (last 10 games), "
+            "**rest** (days off, back-to-backs) and **home court**. Each weight starts from basketball common sense "
+            "and the data adjusts it, so a small sample can't teach it nonsense.\n\n"
+            "Not included yet: injuries, trades, travel, motivation. Those are the biggest reasons it misses.")
+        wtab = pd.DataFrame({"Win model (logit)": P["win"], "Margin model (points)": P["margin"]})
+        wtab.index = ["Home court", "Season strength gap (per point)", "Recent form gap (per point)",
+                      "Rest advantage (per day)", "Home team on back-to-back", "Away team on back-to-back"]
+        st.dataframe(wtab.style.format("{:+.3f}"), width="stretch")
+
+    up = P["upcoming"]
+    if up is None or len(up) == 0:
+        st.info("No upcoming games yet. Run `python update.py`: it now pulls the schedule.")
+    else:
+        days = sorted(up["DATE"].dt.date.unique())
+        pick_days = st.select_slider("Days ahead", options=list(range(1, min(7, len(days)) + 1)), value=1) if len(days) > 1 else 1
+        show_days = days[:pick_days]
+        view_ = up[up["DATE"].dt.date.isin(show_days)].copy()
+
+        def row_(r):
+            fav_home = r["P_HOME"] >= 0.5
+            fav = r["HOME_TEAM"] if fav_home else r["AWAY_TEAM"]
+            spread = abs(r["PRED_MARGIN"])
+            notes = []
+            for t_, rest_ in [(r["AWAY_TEAM"], r["AWAY_REST"]), (r["HOME_TEAM"], r["HOME_REST"])]:
+                if rest_ == 0:
+                    notes.append(f"{t_} on a back-to-back")
+            if abs(r["HOME_FORM"] - r["AWAY_FORM"]) >= 8:
+                hot = r["HOME_TEAM"] if r["HOME_FORM"] > r["AWAY_FORM"] else r["AWAY_TEAM"]
+                notes.append(f"{hot} much hotter lately")
+            return {
+                "Date": r["DATE"].strftime("%a %b %d"), "Tip": r["TIP"], "Matchup": f"{r['AWAY_TEAM']} @ {r['HOME_TEAM']}",
+                "Pick": fav, "Win chance": r["P_HOME"] if fav_home else 1 - r["P_HOME"],
+                "Projected score": f"{r['AWAY_TEAM']} {r['PROJ_AWAY']:.0f} - {r['HOME_TEAM']} {r['PROJ_HOME']:.0f}",
+                "Spread": f"{fav} -{round(spread * 2) / 2:.1f}" if spread >= 0.5 else "Pick'em",
+                "Notes": ", ".join(notes),
+            }
+
+        st.markdown("#### Upcoming games")
+        tbl = pd.DataFrame([row_(r) for _, r in view_.iterrows()])
+        st.dataframe(tbl.style.format({"Win chance": "{:.0%}"})
+                     .background_gradient(subset=["Win chance"], cmap="Greens", vmin=0.5, vmax=0.9),
+                     hide_index=True, width="stretch")
+
+        # ---- one game, explained ----
+        st.markdown("#### Break down a game")
+        labels = {f"{r['DATE']:%a %b %d}: {r['AWAY_TEAM']} @ {r['HOME_TEAM']}": i for i, r in view_.iterrows()}
+        default = next((k for k in labels if team in k), list(labels)[0])
+        pick_ = st.selectbox("Game", list(labels), index=list(labels).index(default), key="pred_game")
+        r = view_.loc[labels[pick_]]
+        h_, a_ = r["HOME_TEAM"], r["AWAY_TEAM"]
+        c1, c2, c3 = st.columns(3)
+        c1.metric(f"{h_} win chance (home)", f"{r['P_HOME']:.0%}")
+        c2.metric(f"{a_} win chance", f"{1 - r['P_HOME']:.0%}")
+        c3.metric("Projected score", f"{h_} {r['PROJ_HOME']:.0f} - {r['PROJ_AWAY']:.0f} {a_}")
+
+        contrib = predict.explain(r, P["win"])
+        cdf = pd.Series(contrib).sort_values()
+        fig = go.Figure(go.Bar(x=cdf.values, y=cdf.index, orientation="h",
+                               marker_color=[GREEN if v > 0 else RED for v in cdf.values],
+                               hovertemplate="%{y}: %{x:+.2f}<extra></extra>"))
+        fig.add_vline(x=0, line=dict(color="#888"))
+        fig.update_layout(height=300, margin=dict(t=30, l=10),
+                          title=f"What's driving it: green helps {h_}, red helps {a_}",
+                          xaxis_title="Push on the prediction (logit points)")
+        show(fig, "pred_factors")
+
+        rt = L["ratings"]
+        def side_info(t_, rest_, form_):
+            rr = rt.loc[t_] if t_ in rt.index else None
+            return {"Record": f"{rr['W']}-{rr['GP'] - rr['W']}" if rr is not None else "-",
+                    "Net rating": f"{rr['NET']:+.1f} (#{rr['NET_RANK']})" if rr is not None else "-",
+                    "Offense": f"{rr['ORTG']:.1f} (#{rr['ORTG_RANK']})" if rr is not None else "-",
+                    "Defense": f"{rr['DRTG']:.1f} (#{rr['DRTG_RANK']})" if rr is not None else "-",
+                    "Last 10 margin": f"{form_:+.1f}", "Days of rest": "back-to-back" if rest_ == 0 else f"{rest_:.0f}+" if rest_ >= 3 else f"{rest_:.0f}"}
+        st.dataframe(pd.DataFrame({a_: side_info(a_, r["AWAY_REST"], r["AWAY_FORM"]),
+                                   h_: side_info(h_, r["HOME_REST"], r["HOME_FORM"])}), width="stretch")
+        ag_p = L["all_games"]
+        h2h_ = ag_p[(ag_p["TEAM_ABBREVIATION"] == h_) & (ag_p["MATCHUP"].str.contains(a_))].sort_values("GAME_DATE")
+        if len(h2h_):
+            st.markdown(f"**Already played this season ({h_}'s side):** " + ", ".join(
+                f"{pd.to_datetime(x.GAME_DATE):%b %d} {x.WL} {x.PTS}-{int(x.PTS - x.PLUS_MINUS)}" for x in h2h_.itertuples()))
+        st.caption("For a deeper look at how these two match up action by action, use the 📋 Scouting tab.")
+
+    # ---- recent track record ----
+    bt_ = P["backtest"]
+    if len(bt_):
+        st.markdown("#### Recent picks")
+        recent = bt_[bt_["DATE"] >= bt_["DATE"].max() - pd.Timedelta(days=13)].sort_values("DATE", ascending=False).copy()
+        recent["Pick"] = np.where(recent["P_HOME"] >= 0.5, recent["HOME_TEAM"], recent["AWAY_TEAM"])
+        recent["Chance"] = np.where(recent["P_HOME"] >= 0.5, recent["P_HOME"], 1 - recent["P_HOME"])
+        recent["Winner"] = np.where(recent["HOME_WON"] == 1, recent["HOME_TEAM"], recent["AWAY_TEAM"])
+        recent["Right?"] = np.where(recent["Pick"] == recent["Winner"], "✅", "❌")
+        recent["Final"] = recent["AWAY_TEAM"] + " " + recent["AWAY_PTS"].astype(int).astype(str) + " - " + \
+            recent["HOME_TEAM"] + " " + recent["HOME_PTS"].astype(int).astype(str)
+        hit = (recent["Right?"] == "✅").mean()
+        st.caption(f"Last two weeks: {(recent['Right?'] == '✅').sum()} of {len(recent)} right ({hit:.0%}). "
+                   "Each pick was made using only games before it.")
+        st.dataframe(recent[["DATE", "Final", "Pick", "Chance", "Right?"]]
+                     .rename(columns={"DATE": "Date"})
+                     .style.format({"Chance": "{:.0%}", "Date": lambda d: f"{d:%b %d}"}),
+                     hide_index=True, width="stretch", height=360)
+
+# ---------- Home ----------
+with tab_home:
+    ag_ = L["all_games"]
+    pg_ = L["player_games"]
+    st.markdown("### Around the league")
+    if ag_.empty:
+        st.info("No games yet. Run `python update.py`.")
+    else:
+        last_day = ag_["GAME_DATE"].max()
+        day = ag_[ag_["GAME_DATE"] == last_day]
+        st.markdown(f"#### Latest results · {pd.to_datetime(last_day):%A, %b %d}")
+        pairs = []
+        for gid_, g2 in day.groupby("GAME_ID"):
+            if len(g2) != 2:
+                continue
+            h = g2[winprob.is_home(g2)]
+            h = h.iloc[0] if len(h) else g2.iloc[0]
+            a = g2[g2["TEAM_ABBREVIATION"] != h["TEAM_ABBREVIATION"]].iloc[0]
+            pairs.append((a, h))
+        cols = st.columns(4)
+        for i, (a, h) in enumerate(pairs):
+            with cols[i % 4]:
+                aw, hw = a["WL"] == "W", h["WL"] == "W"
+                st.markdown(
+                    f"<div style='border:1px solid #e3e3e3;border-radius:8px;padding:8px 12px;margin-bottom:8px'>"
+                    f"<div style='{'font-weight:700' if aw else 'color:#777'}'>{a['TEAM_ABBREVIATION']} <span style='float:right'>{a['PTS']}</span></div>"
+                    f"<div style='{'font-weight:700' if hw else 'color:#777'}'>{h['TEAM_ABBREVIATION']} <span style='float:right'>{h['PTS']}</span></div>"
+                    f"</div>", unsafe_allow_html=True)
+        if not pg_.empty:
+            top = pg_[pg_["GAME_DATE"] == last_day].sort_values("PTS", ascending=False).head(6)
+            st.markdown("**🔥 Top performances**")
+            st.markdown("\n".join(
+                f"- **{r_.PLAYER_NAME}** ({r_.TEAM_ABBREVIATION}): {r_.PTS:.0f} pts, {r_.REB:.0f} reb, {r_.AST:.0f} ast "
+                f"({r_.FGM:.0f}/{r_.FGA:.0f} FG, {r_.FG3M:.0f}/{r_.FG3A:.0f} 3P)" for r_ in top.itertuples()))
+
+        # ---- up next, with pregame predictions ----
+        sch = L["schedule"]
+        if not sch.empty and {"homeTeam_teamTricode", "awayTeam_teamTricode", "gameStatus"} <= set(sch.columns):
+            up = sch[(sch["gameStatus"].astype(int) == 1) & sch["gameId"].astype(str).str.startswith("002")].copy()
+            date_col = "gameDateEst" if "gameDateEst" in up else "gameDate"
+            up["DAY"] = pd.to_datetime(up[date_col].astype(str).str[:10], errors="coerce")
+            up = up[up["DAY"] == up["DAY"].min()] if len(up) else up
+            if len(up):
+                strength = winprob.current_strength(ag_, db.season_id(season))
+                coef = wp_model()["coef"]
+                st.markdown(f"#### Up next · {up['DAY'].iloc[0]:%A, %b %d}")
+                rows_ = []
+                for r_ in up.itertuples():
+                    hm, aw_ = r_.homeTeam_teamTricode, r_.awayTeam_teamTricode
+                    p_home = winprob.pregame(strength.get(hm, 0), strength.get(aw_, 0), coef)
+                    fav, pf = (hm, p_home) if p_home >= 0.5 else (aw_, 1 - p_home)
+                    rows_.append({"Matchup": f"{aw_} @ {hm}", "Tip (ET)": getattr(r_, "gameStatusText", ""),
+                                  "Favorite": fav, "Win chance": pf})
+                st.dataframe(pd.DataFrame(rows_).style.format({"Win chance": "{:.0%}"}),
+                             hide_index=True, width="stretch")
+                st.caption("Pregame chances from the win probability model: home court + each team's average "
+                           "margin so far. It doesn't know about injuries or rest yet.")
+        elif sch.empty:
+            st.caption("Upcoming games and predictions appear after the next `python update.py` (it now pulls the schedule).")
+
+        # ---- standings ----
+        st.markdown("#### Standings")
+        stnd = standings(ag_, L["ratings"])
+        e, w = st.columns(2)
+        for col_, conf in [(e, "East"), (w, "West")]:
+            with col_:
+                st.markdown(f"**{conf}**")
+                t_ = stnd[stnd["Conf"] == conf][["#", "Team", "W", "L", "PCT", "GB", "Net", "Last 10", "Streak"]]
+                st.dataframe(t_.style.format({"PCT": "{:.3f}", "GB": lambda v: "-" if v == 0 else f"{v:.1f}",
+                                              "Net": "{:+.1f}"})
+                             .background_gradient(subset=["Net"], cmap="RdYlGn", vmin=-10, vmax=10),
+                             hide_index=True, width="stretch", height=565)
+
+        # ---- leaders ----
+        st.markdown("#### League leaders")
+        if pg_.empty:
+            st.caption("Leaders appear after the next `python update.py` (it now pulls player box scores).")
+        else:
+            pgs = per_game(pg_)
+            min_gp = max(1, int(ag_.groupby("TEAM_ABBREVIATION").size().max() * 0.5))
+            q = pgs[pgs["GP"] >= min_gp]
+            cats = [("PTS", "Points", "{:.1f}"), ("REB", "Rebounds", "{:.1f}"), ("AST", "Assists", "{:.1f}"),
+                    ("STL", "Steals", "{:.1f}"), ("BLK", "Blocks", "{:.1f}"), ("FG3M", "3-pointers made", "{:.1f}")]
+            cols = st.columns(3)
+            for i, (c_, label, fmt) in enumerate(cats):
+                with cols[i % 3]:
+                    t_ = q.sort_values(c_, ascending=False).head(5)
+                    st.markdown(f"**{label}** per game")
+                    st.markdown("\n".join(f"{j}. {r_['PLAYER_NAME']} ({r_['TEAM']}) **{fmt.format(r_[c_])}**"
+                                           for j, (_, r_) in enumerate(t_.iterrows(), start=1)))
+            ts = pgs[(pgs["GP"] >= min_gp) & (pgs["FGA"] >= 10 * min_gp)].sort_values("TS%", ascending=False).head(5)
+            st.markdown("**Most efficient scorers** (true shooting %, 10+ shots a game)")
+            st.markdown("  ·  ".join(f"{r_['PLAYER_NAME']} **{r_['TS%']:.1%}**" for _, r_ in ts.iterrows()))
+            st.caption(f"Minimum {min_gp} games played.")
 
 # ---------- Season ----------
 with tab_season:
@@ -603,6 +886,22 @@ with tab_game:
                  + "\n".join("- " + re.sub(r"\*\*", "", ln) for ln in recap_lines) + f"\n\n{BRAND}",
             file_name=f"recap_{team}_{game['GAME_DATE']}.txt", mime="text/plain",
         )
+
+        box = db.game_box_score(gid)
+        if len(box):
+            st.subheader("📋 Box score")
+            for t_ in [team, game["OPP"]]:
+                b_ = box[box["TEAM_ABBREVIATION"] == t_].sort_values("MIN", ascending=False)
+                if b_.empty:
+                    continue
+                tot = b_[[c for c in BOX_COLS if c not in ("MIN", "PLUS_MINUS")]].sum()
+                st.markdown(f"**{t_}**  ·  {int(tot['PTS'])} pts, {int(tot['FGM'])}/{int(tot['FGA'])} FG, "
+                            f"{int(tot['FG3M'])}/{int(tot['FG3A'])} 3P, {int(tot['FTM'])}/{int(tot['FTA'])} FT, "
+                            f"{int(tot['REB'])} reb, {int(tot['AST'])} ast, {int(tot['TOV'])} tov")
+                st.dataframe(b_[["PLAYER_NAME"] + BOX_COLS].rename(columns={"PLAYER_NAME": "Player", "PLUS_MINUS": "+/-"})
+                             .style.format({"MIN": "{:.0f}", "+/-": "{:+.0f}"})
+                             .background_gradient(subset=["PTS"], cmap="Greens", vmin=0, vmax=40),
+                             hide_index=True, width="stretch")
 
         left, right = st.columns([3, 2])
         with left:
@@ -966,7 +1265,7 @@ with tab_defense:
 
 # ---------- Roster ----------
 with tab_roster:
-    st.markdown(f"Every {team} player's shooting. Click a column header to sort. "
+    st.markdown(f"Every {team} player's numbers. Click a column header to sort. "
                 "For everything on one player, use the **🔎 Player** tab.")
     rows = []
     for name, grp_ in shots.groupby("PLAYER_NAME"):
@@ -979,6 +1278,16 @@ with tab_roster:
             "Rim FG%": rim["SHOT_MADE_FLAG"].mean() if len(rim) else None,
             "% of shots that are 3s": sl["FG3A"] / sl["FGA"], "Pts/shot": sl["PPS"],
         })
+    pg_team = L["player_games"][L["player_games"]["TEAM_ABBREVIATION"] == team] if not L["player_games"].empty else pd.DataFrame()
+    if len(pg_team) and not CLUTCH:
+        st.markdown("**Per game**")
+        pgt = per_game(pg_team).sort_values("MIN", ascending=False)
+        st.dataframe(pgt[["PLAYER_NAME", "GP", "MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV", "FG%", "3P%", "FT%", "TS%"]]
+                     .rename(columns={"PLAYER_NAME": "Player"})
+                     .style.format({c: "{:.1f}" for c in ["MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV"]}
+                                   | {c: "{:.1%}" for c in ["FG%", "3P%", "FT%", "TS%"]}, na_rep="-"),
+                     hide_index=True, width="stretch")
+        st.markdown("**Shooting**")
     if rows:
         table = pd.DataFrame(rows).sort_values("Shots", ascending=False)
         pct_cols = ["FG%", "3P%", "eFG%", "Corner 3%", "Rim FG%", "% of shots that are 3s"]
@@ -1018,6 +1327,19 @@ with tab_player:
         m[5].metric("eFG% percentile", f"{pct:.0%}" if pct is not None else "-",
                     help="Among players with 150+ shots this season. 90% = better than 90% of them.")
 
+        plog = db.player_game_log(pid, season)
+        if len(plog):
+            avg = plog[["MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV"]].mean()
+            ts_pct = plog["PTS"].sum() / (2 * (plog["FGA"].sum() + 0.44 * plog["FTA"].sum())) if plog["FGA"].sum() else float("nan")
+            mm = st.columns(7)
+            mm[0].metric("Games", len(plog))
+            mm[1].metric("Minutes", f"{avg['MIN']:.1f}")
+            mm[2].metric("Points", f"{avg['PTS']:.1f}")
+            mm[3].metric("Rebounds", f"{avg['REB']:.1f}")
+            mm[4].metric("Assists", f"{avg['AST']:.1f}")
+            mm[5].metric("Stocks", f"{avg['STL'] + avg['BLK']:.1f}", help="Steals + blocks per game")
+            mm[6].metric("True shooting", f"{ts_pct:.1%}", help="Points per shot attempt, counting free throws. League average is around 57-58%.")
+
         with st.expander("📸 Shareable player card"):
             st.caption("One image with the shot chart, key numbers and zones vs. the league. "
                        "Hover it and click the 📷 camera icon to download a high-res PNG.")
@@ -1030,6 +1352,15 @@ with tab_player:
         with right:
             st.markdown("**By zone vs. the league**")
             st.dataframe(zone_table(ps_season, league_zone), width="stretch")
+
+        if len(plog):
+            with st.expander(f"📋 Game log ({len(plog)} games)"):
+                gl = plog.copy()
+                gl["Result"] = gl["WL"] + " " + gl["MATCHUP"].str[-9:]
+                st.dataframe(gl[["GAME_DATE", "Result"] + BOX_COLS].rename(columns={"GAME_DATE": "Date", "PLUS_MINUS": "+/-"})
+                             .style.format({"MIN": "{:.0f}", "+/-": "{:+.0f}"})
+                             .background_gradient(subset=["PTS"], cmap="Greens", vmin=0, vmax=40),
+                             hide_index=True, width="stretch", height=420)
 
         st.subheader("Trends: rolling 10 games")
         pgm = ps_season.groupby(["GAME_ID", "DATE"]).apply(
@@ -1198,6 +1529,8 @@ with tab_glossary:
 | **FG%** | Field goal percentage: makes / attempts, all shots |
 | **3P%** | Three-point percentage |
 | **eFG%** | Effective FG%. Counts a made three as 1.5 makes, because it's worth 1.5x a two. The fairest single shooting number. |
+| **TS% (true shooting)** | Points per scoring attempt, counting free throws: PTS / (2 x (FGA + 0.44 x FTA)). The best single efficiency number. |
+| **Stocks** | Steals + blocks |
 | **Pts/shot** | Points per shot: FG% x shot value (2 or 3). Compares zones fairly: a 35% three (1.05) beats a 45% mid-range jumper (0.90). |
 | **+/- (plus-minus)** | Points scored minus points allowed while on the floor |
 
@@ -1255,6 +1588,16 @@ with tab_glossary:
 | **Brier score** | How accurate the predictions are: 0 is perfect, 0.25 is a coin flip. Shown when you run `python winprob.py`. |
 
 Not in the model yet: who has the ball, timeouts and fouls. Those matter most in the final minute.
+
+**Predictions**
+
+| Term | Meaning |
+|---|---|
+| **Win chance** | The pregame model's chance a team wins (`predict.py`): season strength, recent form, rest, home court. |
+| **Projected score / spread** | Expected points for each side; the spread is the projected margin, rounded to half a point. |
+| **Back-to-back** | Playing on consecutive nights. Tired legs: usually a small disadvantage. |
+| **Walk-forward test** | Each past game is predicted using only games played before it, the honest way to measure a model. |
+| **Prior** | The starting value for a model weight, from basketball common sense. Data moves it away from there. |
 
 **Matchups**
 

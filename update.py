@@ -15,9 +15,11 @@ What it collects (per season):
   play_by_play  every event of every game (one request per game, only new games)
   play_types    Synergy play types: every team's offense + defense, every player's offense
   matchups      who guarded whom, for every defender in the league
+  player_games  every player's box score line for every game (one request per season)
+  schedule      the whole season's schedule, played and upcoming (one request per season)
 
-play_types and matchups are season totals, so each run swaps out that season's
-rows for fresh ones instead of adding to them.
+play_types, matchups and schedule are season snapshots, so each run swaps out that
+season's rows for fresh ones instead of adding to them.
 
 Best time to run: the morning after games, so nothing is still in progress.
 """
@@ -30,8 +32,10 @@ from pathlib import Path
 import pandas as pd
 from nba_api.stats.endpoints import (
     leaguegamefinder,
+    leaguegamelog,
     leagueseasonmatchups,
     playbyplayv3,
+    scheduleleaguev2,
     shotchartdetail,
     synergyplaytypes,
 )
@@ -86,6 +90,22 @@ def fetch_play_by_play(game_id):
     # keep game IDs as 10-character text ("0022600368") so they match the other tables
     pbp["gameId"] = pbp["gameId"].astype(str).str.zfill(10)
     return pbp
+
+
+def fetch_player_games(season):
+    """One request = every player's box score line for every game that season."""
+    return leaguegamelog.LeagueGameLog(
+        player_or_team_abbreviation="P",
+        season=season,
+        season_type_all_star="Regular Season",
+    ).get_data_frames()[0]
+
+
+def fetch_schedule(season):
+    """The full season schedule: finished games and upcoming ones."""
+    df = scheduleleaguev2.ScheduleLeagueV2(season=season).get_data_frames()[0]
+    df["SEASON_ID"] = season_id(season)
+    return df
 
 
 def fetch_play_types(season):
@@ -187,6 +207,8 @@ def add_indexes(conn):
         "CREATE INDEX IF NOT EXISTS idx_pbp_game ON play_by_play (gameId)",
         "CREATE INDEX IF NOT EXISTS idx_matchups_off ON matchups (OFF_PLAYER_ID)",
         "CREATE INDEX IF NOT EXISTS idx_matchups_def ON matchups (DEF_TEAM, SEASON_ID)",
+        "CREATE INDEX IF NOT EXISTS idx_pgames_player ON player_games (PLAYER_ID, SEASON_ID)",
+        "CREATE INDEX IF NOT EXISTS idx_pgames_game ON player_games (GAME_ID)",
     ]:
         try:
             conn.execute(sql)
@@ -274,7 +296,19 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
             log_run(conn, "matchups", n, season)
             print(f"[matchups] {n} rows")
 
+        def player_games():
+            added = append_new(conn, fetch_player_games(season), "player_games", ["GAME_ID", "PLAYER_ID"])
+            log_run(conn, "player_games", added, season)
+            print(f"[player_games] {added} new box score lines")
+
+        def schedule():
+            n = replace_season(conn, fetch_schedule(season), "schedule", season)
+            log_run(conn, "schedule", n, season)
+            print(f"[schedule] {n} games on the schedule")
+
         step("games", games)
+        step("player_games", player_games)
+        step("schedule", schedule)
         step("shots", shots)
         if not skip_pbp:
             step("pbp", pbp)
@@ -291,7 +325,7 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
         step("winprob", win_probability)
 
         print(f"\nDone in {(time.time() - start) / 60:.1f} min. Database now holds:")
-        for table in ["team_games", "shots", "play_by_play", "play_types", "matchups"]:
+        for table in ["team_games", "player_games", "schedule", "shots", "play_by_play", "play_types", "matchups"]:
             try:
                 n = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
             except sqlite3.OperationalError:

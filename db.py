@@ -159,3 +159,25 @@ def player_defense(player_id, season):
     if "DEF_TEAM" not in columns("matchups"):
         return pd.DataFrame()
     return read("SELECT * FROM matchups WHERE DEF_PLAYER_ID = ? AND SEASON_ID = ?", (player_id, season_id(season)))
+
+
+# ---------- box scores and schedule ----------
+
+def player_games(season):
+    """Every player's box score line for every game that season (empty if not collected yet)."""
+    return read("SELECT * FROM player_games WHERE SEASON_ID = ?", (season_id(season),))
+
+
+def player_game_log(player_id, season=None):
+    if season:
+        return read("SELECT * FROM player_games WHERE PLAYER_ID = ? AND SEASON_ID = ? ORDER BY GAME_DATE DESC",
+                    (player_id, season_id(season)))
+    return read("SELECT * FROM player_games WHERE PLAYER_ID = ? ORDER BY GAME_DATE DESC", (player_id,))
+
+
+def game_box_score(game_id):
+    return read("SELECT * FROM player_games WHERE GAME_ID = ?", (game_id,))
+
+
+def schedule(season):
+    return read("SELECT * FROM schedule WHERE SEASON_ID = ?", (season_id(season),))

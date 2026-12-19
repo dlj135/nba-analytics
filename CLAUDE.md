@@ -76,9 +76,10 @@ it can be is. It's also a learning project: Python, data, SQL, automation, homel
 | `update.py` | Collector: NBA.com → `data/nba.db`. `--season YYYY-YY` for history, `--skip-pbp` for fast. Only adds what's new. |
 | `db.py` | All database reads, scoped to one team / season / player. |
 | `lineups.py` | Rebuilds the five players on the floor for every play from the sub log. |
+| `predict.py` | Pregame predictions: win chance (logistic) + projected margin (linear), with common-sense priors; walk-forward backtest. `python predict.py` prints the track record. |
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow. |
 | `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
-| `app.py` | Streamlit dashboard "NBA Lab": Season (+comebacks/collapses), Game (+win probability, recap), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster, Player (+card), Compare, Glossary. |
+| `app.py` | Streamlit dashboard "NBA Lab": Home (results, standings, leaders, upcoming games), Predictions (track record, upcoming picks, projected scores, why),  Season (+comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game), Player (+card, game log), Compare, Glossary. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `notebooks/` | One-question investigations (Celtics case studies). |
 | `docs/` | DEVLOG, DATA (data dictionary), CHEATSHEET. |
@@ -92,12 +93,23 @@ servers, so collection runs from a home or work machine, never a cloud host.
 
 - **Data:** 2024-25, 2025-26, 2026-27 (to date) on the Mac. Home PC is collecting 2026-27
   now; past seasons to be backfilled overnight.
-- **App:** 11 tabs, any team, any season, player pages, exports, recaps, glossary,
-  win probability (v1).
-- **Next up (in order):** homelab + automatic daily updates (unlocks alerts) → everyday-use
-  features (home page, player box scores, search) → "beyond the game" data (salaries, draft,
+- **App:** 13 tabs (new: Predictions), any team, any season, player pages, exports, recaps, glossary,
+  win probability (v1), Home tab with standings / leaders / upcoming games, box scores
+  and player game logs.
+- **Not yet verified against live NBA.com:** the new `player_games` and `schedule` steps
+  (written and tested on simulated data). Check the first `update.py` run after 2026-12-18.
+- **Next up (in order):** homelab + automatic daily updates (unlocks alerts; needs Dill
+  hands-on with the Latitude and a Windows vs. Ubuntu choice; planned for 2026-12-19) →
+  predictions v2 (injuries, travel) → search + mobile + speed → "beyond the game" data (salaries, draft,
   fantasy) → AI question box → video tracking. Win probability v2 (possession, timeouts)
   when there's a reason.
+
+## Audiences (who it's for)
+
+Fans (stories, recaps), analysts (efficiency, lineups, honest samples), coaches (scouting),
+fantasy and prediction players (who wins, by how much, how often the model is right).
+Predictions are framed as analysis and fun, never betting advice, and always show their
+track record.
 
 ## Known gotchas
 
