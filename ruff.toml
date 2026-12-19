@@ -7,3 +7,6 @@ line-length = 120
 # E/W = style errors, F = real bugs (undefined names, unused imports), B = common gotchas, I = import order
 select = ["E", "F", "W", "B", "I"]
 ignore = ["E501", "B905"]  # long lines (the formatter handles what it can); zip() without strict= is fine here
+
+[lint.per-file-ignores]
+"app.py" = ["E402"]  # forget_old_code() has to run before the project imports

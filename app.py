@@ -10,7 +10,9 @@ Stop it:  Ctrl+C in Terminal
 
 import math
 import re
+import sys
 from datetime import date
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -18,6 +20,23 @@ import plotly.graph_objects as go
 import plotly.io as pio
 import streamlit as st
 from plotly.subplots import make_subplots
+
+
+def forget_old_code():
+    """
+    A copy of the app that runs for days (the phone's) keeps the project's files in memory, and Streamlit only
+    notices a changed file while a page is open. So after a git pull, drop the old ones: the imports below reload them.
+    """
+    here = Path(__file__).parent
+    files = {f.stem: f.stat().st_mtime_ns for f in here.glob("*.py") if f.stem != "app"}
+    loaded = {n: m for n, m in list(sys.modules.items()) if n in files and getattr(m, "__file__", None)}
+    if any(getattr(m, "_file_time", None) != files[n] for n, m in loaded.items()):
+        for name in loaded:
+            sys.modules.pop(name, None)
+    return files
+
+
+FILE_TIMES = forget_old_code()
 
 import ask
 import availability
@@ -31,6 +50,10 @@ import winprob
 from injuries import plain
 from lineups import build_lineups
 from metrics import game_flow, lineup_stats, luck, on_off, on_off_all, play_context, season_factors
+
+for _name, _time in FILE_TIMES.items():  # remember which version of each file is loaded
+    if _name in sys.modules:
+        sys.modules[_name]._file_time = _time
 
 GREEN, RED, INK, GOLD = "#3fb68b", "#e5636f", "#e9edf1", "#e0b36a"  # tuned for the dark theme
 BLUE, MUTED = "#6cb4ee", "#6b7785"
