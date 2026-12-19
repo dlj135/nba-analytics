@@ -82,37 +82,48 @@ def _summary(pv, i, players):
     return out
 
 
+def _sum_before(table, n):
+    """For each game (row), the sum over the n team games BEFORE it. The first game has none."""
+    total = np.vstack([np.zeros(table.shape[1]), table.cumsum(axis=0)])
+    row = np.arange(len(table))
+    return total[row] - total[np.maximum(row - n, 0)]
+
+
 def past_absences(player_games, team_games):
     """Every regular who missed a game: GAME_ID, TEAM_ABBREVIATION, PLAYER_ID, MIN, GMSC, USG, VALUE."""
     pg = _prep(player_games)
     order = _team_order(team_games)
     names = pg.drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")["PLAYER_NAME"]
+    by_team = dict(list(pg.groupby(["SEASON_ID", "TEAM_ABBREVIATION"])))
     rows = []
-    for (_season, team), games in order.groupby(["SEASON_ID", "TEAM_ABBREVIATION"]):
-        ids = games["GAME_ID"].tolist()
-        p = pg[(pg["TEAM_ABBREVIATION"] == team) & pg["GAME_ID"].isin(ids)]
+    for (season, team), games in order.groupby(["SEASON_ID", "TEAM_ABBREVIATION"]):
+        ids = games["GAME_ID"].to_numpy()
+        p = by_team.get((season, team), pg.iloc[:0])
+        p = p[p["GAME_ID"].isin(ids)]
         if p.empty:
             continue
-        pv = {
-            c: p.pivot_table(index="GAME_ID", columns="PLAYER_ID", values=c, aggfunc="sum").reindex(ids)
-            for c in ["MIN", "GMSC", "USG"]
-        }
-        # every team game at once (rows = games, columns = players). shift(1) = only games BEFORE this one
-        played = pv["MIN"].notna()
-        apps = played.astype(int).rolling(WINDOW, min_periods=1).sum().shift(1)
-        before = {c: (v.fillna(0).rolling(WINDOW, min_periods=1).sum().shift(1) / apps) for c, v in pv.items()}
-        recent = played.astype(int).rolling(5, min_periods=1).mean().shift(1)
-        plays_later = played[::-1].cumsum()[::-1].shift(-1).fillna(0) > 0  # appears again after this game
+        # every team game at once (rows = games, columns = players)
+        game = pd.Index(ids).get_indexer(p["GAME_ID"])
+        players, player = np.unique(p["PLAYER_ID"], return_inverse=True)
+        stats = {c: np.zeros((len(ids), len(players))) for c in ["MIN", "GMSC", "USG"]}
+        for c, table in stats.items():
+            np.add.at(table, (game, player), p[c].to_numpy(float))
+        played = stats["MIN"] > 0
+        apps = _sum_before(played, WINDOW)
+        with np.errstate(invalid="ignore"):  # nobody to average yet: 0 / 0
+            before = {c: _sum_before(table, WINDOW) / apps for c, table in stats.items()}
+        recent = _sum_before(played, 5) / np.minimum(np.arange(len(ids)), 5).clip(1)[:, None]
+        plays_later = played[::-1].cumsum(axis=0)[::-1] - played > 0  # appears again after this game
         missed = (apps >= MIN_APPS) & (before["MIN"] >= MIN_MINUTES) & ~played & plays_later
-        game_i, player_i = missed.to_numpy().nonzero()
+        game_i, player_i = missed.nonzero()
         if not len(game_i):
             continue
-        s = pd.DataFrame({"PLAYER_ID": pv["MIN"].columns[player_i]})
+        s = pd.DataFrame({"PLAYER_ID": players[player_i]})
         for c in ["MIN", "GMSC", "USG"]:
-            s[c] = before[c].to_numpy()[game_i, player_i]
-        s["RECENT"] = recent.to_numpy()[game_i, player_i]  # see _summary
+            s[c] = before[c][game_i, player_i]
+        s["RECENT"] = recent[game_i, player_i]  # see _summary
         s["VALUE"] = (s["GMSC"] - REPLACEMENT * s["MIN"]).clip(lower=0)
-        s["GAME_ID"] = pv["MIN"].index[game_i]
+        s["GAME_ID"] = ids[game_i]
         s["TEAM_ABBREVIATION"] = team
         rows.append(s)
     if not rows:

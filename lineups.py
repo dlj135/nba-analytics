@@ -51,13 +51,13 @@ def _name_to_id(pbp, team_id):
     return _Names({_plain(n): pid for n, pid in zip(rows["playerName"], rows["personId"])})
 
 
-def _players_in_play(row, team_id, names):
+def _players_in_play(play, team_id, names):
     """IDs of this team's players who took part in one play (not counting subs)."""
     ids = []
-    if row["teamId"] == team_id and row["personId"] > 0:
-        ids.append(row["personId"])
-    m = ASSIST.search(row["description"] or "")
-    if m and row["teamId"] == team_id and m.group(1) in names:
+    if play.teamId == team_id and play.personId > 0:
+        ids.append(play.personId)
+    m = ASSIST.search(play.description or "")
+    if m and play.teamId == team_id and m.group(1) in names:
         ids.append(names[m.group(1)])
     return ids
 
@@ -65,17 +65,17 @@ def _players_in_play(row, team_id, names):
 def _period_starters(plays, team_id, names):
     """Who was on the floor when this period started."""
     starters, entered = [], set()
-    for _, row in plays.iterrows():
-        if row["actionType"] == "Substitution" and row["teamId"] == team_id:
-            out_id = row["personId"]
-            m = SUB.match(row["description"] or "")
+    for play in plays:
+        if play.actionType == "Substitution" and play.teamId == team_id:
+            out_id = play.personId
+            m = SUB.match(play.description or "")
             in_id = names.get(m.group(1)) if m else None
             if out_id not in entered and out_id not in starters:
                 starters.append(out_id)
             if in_id is not None:
                 entered.add(in_id)
         else:
-            for pid in _players_in_play(row, team_id, names):
+            for pid in _players_in_play(play, team_id, names):
                 if pid not in entered and pid not in starters:
                     starters.append(pid)
         if len(starters) == 5:
@@ -95,26 +95,27 @@ def build_lineups(pbp, team_id):
     id_to_name = {v: k for k, v in dict.items(names)}
 
     out = []
-    for game_id, game in pbp.groupby("gameId"):
-        game = game.sort_values(["period", "actionId"])  # actionId = order of plays
-        for period, plays in game.groupby("period"):
-            on_court = set(_period_starters(plays, team_id, names))
-            for _, row in plays.iterrows():
+    # only the columns we read, as plain tuples: iterrows() builds a whole table row per play and is far slower
+    cols = ["gameId", "period", "actionId", "actionType", "teamId", "personId", "description"]
+    plays_in_order = pbp[cols].sort_values(["gameId", "period", "actionId"])  # actionId = order of plays
+    for (game_id, period), group in plays_in_order.groupby(["gameId", "period"]):
+        plays = list(group.itertuples(index=False))
+        on_court = set(_period_starters(plays, team_id, names))
+        five = None  # worked out again only after a sub
+        for play in plays:
+            if five is None:
                 ids = tuple(sorted(on_court))
-                out.append(
-                    {
-                        "gameId": game_id,
-                        "actionId": row["actionId"],
-                        "period": period,
-                        "LINEUP_IDS": ids,
-                        "LINEUP": " / ".join(sorted(id_to_name.get(i, str(i)) for i in ids)),
-                        "complete": len(ids) == 5,
-                    }
-                )
-                # apply the sub AFTER recording, so the sub row shows who was on before it
-                if row["actionType"] == "Substitution" and row["teamId"] == team_id:
-                    m = SUB.match(row["description"] or "")
-                    on_court.discard(row["personId"])
-                    if m and m.group(1) in names:
-                        on_court.add(names[m.group(1)])
+                five = {
+                    "LINEUP_IDS": ids,
+                    "LINEUP": " / ".join(sorted(id_to_name.get(i, str(i)) for i in ids)),
+                    "complete": len(ids) == 5,
+                }
+            out.append({"gameId": game_id, "actionId": play.actionId, "period": period, **five})
+            # apply the sub AFTER recording, so the sub row shows who was on before it
+            if play.actionType == "Substitution" and play.teamId == team_id:
+                m = SUB.match(play.description or "")
+                on_court.discard(play.personId)
+                if m and m.group(1) in names:
+                    on_court.add(names[m.group(1)])
+                five = None
     return pd.DataFrame(out)

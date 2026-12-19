@@ -33,6 +33,8 @@ paths:
 - Career totals use `leagueleaders` with `season="All Time"`, which `nba_api` calls deprecated. It's the only one-request source. It has its own step, so if it breaks, the rest still updates and the old totals stay.
 - `players` mixes career averages (retired) with this season's (active, `STATS_TIMEFRAME`). For careers use `career_totals`.
 - The transactions file: `Additional_Sort` is the team a traded player came from, `GroupSort` ties one trade together, and a trade row with player 0 is picks or cash ("draft consideration", never which pick).
+- To pick a season by game ID, use `BETWEEN ? AND ?` with `db.game_range(season)`. `LIKE '00226%'` can't use the index and reads every row.
+- Avoid `iterrows()` on play-by-play (`itertuples()` is many times faster).
 - Prospect sources checked 2026-12-19: NBADraft.net and The Draft Model ban automated collection, Barttorvik's robots.txt blocks its data files, Tankathon's singles out AI tools. Don't use them.
 - Comparing players across eras: scale Game Score to the league's rate that season. It went from 0.30 a minute in 1996-97 to 0.39 in 2025-26.
 - Salaries come from Basketball-Reference's 30 team pages, not its one all-players page: that one shows the combined amount on both rows when two teams pay a player, so payrolls double count.

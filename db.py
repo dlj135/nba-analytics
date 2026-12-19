@@ -26,6 +26,11 @@ def game_prefix(season):
     return "002" + season[2:4]
 
 
+def game_range(season):
+    """First and last possible game ID that season. For BETWEEN: it uses the index, and LIKE '00226%' reads every row."""
+    return game_prefix(season) + "00000", game_prefix(season) + "99999"
+
+
 def season_from_id(sid):
     """'22026' -> '2026-27'"""
     year = int(str(sid)[1:])
@@ -89,14 +94,14 @@ def all_games(season):
 def league_zone_fg(season):
     """League FG% by zone that season (for 'vs League' columns)."""
     df = read(
-        "SELECT SHOT_ZONE_BASIC, AVG(SHOT_MADE_FLAG) AS FG FROM shots WHERE GAME_ID LIKE ? GROUP BY SHOT_ZONE_BASIC",
-        (game_prefix(season) + "%",),
+        "SELECT SHOT_ZONE_BASIC, AVG(SHOT_MADE_FLAG) AS FG FROM shots WHERE GAME_ID BETWEEN ? AND ? GROUP BY SHOT_ZONE_BASIC",
+        game_range(season),
     )
     return df.set_index("SHOT_ZONE_BASIC")["FG"] if len(df) else None
 
 
 def shot_team_count(season):
-    df = read("SELECT COUNT(DISTINCT TEAM_ID) AS n FROM shots WHERE GAME_ID LIKE ?", (game_prefix(season) + "%",))
+    df = read("SELECT COUNT(DISTINCT TEAM_ID) AS n FROM shots WHERE GAME_ID BETWEEN ? AND ?", game_range(season))
     return int(df["n"].iloc[0]) if len(df) else 0
 
 
@@ -121,7 +126,7 @@ def team_games(team, season):
 
 
 def team_shots(team_id, season):
-    return read("SELECT * FROM shots WHERE TEAM_ID = ? AND GAME_ID LIKE ?", (team_id, game_prefix(season) + "%"))
+    return read("SELECT * FROM shots WHERE TEAM_ID = ? AND GAME_ID BETWEEN ? AND ?", (team_id, *game_range(season)))
 
 
 def opponent_shots(team_id, season):
@@ -149,15 +154,15 @@ def players_in(season):
     """Every player who took a shot that season: name, id, team id, shots."""
     return read(
         """SELECT PLAYER_NAME, PLAYER_ID, TEAM_ID, TEAM_NAME, COUNT(*) AS SHOTS FROM shots
-           WHERE GAME_ID LIKE ? GROUP BY PLAYER_ID, TEAM_ID ORDER BY SHOTS DESC""",
-        (game_prefix(season) + "%",),
+           WHERE GAME_ID BETWEEN ? AND ? GROUP BY PLAYER_ID, TEAM_ID ORDER BY SHOTS DESC""",
+        game_range(season),
     )
 
 
 def player_shots(player_id, season=None):
     if season:
         return read(
-            "SELECT * FROM shots WHERE PLAYER_ID = ? AND GAME_ID LIKE ?", (player_id, game_prefix(season) + "%")
+            "SELECT * FROM shots WHERE PLAYER_ID = ? AND GAME_ID BETWEEN ? AND ?", (player_id, *game_range(season))
         )
     return read("SELECT * FROM shots WHERE PLAYER_ID = ?", (player_id,))
 

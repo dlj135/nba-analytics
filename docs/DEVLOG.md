@@ -5,6 +5,34 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: faster pages
+
+**Fixed:** every page opens two to four times faster after a fresh start or an update. Same numbers. (Going back to a page was already quick.)
+
+| Page | Before | After |
+|---|---|---|
+| Home | 11.0s | 4.6s |
+| Games & picks | 10.2s | 4.6s |
+| Playoff race | 10.8s | 4.7s |
+| Track record | 10.9s | 5.7s |
+| Overview | 12.5s | 5.8s |
+| Awards | 6.0s | 2.9s |
+| Props | 5.0s | 2.0s |
+| Lineups | 5.5s | 2.0s |
+| Player pages | 6.0s | 2.3s |
+| Glossary | 3.8s | 1.2s |
+
+**What was slow:** not what the issue guessed. Season lookups used `LIKE '00226%'`, which can't use the index, so every page read all
+510,000 shots twice. `BETWEEN` fixes it. Every page also loaded the matchups table that only Schemes uses. Past absences, the lineup
+rebuild and the season simulation were slow loops, rewritten to give the same answers.
+
+**Why not save results ahead of time:** faster code can't go stale, and it was enough.
+
+**Check:** old and new code side by side: lineups for every team and season (2.9 million rows), absences, simulations, and
+everything all 22 pages show.
+
+---
+
 ## 2026-12-19: transactions
 
 **Built:** a Transactions page (League): trades as cards showing who got what, signings and cuts, and every player's numbers before and

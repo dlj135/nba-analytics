@@ -42,7 +42,7 @@ status really changes, not for every task.
 | Area | What it's for | Built so far | Where it's headed | Issues |
 |---|---|---|---|---|
 | Research | Answer one basketball question at a time | Corner three case studies | Home/road, good vs. bad teams, back-to-backs | `type: research` |
-| Data | Collect and store every team, player and game | Collector, play-by-play, shots, lineups, box scores, daily runs | Faster loads | `area: data` |
+| Data | Collect and store every team, player and game | Collector, play-by-play, shots, lineups, box scores, daily runs, fast loads | More history | `area: data` |
 | App | Make it all easy to see and use | Every page, dark theme, Home / Props / Overview from the mockups, exports | Headline-first pages | `area: app` |
 | Scouting | Prepare for an opponent | Scouting report, lineups, schemes | Opponent lineups, play types by player | `area: scouting` |
 | Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading | Tune from live results, better inputs | `area: predictions` |
@@ -177,7 +177,7 @@ servers, so collection runs from a home or work machine, never a cloud host.
   season average, with honest over/under chances. How each was tested: `.claude/rules/props.md`.
 - **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines and the season outlook. The app
   grades the picks. Fine-tuning waits for ~200+ graded games; read the market scoreboard after a few weeks.
-- **Next up (in order; details in the `priority: next` issues):** speed → video tracking. The homelab (Windows) happens whenever there's time for hands-on setup.
+- **Next up (in order; details in the `priority: next` issues):** video tracking. The homelab (Windows) happens whenever there's time for hands-on setup.
   Win probability v2 (possession, timeouts) when there's a reason.
 
 ## Audiences (who it's for)
