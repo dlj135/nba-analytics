@@ -362,6 +362,13 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
                 if not key:
                     print("[lines] skipped: no ODDS_API_KEY in .env (optional, see odds.py)")
                     return
+                try:  # don't spend credits twice in a row (e.g. the app's refresh button)
+                    last = conn.execute("SELECT MAX(pulled_at) FROM lines").fetchone()[0]
+                except sqlite3.OperationalError:
+                    last = None
+                if last and pd.Timestamp.now(tz="UTC") - pd.Timestamp(last) < pd.Timedelta(hours=3):
+                    print(f"[lines] skipped: already pulled at {last} (saves credits; runs again after 3 hours)")
+                    return
                 df, left = odds.fetch_lines(key)
                 if df.empty:
                     print("[lines] no games on the board")

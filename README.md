@@ -23,7 +23,7 @@ Run `streamlit run app.py` and you get **NBA Lab**. Pick any **team** and any
 | Tab | What it shows |
 |---|---|
 | 🏠 Home | Latest results, top performances, standings, league leaders, upcoming games with win chances |
-| 🔮 Predictions | Upcoming games: who wins, win chance, projected score, spread, why, plus the model's track record |
+| 🔮 Predictions | Upcoming games: who wins, win chance, projected score, spread, who's out, why, the model's track record, and a **season outlook** (projected records, playoff and play-in odds from 10,000 simulated seasons) |
 | 🎲 Props | Projected points, rebounds, assists and threes for upcoming games, adjusted for injuries, opponent and pace. Check any line (chance of the over, hit rates), compare to sportsbook lines, read the official injury report. Analysis, not betting advice |
 | 📊 Season | Record, home/road, offensive/defensive/net rating, every game's margin with a trend line |
 | 🏀 Game | Any game's **win probability** or lead over all 48 minutes, an auto-written **recap** (scorers, biggest run, comebacks, stat of the night), the **box score**, both teams' shot charts, lineup +/- |
@@ -60,6 +60,8 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 | `db.py` | Reads from the database one team / season / player at a time, so the app stays fast as the data grows. |
 | `app.py` | **The dashboard.** NBA Lab, run with `streamlit run app.py`. |
 | `predict.py` | Pregame predictions. `python predict.py` prints how often it's been right. |
+| `availability.py` | Who's missing each game, and how much it matters. |
+| `season.py` | Season outlook. `python season.py` prints projected standings and playoff odds. |
 | `projections.py` | Player prop projections. `python projections.py` prints how close they land. |
 | `injuries.py` | Reads the NBA's official injury report. `python injuries.py` prints the newest one. |
 | `odds.py` | Sportsbook lines from The Odds API (optional, free key). |

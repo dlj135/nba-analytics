@@ -14,9 +14,14 @@ Setup (one time):
 
 Credit budget (free plan = 500 credits/month, resets on the 1st):
   - game lines (moneyline, spread, total) for the whole slate: 3 credits per run
-  - player props: 1 credit per market per game (default: points only)
-  A typical day (~8 games, points props) is about 11 credits, roughly 330 a month.
-  Every response reports credits left; update.py prints it and stops early if it's low.
+  - player props: 1 credit per market per game
+  - points props: every game, every day (~8-10 credits)
+  - rebounds / assists / threes: only with credits to spare. Each run works out a daily
+    budget (credits left / days left in the month) and adds the extra markets for as many
+    games as that allows, earliest games first. Early in the month that's usually some
+    games; it never digs into the reserve.
+  Every response reports credits left; update.py prints it. update.py also skips lines if
+  they were pulled in the last 3 hours, so the app's refresh button can't burn credits.
 
 Odds are stored, never shown as advice. This is analysis, not betting advice.
 """
@@ -29,7 +34,8 @@ import pandas as pd
 import requests
 
 BASE = "https://api.the-odds-api.com/v4/sports/basketball_nba"
-PROP_MARKETS = ["player_points"]  # add "player_rebounds", "player_assists", "player_threes" if credits allow
+PROP_MARKETS = ["player_points"]  # every game
+EXTRA_MARKETS = ["player_rebounds", "player_assists", "player_threes"]  # when the budget allows
 GAME_MARKETS = ["h2h", "spreads", "totals"]
 REGION = "us"
 MIN_CREDITS_LEFT = 25  # stop pulling props below this, so the month doesn't run dry
@@ -81,7 +87,16 @@ def _flatten(event, pulled_at):
     return rows
 
 
-def fetch_lines(key, prop_markets=PROP_MARKETS, log=print):
+def daily_budget(credits_left, today=None):
+    """Credits we can spend today without running out before the 1st: (left - reserve) / days left."""
+    import calendar
+
+    today = today or datetime.now().date()
+    days_left = calendar.monthrange(today.year, today.month)[1] - today.day + 1
+    return max(credits_left - MIN_CREDITS_LEFT, 0) / days_left
+
+
+def fetch_lines(key, prop_markets=PROP_MARKETS, extra_markets=EXTRA_MARKETS, log=print):
     """Game lines for the whole slate, then props game by game. Returns (rows, credits_left)."""
     pulled_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     params = {"apiKey": key, "regions": REGION, "oddsFormat": "american"}
@@ -96,12 +111,19 @@ def fetch_lines(key, prop_markets=PROP_MARKETS, log=print):
         for ev in games
         if (pd.Timestamp(ev["commence_time"]) - pd.Timestamp.now(tz="UTC")).total_seconds() < 36 * 3600
     ]
-    for ev in soon:
-        if left is not None and left < MIN_CREDITS_LEFT + len(prop_markets):
+    # how many games get the extra markets today, within the daily budget
+    spare = (daily_budget(left) - len(soon) * len(prop_markets)) if left is not None else 0
+    n_extra = int(max(spare, 0) // max(len(extra_markets), 1))
+    if extra_markets:
+        log(f"[odds] budget allows rebounds/assists/threes for {min(n_extra, len(soon))} of {len(soon)} games")
+    soon = sorted(soon, key=lambda ev: ev["commence_time"])
+    for i, ev in enumerate(soon):
+        markets = prop_markets + (extra_markets if i < n_extra else [])
+        if left is not None and left < MIN_CREDITS_LEFT + len(markets):
             log(f"[odds] stopping props: only {left} credits left this month")
             break
         try:
-            data, left = _get(f"{BASE}/events/{ev['id']}/odds", params | {"markets": ",".join(prop_markets)})
+            data, left = _get(f"{BASE}/events/{ev['id']}/odds", params | {"markets": ",".join(markets)})
             rows += _flatten(data, pulled_at)
         except requests.HTTPError as e:
             log(f"[odds] props for {ev['away_team']} @ {ev['home_team']} failed ({e}), skipping")

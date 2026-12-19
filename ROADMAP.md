@@ -90,8 +90,10 @@ How it fits together: the **lab** (notebooks, where good questions get found) fe
 - [ ] Win probability v2: possession, timeouts, fouls (sharpens the last minute)
 - [x] Pregame predictions for upcoming games (Home tab)
 - [x] **Predictions tab** (`predict.py`): pregame win chance + projected score/spread using season strength, recent form, rest and back-to-backs; common-sense priors; walk-forward track record; "what's driving it" breakdown; recent picks ✅/❌
-- [ ] Predictions v2: injuries / who's out, travel, player-level strength (injury data now collected, Phase 4.8)
-- [ ] Season projections: projected final records and playoff odds (simulate the rest of the schedule)
+- [x] Predictions v2: who's out (`availability.py`: past absences + injury report, valued by Game Score above replacement)
+- [ ] Predictions v3: travel, player-level strength, trades
+- [x] **Season outlook** (`season.py`): 10,000 simulated seasons → projected record, win range, playoff / top-6 / play-in / 1-seed odds, play-in simulated
+- [ ] Season outlook v2: real tiebreakers (head-to-head, division), lottery odds
 - [x] Glossary tab (net rating, eFG%, PPP, play types, zones, matchups, reading numbers honestly)
 - [ ] League ranks/percentiles next to more numbers
 - [ ] Pre-compute heavy stuff (lineups) so big seasons stay fast
@@ -120,9 +122,10 @@ the track record vs. the market is always shown, and the books usually win.
   they're scored against the last line before tip-off (Brier: model vs. market)
 - [x] Get a free Odds API key and put it in `.env` (lines collect every run)
 - [ ] A few weeks of lines → first honest read on model vs. market
-- [ ] Usage bump when a star sits (today only minutes shift), blowout risk, back-to-back minutes
-- [ ] More prop markets (rebounds, assists, threes) if the credit budget allows
-- [ ] Use injuries in the game predictions too (who's out → team strength)
+- [x] Teammates out: minutes share learned from past games (~42%), usage bump learned per stat (small so far), "already out a while" handled
+- [ ] Blowout risk, back-to-back minutes
+- [x] More prop markets: rebounds, assists, threes when the daily credit budget allows (`odds.daily_budget`); lines skip if pulled in the last 3 hours
+- [x] Use injuries in the game predictions too (who's out → team strength)
 - [ ] Team-level: model spread/total vs. the market's, line movement over the day
 
 ## Phase 4.7: Beyond the game

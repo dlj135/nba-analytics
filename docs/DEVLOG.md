@@ -5,6 +5,39 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Who's out, usage, more prop markets, season outlook
+
+**Built**
+- `availability.py`: finds every game a regular (5+ of the team's last 10, 15+ min) missed but
+  came back from (skips trades and season-enders), values him by Game Score above replacement.
+  Upcoming games use the injury report (Questionable = 30%).
+- **Predictions v2:** new feature `missing_gap`. Walk-forward on 150 games: 61.3% winners (was 60.0%),
+  Brier 0.230 (was 0.231). The data set the weight at about half the prior. Small sample, real direction.
+  Upcoming picks now say "SAS without De'Aaron Fox, Keldon Johnson".
+- **Props, teammates out:** the old 85% minutes rule was way too generous. Past games say the rotation
+  picks up ~42% of missing minutes (stable in both halves of the season); the rest goes to deep bench.
+  Minutes miss improved 4.86 → 4.70 on games with a regular out. The usage bump learned per stat is
+  small (points +0.07, assists +0.05 per share of usage out): more minutes explain most of it so far.
+- Fixed double counting: a player out for weeks is already in teammates' recent minutes, so only the
+  "newly missing" share counts (share of the team's last 5 games he played).
+- **More prop markets:** rebounds, assists, threes, limited by a daily credit budget (credits left minus a
+  25 reserve, divided by days left in the month), earliest games first. Lines skip if pulled in the last
+  3 hours, so the app's refresh button can't burn credits.
+- **Season outlook** (`season.py` + Predictions tab): 10,000 simulated seasons with the pregame model,
+  each redrawing team strength by its uncertainty; play-in simulated. Projected record, 80% win range,
+  playoff / top-6 / play-in / 1-seed odds, win-total chart for the selected team. ~2 seconds.
+- Glossary: Game Score, players out, usage, season outlook, play-in.
+
+**Correction:** I first said extra prop markets would cost ~30 more credits a month. It's ~30 more a *day*
+(3 markets x ~10 games). Hence the budget.
+
+**Learned**
+- Test the obvious rule before trusting it: "85% of minutes go to the rotation" sounded right and was
+  double the real number.
+- Fitting on the first half and checking on the second half keeps every number honest.
+
+---
+
 ## 2026-12-18: ruff (formatter + linter) and a library-first rule
 
 **Why:** advice to keep the code consistent and checked after every change, and to use

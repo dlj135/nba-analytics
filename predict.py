@@ -10,6 +10,8 @@ game starts:
   form_gap       average margin over each team's last 10 games (who's hot)
   rest_gap       days of rest, capped at 3 (a back-to-back = 0 days)
   b2b            whether each team is on the second night of a back-to-back
+  missing_gap    value of the regulars each team is missing (availability.py): past games
+                 from who didn't play, upcoming games from the official injury report
   home court     built into the model's starting point
 
 Two models, both trained on every finished game in the database:
@@ -32,7 +34,7 @@ import pandas as pd
 
 PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
-FEATURES = ["home", "strength_gap", "form_gap", "rest_gap", "home_b2b", "away_b2b"]
+FEATURES = ["home", "strength_gap", "form_gap", "rest_gap", "home_b2b", "away_b2b", "missing_gap"]
 
 
 # ---------- building one row per game ----------
@@ -64,9 +66,17 @@ def team_history(team_games):
     return tg
 
 
-def game_rows(team_games):
-    """One row per finished game, home team's point of view."""
+def game_rows(team_games, missing=None):
+    """
+    One row per finished game, home team's point of view.
+    missing: availability.team_missing(past_absences(...)), indexed by (GAME_ID, TEAM_ABBREVIATION).
+    """
     tg = team_history(team_games)
+    if missing is not None and len(missing):
+        mv = missing["MISSING_VALUE"]
+        tg["MISSING"] = [mv.get((g, t), 0.0) for g, t in zip(tg["GAME_ID"], tg["TEAM_ABBREVIATION"])]
+    else:
+        tg["MISSING"] = 0.0
     h = tg[tg["HOME"]].set_index("GAME_ID")
     a = tg[~tg["HOME"]].set_index("GAME_ID")
     df = pd.DataFrame(
@@ -81,6 +91,9 @@ def game_rows(team_games):
             "rest_gap": h["REST"] - a["REST"],
             "home_b2b": (h["REST"] == 0).astype(float),
             "away_b2b": (a["REST"] == 0).astype(float),
+            "missing_gap": h["MISSING"] - a["MISSING"],
+            "HOME_MISSING": h["MISSING"],
+            "AWAY_MISSING": a["MISSING"],
             "HOME_PTS": h["PTS"],
             "AWAY_PTS": a["PTS"],
             "HOME_WON": (h["WL"] == "W").astype(int),
@@ -105,6 +118,7 @@ WIN_PRIOR = {
     "rest_gap": 0.05,
     "home_b2b": -0.15,
     "away_b2b": 0.15,
+    "missing_gap": -0.035,  # per point of Game Score missing: a star out (~15) = about -0.5
 }  # logit points
 MARGIN_PRIOR = {
     "home": 2.5,
@@ -113,6 +127,7 @@ MARGIN_PRIOR = {
     "rest_gap": 0.5,
     "home_b2b": -1.5,
     "away_b2b": 1.5,
+    "missing_gap": -0.35,  # a star out (~15 Game Score above replacement) = about 5 points
 }  # points
 
 
@@ -160,12 +175,13 @@ def explain(row, coef):
         "rest_gap": "Rest advantage",
         "home_b2b": "Home team on back-to-back",
         "away_b2b": "Away team on back-to-back",
+        "missing_gap": "Injuries / players out",
     }
     return {names[f]: row[f] * coef[f] for f in FEATURES}
 
 
-def train(team_games):
-    rows = game_rows(team_games)
+def train(team_games, missing=None):
+    rows = game_rows(team_games, missing)
     rows = rows[rows["MIN_GP"] >= 3]  # skip each season's first few games: no history yet
     return fit_win(rows), fit_margin(rows), rows
 
@@ -173,9 +189,9 @@ def train(team_games):
 # ---------- track record ----------
 
 
-def backtest(team_games, min_train=150):
+def backtest(team_games, min_train=150, missing=None):
     """Walk forward a week at a time: train on everything before, predict the week."""
-    rows = game_rows(team_games)
+    rows = game_rows(team_games, missing)
     rows = rows[rows["MIN_GP"] >= 3]
     rows["WEEK"] = rows["DATE"].dt.to_period("W").dt.start_time
     out = []
@@ -207,8 +223,12 @@ def summarize(bt):
 # ---------- upcoming games ----------
 
 
-def upcoming_rows(schedule, team_games, season_id):
-    """Feature rows for games that haven't been played yet."""
+def upcoming_rows(schedule, team_games, season_id, missing=None):
+    """
+    Feature rows for games that haven't been played yet.
+    missing: availability.team_missing(upcoming_absences(...)), indexed by team. The injury
+    report only covers the next game or two, so it's applied to each team's NEXT game only.
+    """
     sch = schedule.copy()
     if sch.empty or not {"homeTeam_teamTricode", "awayTeam_teamTricode", "gameStatus"} <= set(sch.columns):
         return pd.DataFrame()
@@ -240,6 +260,19 @@ def upcoming_rows(schedule, team_games, season_id):
     all_dates["PREV"] = all_dates.groupby("T")["DATE"].shift(1)
     rest = all_dates.set_index(["T", "DATE"])["PREV"]
 
+    mv = missing["MISSING_VALUE"] if missing is not None and len(missing) else pd.Series(dtype=float)
+    names = missing["MISSING_NAMES"] if missing is not None and len(missing) else pd.Series(dtype=str)
+    next_game = pd.concat(
+        [
+            up[["homeTeam_teamTricode", "gameId"]].set_axis(["T", "G"], axis=1),
+            up[["awayTeam_teamTricode", "gameId"]].set_axis(["T", "G"], axis=1),
+        ]
+    ).drop_duplicates("T")
+    next_game = set(zip(next_game["T"], next_game["G"]))
+
+    def out_for(t, g):
+        return (float(mv.get(t, 0.0)), names.get(t, "")) if (t, g) in next_game else (0.0, "")
+
     def rest_days(t, d):
         prev = rest.get((t, d))
         return 3.0 if pd.isna(prev) else float(min(max((d - prev).days - 1, 0), 3))
@@ -248,6 +281,7 @@ def upcoming_rows(schedule, team_games, season_id):
     for r in up.itertuples():
         h, a, d = r.homeTeam_teamTricode, r.awayTeam_teamTricode, r.DATE
         hr, ar = rest_days(h, d), rest_days(a, d)
+        (hm, hn), (am, an) = out_for(h, r.gameId), out_for(a, r.gameId)
         rows.append(
             {
                 "GAME_ID": r.gameId,
@@ -261,6 +295,11 @@ def upcoming_rows(schedule, team_games, season_id):
                 "rest_gap": hr - ar,
                 "home_b2b": float(hr == 0),
                 "away_b2b": float(ar == 0),
+                "missing_gap": hm - am,
+                "HOME_MISSING": hm,
+                "AWAY_MISSING": am,
+                "HOME_OUT": hn,
+                "AWAY_OUT": an,
                 "HOME_REST": hr,
                 "AWAY_REST": ar,
                 "HOME_PPG": ppg.get(h, np.nan),
@@ -284,8 +323,22 @@ def projected_scores(up, pred_margin):
 if __name__ == "__main__":
     conn = sqlite3.connect(DB_PATH)
     tg = pd.read_sql("SELECT * FROM team_games", conn)
+    try:
+        import availability
+
+        pg = pd.read_sql("SELECT * FROM player_games", conn)
+        missing = availability.team_missing(availability.past_absences(pg, tg))
+    except Exception:  # no player box scores yet
+        missing = None
     conn.close()
-    bt = backtest(tg)
+    if missing is not None:
+        base = summarize(backtest(tg))
+        if base:
+            print(
+                f"Without injuries: {base['accuracy']:.1%} right, Brier {base['brier']:.3f}, "
+                f"margin miss {base['margin_error']:.2f}"
+            )
+    bt = backtest(tg, missing=missing)
     s = summarize(bt)
     if s is None:
         print("Not enough games yet for a fair test.")
@@ -296,7 +349,7 @@ if __name__ == "__main__":
         )
         print(f"  Brier score:            {s['brier']:.3f}  (coin flip = 0.250, lower is better)")
         print(f"  Average margin miss:    {s['margin_error']:.1f} points")
-        wc, mc, rows = train(tg)
+        wc, mc, rows = train(tg, missing)
         print("\nWin model weights (positive = helps the home team):")
         for k, v in wc.items():
             print(f"  {k:<13} {v:+.3f}")

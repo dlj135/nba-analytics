@@ -18,9 +18,11 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
+import availability
 import db
 import predict
 import projections
+import season as season_sim
 import winprob
 from lineups import build_lineups
 from metrics import game_flow, lineup_stats, on_off, play_context
@@ -264,14 +266,36 @@ def load_league(season):
 def load_predictions(season):
     """Pregame models trained on every finished game, the walk-forward track record, and upcoming games."""
     tg_all = db.read("SELECT * FROM team_games")
-    wc, mc, _ = predict.train(tg_all)
-    bt = predict.backtest(tg_all)
-    up = predict.upcoming_rows(db.schedule(season), tg_all, db.season_id(season))
+    pg_all = db.read("SELECT * FROM player_games") if db.has_table("player_games") else pd.DataFrame()
+    # who was missing in past games (to learn how much it matters) and who's out next (injury report)
+    missing = availability.team_missing(availability.past_absences(pg_all, tg_all)) if len(pg_all) else None
+    missing_next = (
+        availability.team_missing(availability.upcoming_absences(pg_all, tg_all, db.injuries_latest()))
+        if len(pg_all)
+        else None
+    )
+    wc, mc, _ = predict.train(tg_all, missing)
+    bt = predict.backtest(tg_all, missing=missing)
+    sid = db.season_id(season)
+    sched = db.schedule(season)
+    up = predict.upcoming_rows(sched, tg_all, sid, missing_next)
     if len(up):
         up["P_HOME"] = predict.win_chance(up, wc)
         up["PRED_MARGIN"] = predict.margin(up, mc)
         up["PROJ_HOME"], up["PROJ_AWAY"] = predict.projected_scores(up, up["PRED_MARGIN"])
-    return dict(win=wc, margin=mc, backtest=bt, summary=predict.summarize(bt), upcoming=up)
+    outlook, wins, teams = (None, None, None)
+    if len(sched) and (tg_all["SEASON_ID"] == sid).any():
+        outlook, wins, teams = season_sim.simulate(tg_all, sched, sid, wc, missing=missing_next)
+    return dict(
+        win=wc,
+        margin=mc,
+        backtest=bt,
+        summary=predict.summarize(bt),
+        upcoming=up,
+        outlook=outlook,
+        sim_wins=wins,
+        sim_teams=teams,
+    )
 
 
 @st.cache_data(show_spinner="Projecting player stat lines...")
@@ -283,7 +307,10 @@ def load_props(season):
     tg_all = db.read("SELECT * FROM team_games")
     if pg_all.empty:
         return None
-    bt = projections.backtest(pg_all, tg_all).sort_values("DATE")
+    missing = availability.team_missing(availability.past_absences(pg_all, tg_all))
+    bt = projections.backtest(
+        pg_all, tg_all, usage_k=projections.load_usage_k(), missing=missing, absorb=projections.load_absorb()
+    ).sort_values("DATE")
     spread = projections.load_spread() or projections.fit_spread(bt)
     half = bt["DATE"].iloc[len(bt) // 2] if len(bt) else None
     late = bt[bt["DATE"] >= half] if half is not None else bt
@@ -866,9 +893,12 @@ with tab_pred:
             "- **Win chance:** logistic regression → the home team's chance to win.\n"
             "- **Projected margin:** linear regression → points, like a point spread.\n\n"
             "They look at **season strength** (average margin so far), **recent form** (last 10 games), "
-            "**rest** (days off, back-to-backs) and **home court**. Each weight starts from basketball common sense "
-            "and the data adjusts it, so a small sample can't teach it nonsense.\n\n"
-            "Not included yet: injuries, trades, travel, motivation. Those are the biggest reasons it misses."
+            "**rest** (days off, back-to-backs), **home court** and **who's out**. Each weight starts from "
+            "basketball common sense and the data adjusts it, so a small sample can't teach it nonsense.\n\n"
+            "**Who's out:** each missing regular (5+ of the team's last 10 games, 15+ minutes) counts as his "
+            "Game Score above what a replacement player gives in those minutes. Past games learn the weight "
+            "from who actually sat; upcoming games use the official injury report (Questionable = 30%).\n\n"
+            "Not included yet: trades, travel, motivation."
         )
         wtab = pd.DataFrame({"Win model (logit)": P["win"], "Margin model (points)": P["margin"]})
         wtab.index = [
@@ -878,6 +908,7 @@ with tab_pred:
             "Rest advantage (per day)",
             "Home team on back-to-back",
             "Away team on back-to-back",
+            "Players out (per point of Game Score)",
         ]
         st.dataframe(wtab.style.format("{:+.3f}"), width="stretch")
 
@@ -905,6 +936,12 @@ with tab_pred:
             if abs(r["HOME_FORM"] - r["AWAY_FORM"]) >= 8:
                 hot = r["HOME_TEAM"] if r["HOME_FORM"] > r["AWAY_FORM"] else r["AWAY_TEAM"]
                 notes.append(f"{hot} much hotter lately")
+            for t_, out_, val_ in [
+                (r["AWAY_TEAM"], r.get("AWAY_OUT", ""), r.get("AWAY_MISSING", 0)),
+                (r["HOME_TEAM"], r.get("HOME_OUT", ""), r.get("HOME_MISSING", 0)),
+            ]:
+                if out_ and val_ >= 3:
+                    notes.append(f"{t_} without {out_}")
             return {
                 "Date": r["DATE"].strftime("%a %b %d"),
                 "Tip": r["TIP"],
@@ -1023,6 +1060,60 @@ with tab_pred:
             height=360,
         )
 
+    # ---- season outlook ----
+    out_ = P["outlook"]
+    if out_ is not None:
+        st.markdown("#### Season outlook")
+        st.caption(
+            f"The rest of the season played out {season_sim.SIMS:,} times with the model above. "
+            "Each run also redraws how good every team really is, since 25 games is an estimate, not the truth."
+        )
+        fmt_ = {
+            "Proj W": "{:.1f}",
+            "Proj L": "{:.1f}",
+            "Playoffs": "{:.0%}",
+            "Top 6": "{:.0%}",
+            "Play-in": "{:.0%}",
+            "1 seed": "{:.0%}",
+        }
+        cols_ = st.columns(2)
+        for col_, conf_ in zip(cols_, ["East", "West"]):
+            t_ = out_[out_["Conf"] == conf_].copy()
+            t_.insert(0, "Record", t_["W"].astype(int).astype(str) + "-" + t_["L"].astype(int).astype(str))
+            t_["Range"] = t_["W low"].astype(int).astype(str) + "-" + t_["W high"].astype(int).astype(str)
+            col_.markdown(f"**{conf_}**")
+            col_.dataframe(
+                t_[["Record", "Proj W", "Proj L", "Range", "Playoffs", "Top 6", "Play-in", "1 seed"]]
+                .style.format(fmt_)
+                .background_gradient(subset=["Playoffs"], cmap="Greens", vmin=0, vmax=1),
+                width="stretch",
+                height=560,
+            )
+        st.caption(
+            "Range = middle 80% of simulated win totals. Playoffs includes getting in through the play-in. "
+            "Ties are coin flips (no head-to-head tiebreakers yet)."
+        )
+        if team in P["sim_teams"]:
+            w_ = P["sim_wins"][:, P["sim_teams"].index(team)]
+            vals, counts = np.unique(w_.astype(int), return_counts=True)
+            fig = go.Figure(
+                go.Bar(
+                    x=vals,
+                    y=counts / counts.sum(),
+                    marker_color=GREEN,
+                    hovertemplate="%{x} wins: %{y:.1%}<extra></extra>",
+                )
+            )
+            fig.update_layout(
+                height=280,
+                margin=dict(t=40, b=10),
+                title=f"{team}: final win total, all simulations",
+                xaxis_title="Wins",
+                yaxis_title="Share of simulations",
+                yaxis_tickformat=".0%",
+            )
+            show(fig, "season_wins", f"nba-lab_{team}_season_wins")
+
 # ---------- Props ----------
 with tab_props:
     st.markdown("### Player props")
@@ -1104,13 +1195,15 @@ with tab_props:
                 "- **Opponent:** how much of that stat they allow vs. league average (softened).\n"
                 "- **Pace:** both teams' possessions per game vs. league average.\n"
                 "- **Home/away:** a small bump at home.\n"
-                "- **Injuries:** players listed Out or Doubtful on the league's official report are removed, and "
-                "85% of their minutes are shared out to healthy teammates.\n\n"
+                "- **Teammates out:** players listed Out or Doubtful on the league's official report are removed. "
+                "Their minutes go to the healthy rotation (about 40%, learned from past games where regulars "
+                "sat; the rest goes to deep-bench guys), plus a per-minute production bump if past games "
+                "show one. Someone who's been out a while is already baked into teammates' recent numbers, so "
+                "only the newly missing part counts.\n\n"
                 "**Over/under chances** come from the real shape of past misses, not a bell curve: stat lines are "
                 "lopsided (a 20 ppg scorer's typical night is a bit under 20, with the occasional 35 pulling the "
                 "average up), so the over hits less often than you'd think.\n\n"
-                "Not in it yet: usage going up when a star sits (only minutes do), blowout risk, matchups with "
-                "specific defenders, coaching changes."
+                "Not in it yet: blowout risk, matchups with specific defenders, coaching changes."
             )
 
         inj_ = PR["injuries"]
@@ -1265,6 +1358,8 @@ with tab_props:
             notes_ = []
             if prow["MIN_BOOST"] > 0.5:
                 notes_.append(f"+{prow['MIN_BOOST']:.1f} projected minutes with {prow['TEAMMATES_OUT']} out")
+            if prow.get("USG_SHARE_OUT", 0) >= 0.05:
+                notes_.append(f"{prow['USG_SHARE_OUT']:.0%} of the healthy rotation's usage is out")
             if prow["STATUS"]:
                 notes_.append(f"listed **{prow['STATUS']}** ({prow['REASON']})")
             if abs(prow[f"OPP_F_{stat_}"] - 1) >= 0.05:
@@ -2693,6 +2788,11 @@ Not in the model yet: who has the ball, timeouts and fouls. Those matter most in
 | **Back-to-back** | Playing on consecutive nights. Tired legs: usually a small disadvantage. |
 | **Walk-forward test** | Each past game is predicted using only games played before it, the honest way to measure a model. |
 | **Prior** | The starting value for a model weight, from basketball common sense. Data moves it away from there. |
+| **Game Score** | One-number summary of a box score (John Hollinger): points plus rebounds, assists, steals, blocks, minus misses, turnovers, fouls. About 10 is average, 20+ is great. |
+| **Players out** | Each missing regular counts as his Game Score above a replacement-level player's in the same minutes. A star out is worth several points. |
+| **Usage** | Possessions a player finishes: shots + 0.44 x free throw attempts + turnovers. When a high-usage player sits, someone else has to take those shots. |
+| **Season outlook** | The rest of the schedule simulated 10,000 times with the prediction model. Projected wins are the average; playoff odds are the share of simulations a team gets in. |
+| **Play-in** | Seeds 7-10 in each conference. 7 vs 8 (winner is the 7 seed), 9 vs 10, then the 7/8 loser plays the 9/10 winner for the 8 seed. |
 
 **Props**
 

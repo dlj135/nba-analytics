@@ -84,10 +84,12 @@ it can be is. It's also a learning project: Python, data, SQL, automation, homel
 | `projections.py` | Player prop projections (PTS/REB/AST/3PM): minutes x rate x opponent x pace x home, over/under chances from the real shape of past misses, walk-forward backtest, grading vs. sportsbook lines. `python projections.py` prints the track record. |
 | `injuries.py` | Reads the NBA's official injury report PDF (pdfplumber). `python injuries.py` prints the newest one. |
 | `odds.py` | Sportsbook lines from The Odds API (free key in `.env`, never committed). Credit-budgeted. |
+| `availability.py` | Who's missing: past absences of regulars + the injury report, valued by Game Score above replacement. Feeds predictions and props. |
+| `season.py` | Season outlook: simulates the rest of the schedule 10,000x → projected records, playoff and play-in odds. `python season.py` prints it. |
 | `predict.py` | Pregame predictions: win chance (logistic) + projected margin (linear), with common-sense priors; walk-forward backtest. `python predict.py` prints the track record. |
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow. |
 | `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
-| `app.py` | Streamlit dashboard "NBA Lab": Home (results, standings, leaders, upcoming games), Predictions (track record, upcoming picks, projected scores, why), Props (player projections, model vs. lines, check a line, injury report),  Season (+comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game), Player (+card, game log), Compare, Glossary. |
+| `app.py` | Streamlit dashboard "NBA Lab": Home (results, standings, leaders, upcoming games), Predictions (track record, upcoming picks with who's out, projected scores, why, season outlook), Props (player projections, model vs. lines, check a line, injury report),  Season (+comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game), Player (+card, game log), Compare, Glossary. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `ruff.toml` | Formatter + linter settings (`ruff format .`, `ruff check .`). |
 | `notebooks/` | One-question investigations (Celtics case studies). |
@@ -106,6 +108,9 @@ servers, so collection runs from a home or work machine, never a cloud host.
 - **App:** 14 tabs (new: Props), any team, any season, player pages, exports, recaps, glossary,
   win probability (v1), Predictions, Home tab with standings / leaders / upcoming games,
   box scores and player game logs.
+- **Predictions v2 + season outlook (2026-12-18):** who's out is a model feature (61.3% vs 60.0% winners, small
+  sample); 10,000-season simulation for playoff odds. Props learn minutes share (~42%) and a usage bump
+  from past absences; extra prop markets within a daily credit budget.
 - **Props (Phase 4.8):** projections, injuries and lines all built. Projections tested on
   box scores rebuilt from play-by-play (2026-27): about as accurate as a season average on
   average, over/under chances well calibrated. Real test = vs. sportsbook lines, which

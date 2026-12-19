@@ -169,6 +169,13 @@ Saved so projections can be graded later against lines and results without hinds
 | `STATUS` | Injury report status at the time (blank = not listed) |
 | `made_at` | When it was made (the latest one before tip-off is the one graded) |
 
+### Files in `data/` besides the database
+| File | What it is |
+|---|---|
+| `winprob.json` | Win probability model weights (`winprob.py`) |
+| `props_model.json` | Props: miss shapes per stat, minutes share picked up when regulars sit (`absorb`), usage bump per stat (`usage_k`) |
+| `injury_sample.pdf` | A saved real injury report, for fixing the parser if the layout changes |
+
 ### `update_log`: every collector run
 `ran_at`, `season`, `rows_added`, `source` (which table). Shown in the app's sidebar.
 

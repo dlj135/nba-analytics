@@ -27,7 +27,8 @@ If I commit at work and forget to push, home can't see it. **Push before leaving
 | `python update.py --season 2024-25 --skip-pbp` | Past season without play-by-play (~2 min, no lineups) |
 | `python projections.py` | Prop projections track record (needs `player_games`) |
 | `python injuries.py` | Print the newest official injury report (sanity check) |
-| `python predict.py` | Game predictions track record |
+| `python predict.py` | Game predictions track record (with and without injuries) |
+| `python season.py` | Season outlook: projected standings + playoff odds |
 
 **Odds API key (optional):** make a file named `.env` in the project folder with one line,
 `ODDS_API_KEY=your_key`. It's in `.gitignore`, so `git add .` skips it. Check with

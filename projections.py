@@ -36,6 +36,7 @@ PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
 STATS = {"PTS": "Points", "REB": "Rebounds", "AST": "Assists", "FG3M": "Threes"}
 MAX_MIN_BOOST, MAX_MIN = 4.0, 38.0  # limits on extra minutes when teammates are out
+MIN_ABSORB = 0.42  # share of missing minutes the regular rotation picks up (learned: fit_absorb)
 DEFAULT_SPREAD = {"PTS": 1.35, "REB": 0.95, "AST": 0.95, "FG3M": 0.95}  # until a backtest sets them
 
 
@@ -86,6 +87,8 @@ def player_features(player_games):
     pg["GP_BEFORE"] = g.cumcount()
     cum_min = g["MIN"].transform(lambda x: x.shift(1).cumsum())
     l10_min = g["MIN"].transform(lambda x: x.shift(1).rolling(10, min_periods=1).sum())
+    pg["USG"] = pg["FGA"] + 0.44 * pg["FTA"] + pg["TOV"]  # possessions used (shots, trips to the line, turnovers)
+    pg["RATE_USG"] = g["USG"].transform(lambda x: x.shift(1).cumsum()) / cum_min.replace(0, np.nan)
     for s in STATS:
         cum = g[s].transform(lambda x: x.shift(1).cumsum())
         l10 = g[s].transform(lambda x: x.shift(1).rolling(10, min_periods=1).sum())
@@ -141,12 +144,85 @@ def prob_over(mean, line, stat, spread=None):
 # ---------- the honest test ----------
 
 
-def backtest(player_games, team_games, min_games=5, min_proj_min=12):
-    """Every player-game projected using only earlier games."""
+def absence_adjust(df, missing, usage_k=None, group=("GAME_ID", "TEAM_ABBREVIATION"), absorb=None):
+    """
+    Teammates out -> more minutes AND more shots for everyone else.
+
+    minutes  `absorb` (learned from past games, ~40%) of the missing minutes, shared out by
+             how much each player already plays (at most +4 each, never past 38). The rest
+             goes to deep-bench guys who aren't projected.
+    usage    the possessions the missing players would have used (shots, free throws,
+             turnovers) become a share of what the healthy rotation uses; each stat's rate
+             goes up by usage_k[stat] x that share. usage_k is learned from past games
+             (fit_usage), so it's whatever the data says, not a guess.
+    """
+    df = df.copy()
+    group = list(group)
+    df = df.merge(missing[["MISSING_MIN", "MISSING_USG"]], left_on=group, right_index=True, how="left")
+    df[["MISSING_MIN", "MISSING_USG"]] = df[["MISSING_MIN", "MISSING_USG"]].fillna(0)
+    active_min = df.groupby(group)["PROJ_MIN"].transform("sum")
+    active_usg = (df["RATE_USG"].fillna(0) * df["PROJ_MIN"]).groupby([df[c] for c in group]).transform("sum")
+    absorb = MIN_ABSORB if absorb is None else absorb
+    boost = (absorb * df["MISSING_MIN"] * df["PROJ_MIN"] / active_min.replace(0, np.nan)).fillna(0)
+    new_min = (df["PROJ_MIN"] + boost.clip(upper=MAX_MIN_BOOST)).clip(upper=np.maximum(df["PROJ_MIN"], MAX_MIN))
+    df["MIN_BOOST"] = new_min - df["PROJ_MIN"]
+    df["USG_SHARE_OUT"] = (df["MISSING_USG"] / active_usg.replace(0, np.nan)).fillna(0).clip(upper=0.6)
+    scale = new_min / df["PROJ_MIN"].replace(0, np.nan)
+    for s in STATS:
+        if f"PROJ_{s}" in df:
+            k = (usage_k or {}).get(s, 0.0)
+            df[f"PROJ_{s}"] = df[f"PROJ_{s}"] * scale.fillna(1) * (1 + k * df["USG_SHARE_OUT"])
+    df["PROJ_MIN"] = new_min
+    return df
+
+
+def fit_absorb(player_games, team_games, missing, before=None):
+    """Share of missing minutes the rotation actually picked up in past games (least squares)."""
+    df = apply_context(player_features(player_games), team_context(team_games))
+    df = df[df["MIN"] > 0].dropna(subset=["PROJ_MIN"])
+    df = df.merge(missing[["MISSING_MIN"]], left_on=["GAME_ID", "TEAM_ABBREVIATION"], right_index=True, how="left")
+    df["MISSING_MIN"] = df["MISSING_MIN"].fillna(0)
+    x = df["MISSING_MIN"] * df["PROJ_MIN"] / df.groupby(["GAME_ID", "TEAM_ABBREVIATION"])["PROJ_MIN"].transform("sum")
+    keep = (df["GP_BEFORE"] >= 5) & (df["PROJ_MIN"] >= 12) & (True if before is None else df["DATE"] < before)
+    X = np.c_[np.ones(keep.sum()), x[keep]]
+    coef = np.linalg.lstsq(X, (df["MIN"] - df["PROJ_MIN"])[keep], rcond=None)[0]
+    return float(np.clip(coef[1], 0, 0.85))
+
+
+def fit_usage(bt, base):
+    """
+    How much each stat rises per share of team usage that's out, from past games:
+    least squares on (actual - projection) against projection x share. Clipped to 0-1.5.
+    `base` = backtest rows with minutes already adjusted but no usage bump.
+    """
+    k = {}
+    sub = base[base["USG_SHARE_OUT"] > 0]
+    for s in STATS:
+        x = sub[f"PROJ_{s}"] * sub["USG_SHARE_OUT"]
+        k[s] = float(np.clip((x * (sub[s] - sub[f"PROJ_{s}"])).sum() / max((x * x).sum(), 1e-9), 0, 1.5))
+    return k
+
+
+def backtest(
+    player_games, team_games, min_games=5, min_proj_min=12, usage_k=None, absences=True, missing=None, absorb=None
+):
+    """
+    Every player-game projected using only earlier games. With absences=True, teammates
+    who sat that game (availability.py) shift minutes and usage, the way the injury report
+    does for upcoming games. usage_k=None means minutes only.
+    """
     pg = player_features(player_games)
     ctx = team_context(team_games)
     df = apply_context(pg, ctx)
-    df = df[(df["GP_BEFORE"] >= min_games) & (df["PROJ_MIN"] >= min_proj_min) & (df["MIN"] > 0)]
+    df = df[(df["MIN"] > 0)].dropna(subset=["PROJ_MIN"])
+    if absences:
+        import availability
+
+        if missing is None:
+            missing = availability.team_missing(availability.past_absences(player_games, team_games))
+        if len(missing):
+            df = absence_adjust(df, missing, usage_k, absorb=absorb)
+    df = df[(df["GP_BEFORE"] >= min_games) & (df["PROJ_MIN"] >= min_proj_min)]
     return df.dropna(subset=[f"PROJ_{s}" for s in STATS])
 
 
@@ -163,10 +239,18 @@ def train(player_games, team_games):
     """Fit the miss shapes on every past game and save them for the dashboard."""
     import json
 
-    bt = backtest(player_games, team_games)
+    import availability
+
+    missing = availability.team_missing(availability.past_absences(player_games, team_games))
+    absorb = fit_absorb(player_games, team_games, missing) if len(missing) else MIN_ABSORB
+    base = backtest(player_games, team_games, missing=missing, absorb=absorb)
+    usage_k = fit_usage(base, base) if "USG_SHARE_OUT" in base else {}
+    bt = backtest(player_games, team_games, usage_k=usage_k, missing=missing, absorb=absorb)
     spread = fit_spread(bt)
     (PROJECT_DIR / "data").mkdir(exist_ok=True)
-    (PROJECT_DIR / "data" / "props_model.json").write_text(json.dumps({"spread": spread, "games": len(bt)}))
+    (PROJECT_DIR / "data" / "props_model.json").write_text(
+        json.dumps({"spread": spread, "usage_k": usage_k, "absorb": absorb, "games": len(bt)})
+    )
     return spread
 
 
@@ -175,6 +259,20 @@ def load_spread():
 
     f = PROJECT_DIR / "data" / "props_model.json"
     return json.loads(f.read_text())["spread"] if f.exists() else None
+
+
+def load_usage_k():
+    import json
+
+    f = PROJECT_DIR / "data" / "props_model.json"
+    return json.loads(f.read_text()).get("usage_k", {}) if f.exists() else {}
+
+
+def load_absorb():
+    import json
+
+    f = PROJECT_DIR / "data" / "props_model.json"
+    return json.loads(f.read_text()).get("absorb", MIN_ABSORB) if f.exists() else MIN_ABSORB
 
 
 def summarize(bt, spread):
@@ -241,8 +339,7 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
     """
     Projections for every rotation player in upcoming `games` (from next_games()).
     injuries: rows from the newest injury report. Players listed Out or Doubtful are
-    dropped, and 85% of their usual minutes are shared out to healthy teammates in
-    proportion to the minutes those teammates already play (at most +4 each, 38 max).
+    dropped; their minutes and usage shift to healthy teammates (absence_adjust).
     """
     from injuries import plain  # local import keeps this module usable without pdfplumber
 
@@ -268,6 +365,7 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
         nxt[f"AVG_{s}"] = sg[s].mean()
         nxt[f"L10_{s}"] = sg[s].apply(lambda x: x.tail(10).mean())
     nxt["PROJ_MIN"] = 0.6 * nxt["MIN_L5"] + 0.4 * nxt["MIN_SEASON"]
+    nxt["RATE_USG"] = (sg["FGA"].sum() + 0.44 * sg["FTA"].sum() + sg["TOV"].sum()) / tot_min.replace(0, np.nan)
     roster = roster.merge(nxt, left_on="PLAYER_ID", right_index=True)
 
     roster["STATUS"], roster["REASON"] = "", ""
@@ -281,7 +379,16 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
         roster["STATUS"] = key.map(inj["status"]).fillna("")
         roster["REASON"] = key.map(inj["reason"]).fillna("")
 
-    rows = []
+    # share of his team's last 5 games each player played
+    last5 = (
+        season[["GAME_ID", "TEAM_ABBREVIATION", "DATE"]]
+        .drop_duplicates("GAME_ID")
+        .sort_values("DATE")
+        .groupby("TEAM_ABBREVIATION")
+        .tail(5)
+    )
+    recent_share = (season[season["GAME_ID"].isin(last5["GAME_ID"])].groupby("PLAYER_ID").size() / 5).clip(upper=1.0)
+    rows, missing_rows = [], []
     for gm in games.itertuples():
         for team, opp, is_home in [(gm.HOME_TEAM, gm.AWAY_TEAM, True), (gm.AWAY_TEAM, gm.HOME_TEAM, False)]:
             r = roster[roster["TEAM_ABBREVIATION"] == team]
@@ -290,16 +397,17 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
             out = r["STATUS"].isin(["Out", "Doubtful"])
             regulars_out = r[out & (r["MIN_L5"] >= 10)]
             active = r[~out].copy()
-            missing = regulars_out["PROJ_MIN"].sum()
-            active["MIN_BOOST"] = 0.0
-            if missing > 0 and active["PROJ_MIN"].sum() > 0:
-                share = active["PROJ_MIN"] / active["PROJ_MIN"].sum()
-                # stars are already near their ceiling, so nobody gains more than 4 minutes or
-                # goes past 38; leftover minutes go to guys outside this list (deep bench)
-                boost = (0.85 * missing * share).clip(upper=MAX_MIN_BOOST)
-                new_min = (active["PROJ_MIN"] + boost).clip(upper=np.maximum(active["PROJ_MIN"], MAX_MIN))
-                active["MIN_BOOST"] = new_min - active["PROJ_MIN"]
-                active["PROJ_MIN"] = new_min
+            # only minutes teammates aren't already absorbing: a player out for a while has
+            # few recent games, so most of his minutes are already in everyone's L5 numbers
+            recent = regulars_out["PLAYER_ID"].map(recent_share).fillna(1.0)
+            missing_rows.append(
+                {
+                    "GAME_ID": gm.GAME_ID,
+                    "TEAM_ABBREVIATION": team,
+                    "MISSING_MIN": (regulars_out["PROJ_MIN"] * recent).sum(),
+                    "MISSING_USG": (regulars_out["RATE_USG"].fillna(0) * regulars_out["PROJ_MIN"] * recent).sum(),
+                }
+            )
             active = active.assign(
                 OPP=opp,
                 HOME=is_home,
@@ -329,6 +437,9 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
         df[f"OPP_F_{s}"] = _soft(df["OPP"].map(allow[f"O_{s}"]) / league[s])
         df[f"PROJ_{s}"] = df["PROJ_MIN"] * df[f"RATE_{s}"] * df[f"OPP_F_{s}"] * pace_f * home
     df["PACE_F"] = pace_f
+    df = df.drop(columns=["MIN_BOOST"], errors="ignore")
+    missing = pd.DataFrame(missing_rows).set_index(["GAME_ID", "TEAM_ABBREVIATION"])
+    df = absence_adjust(df, missing, load_usage_k(), absorb=load_absorb())
     return df[df["PROJ_MIN"] >= 8].sort_values("PROJ_PTS", ascending=False).reset_index(drop=True)
 
 
@@ -421,7 +532,37 @@ if __name__ == "__main__":
         raise SystemExit("No player_games table yet. Run `python update.py` first.") from err
     tg = pd.read_sql("SELECT * FROM team_games", conn)
     conn.close()
-    bt = backtest(pg, tg).sort_values("DATE")
+    # teammates out, tested honestly: learn on the first half of games, check on the second
+    import availability
+
+    missing = availability.team_missing(availability.past_absences(pg, tg))
+    plain_bt = backtest(pg, tg, absences=False).sort_values("DATE")
+    cut = plain_bt["DATE"].iloc[len(plain_bt) // 2]
+    absorb_early = fit_absorb(pg, tg, missing, before=cut)
+    base = backtest(pg, tg, missing=missing, absorb=absorb_early)
+    k_early = fit_usage(base[base["DATE"] < cut], base[base["DATE"] < cut])
+    adj = backtest(pg, tg, usage_k=k_early, missing=missing, absorb=absorb_early)
+    late = adj[(adj["DATE"] >= cut) & (adj["USG_SHARE_OUT"] > 0.05)]
+    keys = late.set_index(["GAME_ID", "PLAYER_ID"]).index
+    pb = plain_bt[plain_bt.set_index(["GAME_ID", "PLAYER_ID"]).index.isin(keys)]
+    print(
+        f"Teammates out (learned before {cut.date()}): rotation picks up {absorb_early:.0%} of missing minutes; "
+        "extra per-minute production: " + ", ".join(f"{STATS[s].lower()} +{v:.2f}" for s, v in k_early.items())
+    )
+    print(f"  {len(late):,} later player-games with a regular teammate out. Average miss:")
+    for s in STATS:
+        print(
+            f"    {STATS[s]:<9} ignoring who sat {(pb[s] - pb[f'PROJ_{s}']).abs().mean():.3f}   "
+            f"adjusted {(late[s] - late[f'PROJ_{s}']).abs().mean():.3f}"
+        )
+    print(
+        f"    Minutes   ignoring who sat {(pb['MIN'] - pb['PROJ_MIN']).abs().mean():.2f}   "
+        f"adjusted {(late['MIN'] - late['PROJ_MIN']).abs().mean():.2f}"
+    )
+    print()
+    absorb = fit_absorb(pg, tg, missing)
+    full = backtest(pg, tg, missing=missing, absorb=absorb)
+    bt = backtest(pg, tg, usage_k=fit_usage(full, full), missing=missing, absorb=absorb).sort_values("DATE")
     # honest split: learn the miss shape on the first half, grade on the second half
     half = bt["DATE"].iloc[len(bt) // 2]
     early, late = bt[bt["DATE"] < half], bt[bt["DATE"] >= half]
