@@ -41,6 +41,7 @@ FILE_TIMES = forget_old_code()
 import ask
 import availability
 import awards
+import contracts
 import db
 import fantasy
 import predict
@@ -1057,6 +1058,7 @@ PAGES = {
         ("props", "Props"),
         ("race", "Playoff race"),
         ("awards", "Awards"),
+        ("salaries", "Salaries"),
         ("fantasy", "Fantasy"),
     ],
     "Teams": [
@@ -1280,6 +1282,8 @@ if PAGE in TEAM_PAGES:
         )
 elif "team" in st.query_params:
     del st.query_params["team"]
+
+SALARY_CREDIT = "Salaries: [Basketball-Reference](https://www.basketball-reference.com/contracts/)."
 
 # ---------- Predictions ----------
 if PAGE == "pred":
@@ -3376,6 +3380,32 @@ if PAGE == "player":
                 help="Points per shot attempt, counting free throws. League average is around 57-58%.",
             )
 
+        deal_ = db.contracts()
+        covered_ = len(deal_) and (deal_["SEASON_ID"] == db.season_id(season)).any()
+        deal_ = (
+            deal_[(deal_["PLAYER_ID"] == pid) & (deal_["SEASON_ID"] >= db.season_id(season))] if len(deal_) else deal_
+        )
+        if len(deal_):
+            st.markdown("**Contract**")
+            deal_ = deal_.sort_values(["SEASON_ID", "SALARY"], ascending=[True, False])
+            st.html(
+                ui.grid(
+                    [
+                        ui.stat_card(
+                            db.season_from_id(r.SEASON_ID),
+                            ui.money(r.SALARY),
+                            f"{r.TEAM_ABBREVIATION} · {r.OPTION} option" if r.OPTION else r.TEAM_ABBREVIATION,
+                        )
+                        for r in deal_.itertuples()
+                    ],
+                    "small",
+                )
+            )
+            two_ = deal_["SEASON_ID"].duplicated().any()
+            st.caption(SALARY_CREDIT + (" Two teams in one season: an old team still owes money." if two_ else ""))
+        elif covered_:
+            st.caption("No contract listed. That's common for two-way and very short deals.")
+
         with st.expander("Shareable player card"):
             st.caption(
                 "One image with the shot chart, key numbers and zones vs. the league. "
@@ -3982,6 +4012,119 @@ if PAGE == "awards":
             st.dataframe(load_awards_test(), hide_index=True, width="stretch")
 
 
+# ---------- Salaries ----------
+if PAGE == "salaries":
+    st.markdown(f"### Salaries, {season}")
+    deals_ = db.contracts()
+    now_ = deals_[deals_["SEASON_ID"] == db.season_id(season)] if len(deals_) else deals_
+    if deals_.empty:
+        st.info("No salaries collected yet. The next `python update.py` grabs them.")
+    elif now_.empty:
+        first_ = db.season_from_id(deals_["SEASON_ID"].min())
+        st.info(f"No salaries for {season}: the source only lists current contracts, so they start in {first_}.")
+    else:
+        st.caption(
+            f"What every team is paying, and who's signed for how long. {SALARY_CREDIT} "
+            f"Pulled {short_date(now_['PULLED_AT'].max())}, refreshed weekly."
+        )
+        pay_ = contracts.payroll(deals_, season)
+        lines_ = contracts.CAP_LINES.get(season, {})
+        fig = go.Figure(
+            go.Bar(
+                x=pay_["PAYROLL"] / 1e6,
+                y=pay_.index,
+                orientation="h",
+                marker_color=BLUE,
+                showlegend=False,
+                customdata=pay_["STATUS"] if lines_ else [""] * len(pay_),
+                hovertemplate="<b>%{y}</b> $%{x:.1f}M<br>%{customdata}<extra></extra>",
+            )
+        )
+        looks_ = [("dot", INK), ("solid", GOLD), ("dash", RED), ("solid", RED)]
+        for (name_, line_), (dash_, color_) in zip(lines_.items(), looks_):
+            fig.add_trace(
+                go.Scatter(
+                    x=[line_ / 1e6] * 2,
+                    y=[pay_.index[0], pay_.index[-1]],
+                    mode="lines",
+                    name=f"{name_} {ui.money(line_)}",
+                    line=dict(color=color_, dash=dash_, width=2),
+                    hoverinfo="skip",
+                )
+            )
+        fig.update_layout(
+            height=760,
+            title="Team payrolls",
+            xaxis=dict(
+                title="Millions of dollars",
+                tickprefix="$",
+                ticksuffix="M",
+                range=[0, max([pay_["PAYROLL"].max(), *lines_.values()]) / 1e6 * 1.04],  # room for the last line
+            ),
+            yaxis=dict(autorange="reversed", dtick=1),
+            legend=dict(orientation="h", y=-0.1, x=0),
+        )
+        show(fig, "payrolls")
+
+        if lines_:
+            st.markdown("#### Room under the cap")
+            st.caption(
+                "The cap minus the payroll above. An estimate: real cap space also counts things this source doesn't list, "
+                "like money held for a team's own free agents. Most teams are over, which the rules allow for "
+                "keeping their own players."
+            )
+            st.dataframe(
+                pd.DataFrame(
+                    {
+                        "Team": [TEAMS[t][1] if t in TEAMS else t for t in pay_.index],
+                        "Payroll": pay_["PAYROLL"] / 1e6,
+                        "Room": pay_["ROOM"] / 1e6,
+                        "Where they stand": pay_["STATUS"],
+                        "Paid players": pay_["PLAYERS"],
+                    }
+                ).sort_values("Room", ascending=False),
+                hide_index=True,
+                width="stretch",
+                column_config={c: st.column_config.NumberColumn(format="$%.1fM") for c in ["Payroll", "Room"]},
+            )
+
+        st.markdown("#### Player contracts")
+        pick_col, _ = st.columns([2, 3])
+        with pick_col:
+            only_ = team_filter("salary_team")
+        ahead_ = deals_[deals_["SEASON_ID"] >= db.season_id(season)].sort_values("SEASON_ID")
+        rest_ = ahead_.groupby(["BREF_ID", "TEAM_ABBREVIATION"]).agg(
+            YEARS=("SEASON_ID", "nunique"),
+            LAST=("SEASON_ID", "last"),
+            OPTION=("OPTION", "last"),
+            TOTAL=("SALARY", "sum"),
+        )
+        list_ = now_.drop(columns="OPTION").merge(rest_, on=["BREF_ID", "TEAM_ABBREVIATION"])
+        if only_:
+            list_ = list_[list_["TEAM_ABBREVIATION"] == only_]
+        list_ = list_.sort_values("SALARY", ascending=False)
+        st.dataframe(
+            pd.DataFrame(
+                {
+                    "Player": list_["PLAYER_NAME"],
+                    "Team": list_["TEAM_ABBREVIATION"],
+                    "Salary": list_["SALARY"] / 1e6,
+                    "Years left": list_["YEARS"],
+                    "Through": list_["LAST"].map(db.season_from_id),
+                    "Last year is": [f"{o} option" if o else "" for o in list_["OPTION"]],
+                    "Total left": list_["TOTAL"] / 1e6,
+                }
+            ),
+            hide_index=True,
+            width="stretch",
+            column_config={c: st.column_config.NumberColumn(format="$%.1fM") for c in ["Salary", "Total left"]},
+        )
+        st.caption(
+            "Years left counts this season. A player listed with two teams is still owed money by the old one. "
+            "Players on two-way or very short deals may be missing."
+        )
+
+
 # ---------- Ask a question ----------
 @st.cache_data(show_spinner=False, max_entries=200)
 def answer(question, season, stamp):
@@ -4182,6 +4325,17 @@ Not in the model yet: who has the ball, timeouts and fouls. Those matter most in
 | **Next 7 days** | Projected points per game (70% season average, 30% last 5 games) x games that week x how much those opponents allow. The 70/30 mix had the smallest miss on two full past seasons. |
 | **9 categories** | For leagues scored by category. Each number is how far above a typical rostered player someone is (standard deviations). |
 
+**Salaries**
+
+| Term | Meaning |
+|---|---|
+| **Payroll** | Every salary a team is paying this season, added up, including players it let go but still owes. |
+| **Salary cap** | The league's limit on team pay. It's "soft": teams can go over it to keep their own players, and in a few other ways. |
+| **Room under the cap** | Cap minus payroll. An estimate: real cap space also counts money held for a team's own free agents. |
+| **Luxury tax** | The line where a team starts paying extra to the league for its payroll. |
+| **First / second apron** | Two lines above the tax. Past each one, a team loses more ways to trade for and sign players. |
+| **Player / team option** | A last contract year that the player, or the team, can choose to keep or drop. |
+
 **Matchups**
 
 | Term | Meaning |
@@ -4195,5 +4349,5 @@ Not in the model yet: who has the ball, timeouts and fouls. Those matter most in
 - **Forking paths:** slice the data enough ways and something will always look weird. The more filters you stack, the more skeptical to be.
 - **Makes-only data** (like assists) only tells half the story. Look at every shot when you can.
 
-Data: NBA.com stats via `nba_api`. Regular season only.
+Data: NBA.com stats via `nba_api`. Regular season only. Salaries: Basketball-Reference.
 """)

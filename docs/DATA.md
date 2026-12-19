@@ -5,7 +5,7 @@ rebuildable), so on a new computer run `python update.py` to recreate it.
 
 Most data comes from NBA.com's stats site through [`nba_api`](https://github.com/swar/nba_api)
 (regular season only). Injuries come from the league's official injury report; lines from
-The Odds API (optional).
+The Odds API (optional). Salaries come from Basketball-Reference.
 
 ## Season codes
 
@@ -205,6 +205,21 @@ How the app learns from itself: picks are frozen when they're made, then graded 
 `TEAM`, `Conf`, `W`, `L`, `Proj W`, `Playoffs`, `Top 6`, `Play-in`, `1 seed`, `made_at`, `SEASON_ID`.
 Feeds the "outlook over time" chart.
 
+### `contracts`: salaries by season (pulled at most once a week)
+One row per player, team and season, from this season on. Source: Basketball-Reference's 30 team contract pages.
+
+| Column | Meaning |
+|---|---|
+| `BREF_ID`, `PLAYER_NAME` | Who, on Basketball-Reference |
+| `PLAYER_ID` | The same player on NBA.com, matched by name (empty if no sure match) |
+| `TEAM_ABBREVIATION` | Who pays. A player with two teams is still owed money by the old one |
+| `SEASON_ID`, `SALARY` | Which season, and dollars |
+| `OPTION` | `Player` or `Team` if that year is an option, else blank |
+| `PULLED_AT` | When it was pulled |
+
+**Updates:** this season and later are replaced, finished seasons are kept. Every team has to add up to its page's own
+total or nothing is saved. **Not in it:** most two-way and very short deals, cap holds, past seasons.
+
 ### `api_usage`: Odds API credits left after each pull
 `checked_at`, `credits_left`. The sidebar shows credits left and the daily pace.
 
@@ -233,5 +248,6 @@ Feeds the "outlook over time" chart.
 | Games missed | `availability.py` | Team games since a player's first one that he didn't play in |
 | Clutch | `metrics.py` | Last 5 min of 4th/OT, score within 5 |
 | League ranks, percentiles | `app.py` | Computed from the tables above |
+| Payroll, room under the cap | `contracts.py` | This season's salaries added up per team; cap minus payroll |
 | Fantasy points, 9-category values | `fantasy.py` | Box scores x a scoring format. Standard matches NBA.com's own `FANTASY_PTS`. |
 | Win probability | `winprob.py` | Logistic regression on lead, time left, home court, pregame strength. Saved to `data/winprob.json` (rebuildable) |
