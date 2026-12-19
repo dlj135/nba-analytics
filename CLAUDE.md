@@ -146,7 +146,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `injuries.py` | Reads the NBA's official injury report PDF (pdfplumber). `python injuries.py` prints the newest one. |
 | `odds.py` | Sportsbook lines from The Odds API (free key in `.env`, never committed). Credit-budgeted. |
 | `availability.py` | Who's missing: past absences of regulars + the injury report, valued by Game Score above replacement. Feeds predictions and props. `games_missed()` = a team's record with and without each player. |
-| `season.py` | Season outlook: simulates the rest of the schedule 10,000x → projected records, playoff and play-in odds. `python season.py` prints it. |
+| `season.py` | Season outlook: simulates the rest of the schedule 10,000x → projected records, playoff and play-in odds with the real tiebreakers, draft lottery odds. `python season.py` prints it. |
 | `predict.py` | Pregame predictions: win chance (logistic) + projected margin (linear), with common-sense priors; walk-forward backtest. `python predict.py` prints the track record. |
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow, season Four Factors, luck. |
 | `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |

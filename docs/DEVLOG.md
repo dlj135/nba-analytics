@@ -5,6 +5,20 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: real tiebreakers and the new draft lottery
+
+**Built:** the season outlook breaks ties like the NBA does instead of flipping a coin, and the Playoff race page shows draft lottery odds.
+
+**Tiebreakers:** head-to-head, division winner, division record, conference record, starting over whenever a bigger tie is partly broken.
+Checked on the real final standings of nine seasons: 268 of 270 seeds right, 41 of 42 ties. The miss (Boston and Milwaukee, 2022) needed
+the record against playoff teams, which the simulation leaves out.
+
+**Lottery:** the rules changed for the 2027 draft: 16 teams, all 16 picks drawn, 2 balls for the three worst records, 3 for the other
+teams outside the play-in, 2 for seeds 9 and 10, 1 for losing the 7/8 game. The draw matches the NBA's published odds. Rules from before
+2027 aren't built, so past seasons don't show a lottery.
+
+---
+
 ## 2026-12-19: shot heat map
 
 **Built:** Shots, Player pages and Defense can switch from dots to a heat map. A bigger hexagon means more shots from that spot. Green

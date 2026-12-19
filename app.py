@@ -2081,8 +2081,25 @@ if PAGE == "race":
             )
         st.caption(
             "Range = middle 80% of simulated win totals. Playoffs includes getting in through the play-in. "
-            "Ties are coin flips (no head-to-head tiebreakers yet)."
+            "Ties are broken like the NBA does: head-to-head, division winner, then division and conference record."
         )
+        if "No. 1 pick" in out_:
+            st.markdown("#### Draft lottery")
+            lot_ = out_[out_["In the lottery"] >= 0.01].sort_values("No. 1 pick", ascending=False)
+            lot_.insert(0, "Record", lot_["W"].astype(int).astype(str) + "-" + lot_["L"].astype(int).astype(str))
+            st.dataframe(
+                lot_[["Record", "Proj W", *season_sim.LOTTERY]]
+                .style.format({"Proj W": "{:.1f}", **dict.fromkeys(season_sim.LOTTERY, "{:.0%}")})
+                .background_gradient(subset=["No. 1 pick"], cmap=ui.GOOD, vmin=0, vmax=0.1),
+                width="stretch",
+                height=min(38 + 35 * len(lot_), 560),
+            )
+            st.caption(
+                "New rules this year: 16 teams, and the three worst records get fewer balls than the teams just above them, "
+                "so losing more doesn't help ([how it works](https://www.nba.com/news/nba-draft-lottery-explainer)). These are "
+                "each team's own picks: traded picks aren't counted, and neither is the limit on picking first two years in "
+                "a row or top five three years in a row."
+            )
         st.markdown("#### One team's outlook")
         pick_col, _ = st.columns([2, 3])
         with pick_col:

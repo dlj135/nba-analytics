@@ -36,6 +36,7 @@ paths:
 - League ranks for players: `metrics.player_ranks()` (70% of team games, like NBA.com). Use it instead of making another cutoff.
 - To pick a season by game ID, use `BETWEEN ? AND ?` with `db.game_range(season)`. `LIKE '00226%'` can't use the index and reads every row.
 - Avoid `iterrows()` on play-by-play (`itertuples()` is many times faster).
+- The draft lottery changed for the 2027 draft ("3-2-1", through 2029): see `season.draw_lottery()`. Older articles describe the 14-team version.
 - Prospect sources checked 2026-12-19: NBADraft.net and The Draft Model ban automated collection, Barttorvik's robots.txt blocks its data files, Tankathon's singles out AI tools. Don't use them.
 - Comparing players across eras: scale Game Score to the league's rate that season. It went from 0.30 a minute in 1996-97 to 0.39 in 2025-26.
 - Salaries come from Basketball-Reference's 30 team pages, not its one all-players page: that one shows the combined amount on both rows when two teams pay a player, so payrolls double count.
