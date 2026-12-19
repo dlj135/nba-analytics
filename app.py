@@ -460,6 +460,16 @@ def standings(ag, ratings):
     return pd.concat(out)
 
 
+def friendly_day(d):
+    """Tonight / Tomorrow / Sun Dec 20: how people talk about game days."""
+    today = date.today()
+    if d == today:
+        return "Tonight"
+    if (d - today).days == 1:
+        return "Tomorrow"
+    return f"{d:%a %b} {d.day}"
+
+
 def per_game(pg):
     """Per-game averages from box score lines."""
     g = (
@@ -993,14 +1003,16 @@ if PAGE == "pred":
     if up is None or len(up) == 0:
         st.info("No upcoming games yet. Run `python update.py`: it now pulls the schedule.")
     else:
-        days = sorted(up["DATE"].dt.date.unique())
-        pick_days = (
-            st.select_slider("Days ahead", options=list(range(1, min(7, len(days)) + 1)), value=1)
+        days = sorted(up["DATE"].dt.date.unique())[:7]
+        day_label = {d: friendly_day(d) for d in days}
+        pick_day = (
+            st.segmented_control(
+                "Day", days, default=days[0], format_func=day_label.get, key="pred_day", label_visibility="collapsed"
+            )
             if len(days) > 1
-            else 1
-        )
-        show_days = days[:pick_days]
-        view_ = up[up["DATE"].dt.date.isin(show_days)].copy()
+            else days[0]
+        ) or days[0]
+        view_ = up[up["DATE"].dt.date == pick_day].copy()
 
         def row_(r):
             fav_home = r["P_HOME"] >= 0.5
@@ -1020,7 +1032,6 @@ if PAGE == "pred":
                 if out_ and val_ >= 3:
                     notes.append(f"{t_} without {out_}")
             return {
-                "Date": r["DATE"].strftime("%a %b %d"),
                 "Tip": r["TIP"],
                 "Matchup": f"{r['AWAY_TEAM']} @ {r['HOME_TEAM']}",
                 "Pick": fav,
@@ -1428,7 +1439,13 @@ if PAGE == "props":
             c1, c2, c3 = st.columns([2, 1, 1])
             gpick = c1.selectbox("Game", list(labels_), key=f"props_game_{team}")
             stat_ = c2.selectbox("Stat", list(STAT_LABEL), format_func=STAT_LABEL.get, key="props_stat")
-            min_min = c3.slider("Min. projected minutes", 8, 30, 18, key="props_min")
+            c3.write("")  # line the switch up with the dropdowns
+            bench_ = c3.toggle(
+                "Show bench players",
+                key="props_bench",
+                help="Off: only players projected for 15+ minutes. Deep-bench projections are mostly noise.",
+            )
+            min_min = 8 if bench_ else 15
             view = up_ if labels_[gpick] is None else up_[up_["GAME_ID"] == labels_[gpick]]
             view = view[view["PROJ_MIN"] >= min_min].sort_values(f"PROJ_{stat_}", ascending=False)
 

@@ -5,6 +5,15 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Friendlier controls
+
+- Games & picks: the "Days ahead" slider is now day buttons (Tonight · Tomorrow · Sun Dec 20 ...).
+  The table shows one day at a time, so the Date column is gone.
+- Props: the "Min. projected minutes" slider is gone. Deep-bench players (under 15 projected
+  minutes, mostly noise) are hidden by default; a "Show bench players" switch brings them back.
+
+---
+
 ## 2026-12-18: Props open on your team's game
 
 The sidebar team now drives Props: it opens on that team's next game (their players plus the
