@@ -5,6 +5,26 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: a second opinion from Codex
+
+**Built:** `codex_review.py`. Claude does the work and asks OpenAI's Codex to review risky changes, on the free ChatGPT plan. Both
+sides are saved to a chat file on the computer. Two rounds at most, then a person decides.
+
+**Keeping it locked in:** Codex gets a copy of the project without `.env` or `data/`, and a sandbox that can't read anything
+else, write, or go online. The script tests that lock before every message and sends nothing if it fails.
+
+**What bit me:** the first review came back "I can't access the files". Windows had handed over the short folder name
+(`COMPUT~1`), which PowerShell can't open inside the sandbox. The lock test missed it because it used a different shell. Now it
+uses the same one as Codex.
+
+**The trial:** it reviewed the salaries change. One real bug (a failed save can wipe the old salaries), two claims that testing
+proved wrong, and one non-problem. In round two it took back both wrong claims and improved the planned fix. Worth keeping for risky
+changes, as long as every claim is tested.
+
+**Free plan:** one small model (GPT-6 Luna), and an allowance that resets about every 30 days. Not tried on the Mac yet.
+
+---
+
 ## 2026-12-19: salaries and contracts
 
 **Built:** a Salaries page (every payroll against the cap, tax and aprons, room under the cap, every player's contract) and a

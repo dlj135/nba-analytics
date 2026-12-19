@@ -35,6 +35,7 @@ If I commit at work and forget to push, home can't see it. **Push before leaving
 | `python fantasy.py` | Test behind the fantasy projection |
 | `python projections.py` | Prop projections track record (needs `player_games`) |
 | `python injuries.py` | Print the newest official injury report (sanity check) |
+| `python codex_review.py "question"` | Ask Codex to review the changes since `main` (`--reply` answers back) |
 | `python contracts.py` | Counts from the saved contracts, and any name it couldn't match |
 | `python predict.py` | Game predictions track record (with and without injuries) |
 | `python season.py` | Season outlook: projected standings + playoff odds |
