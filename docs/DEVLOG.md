@@ -5,6 +5,15 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: research: back-to-backs
+
+**Question:** does the second night hurt? (`notebooks/back_to_backs.ipynb`)
+
+**Answer:** yes, about 2.6 points a game (give or take 1) when the other team is rested, about the same at home and on the road. Each game is
+compared with what the two teams' strength and home court say, because back-to-backs aren't spread evenly.
+
+---
+
 ## 2026-12-19: research: Boston against good and bad teams
 
 **Question:** does Boston struggle with good teams more than others do? (`notebooks/good_vs_bad_teams.ipynb`)
