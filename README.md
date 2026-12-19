@@ -62,6 +62,7 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 | `update.py` | **The collector.** Pulls games, shots, play-by-play, Synergy play types and who-guarded-whom matchups for all 30 teams into `data/nba.db`. Safe to run anytime: it only adds what's new. `--season 2025-26` backfills a past season. |
 | `db.py` | Reads from the database one team / season / player at a time, so the app stays fast as the data grows. |
 | `app.py` | **The dashboard.** NBA Lab, run with `streamlit run app.py`. |
+| `ui.py` | The look: cards, rows, table colors, column names. |
 | `predict.py` | Pregame predictions. `python predict.py` prints how often it's been right. |
 | `availability.py` | Who's missing each game, and how much it matters. |
 | `season.py` | Season outlook. `python season.py` prints projected standings and playoff odds. |
