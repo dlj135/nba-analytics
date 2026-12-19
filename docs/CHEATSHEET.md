@@ -44,6 +44,8 @@ If I commit at work and forget to push, home can't see it. **Push before leaving
 | `python predict.py` | Game predictions track record (with and without injuries) |
 | `python season.py` | Season outlook: projected standings + playoff odds |
 
+**College stats key (optional):** the same `.env` file, with `CBBD_API_KEY=your_key` (free, from collegebasketballdata.com/key).
+
 **Odds API key (optional):** make a file named `.env` in the project folder with one line,
 `ODDS_API_KEY=your_key`. Optional second line: `ODDS_DAILY_MAX=15` to cap the extra prop markets.
 It's in `.gitignore`, so `git add .` skips it. Check with
