@@ -1,7 +1,8 @@
 """
-update_test.py - checks that a failed save in update.py can't lose the salaries already saved.
+update_test.py - checks that a failed save in update.py can't lose the rows already saved.
 
-Runs the real salaries step on a temporary database with made-up salaries. Never opens data/nba.db or goes online.
+Covers every step that deletes old rows before writing new ones. Runs the real steps on a temporary database with
+made-up rows. Never opens data/nba.db or goes online.
 
 Run it:    python update_test.py
 """
@@ -19,76 +20,122 @@ import contracts
 import injuries
 import update
 
-SEASON = update.season_id(update.CURRENT_SEASON)
+NOW = update.season_id(update.CURRENT_SEASON)
+LAST = "22025"
+STEPS = ["schedule", "roles", "play_types", "matchups", "contracts", "injuries"]  # injuries: a later step that saves
+SEASON_TABLES = ["schedule", "player_roles", "play_types", "matchups"]
+TABLES = ["players", "contracts", *SEASON_TABLES]
 
 
-def salaries(*amounts):
-    return pd.DataFrame(
-        {
-            "BREF_ID": [f"player{i}" for i in range(len(amounts))],
-            "PLAYER_NAME": [f"Player {i}" for i in range(len(amounts))],
-            "TEAM_ABBREVIATION": "BOS",
-            "SEASON_ID": SEASON,
-            "SALARY": pd.Series(amounts, dtype=object),
-            "OPTION": "",
-        }
-    )
+def rows(table, *values, season=NOW):
+    """Made-up rows with the columns the steps need, plus VALUE to tell old from new."""
+    n = range(len(values))
+    df = pd.DataFrame({"VALUE": pd.Series(values, dtype=object)})
+    if table == "players":
+        return df.assign(
+            PERSON_ID=list(n), PLAYER_FIRST_NAME="Player", PLAYER_LAST_NAME=[str(i) for i in n], TO_YEAR="2026"
+        )
+    df["SEASON_ID"] = season
+    if table == "matchups":
+        df["DEF_TEAM"] = "BOS"
+    if table == "contracts":
+        df = df.assign(BREF_ID=[f"player{i}" for i in n], PLAYER_NAME=[f"Player {i}" for i in n])
+    return df
 
 
-class SalariesStep(unittest.TestCase):
+class FailedSaves(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "test.db"
-        with closing(sqlite3.connect(self.path)) as conn:
-            people = {"PERSON_ID": [1], "PLAYER_FIRST_NAME": ["Player"], "PLAYER_LAST_NAME": ["0"], "TO_YEAR": ["2026"]}
-            pd.DataFrame(people).to_sql("players", conn, index=False)
-            old = salaries(100, 200).assign(PLAYER_ID=1, PULLED_AT="2026-01-01T00:00:00")  # old enough to pull again
-            old.to_sql("contracts", conn, index=False)
 
-    def run_update(self, new):
-        """The salaries step, then the injuries step, which saves its work on the same connection."""
-        real_step = update.step
+    def save_old(self, old_layout=False):
+        """Values 1 and 2 are this season's rows. 0 is last season's, which no run should touch."""
+        self.path.unlink(missing_ok=True)
+        with closing(sqlite3.connect(self.path)) as conn:
+            for table in TABLES:
+                df = rows(table, 1, 2)
+                if table != "players":
+                    df = pd.concat([rows(table, 0, season=LAST), df]).assign(PULLED_AT="2026-01-01T00:00:00")
+                if old_layout and table in SEASON_TABLES:
+                    df = df.drop(columns="DEF_TEAM" if table == "matchups" else "SEASON_ID")
+                df.to_sql(table, conn, index=False)
+
+    def run_update(self, bad_table=None, fail=None):
+        """The steps in STEPS, with new rows 3, 4 and 5. `fail` breaks bad_table 'before' or 'during' its write."""
+        real_step, real_write = update.step, update._write
 
         def only_these(name, func):
-            if name in ("contracts", "injuries"):
+            if name in STEPS:
                 real_step(name, func)
+
+        def write(conn, df, table):
+            if table == bad_table and fail == "before":
+                raise RuntimeError("made-up failure")
+            real_write(conn, df, table)
+
+        def new(table):
+            # object() can't be saved, so the write breaks on its second row
+            return rows(table, 3, object() if table == bad_table and fail == "during" else 4, 5)
 
         report = pd.DataFrame({"report_time": ["now"], "player": ["Player 0"], "game_date": ["today"]})
         with (
             patch.object(update, "DB_PATH", self.path),
             patch.object(update, "step", only_these),
-            patch.object(contracts, "collect", lambda: new),
+            patch.object(update, "_write", write),
+            patch.object(update.time, "sleep", lambda seconds: None),
+            patch.object(update, "fetch_players", lambda: new("players")),
+            patch.object(update, "fetch_roles", lambda season, cup_final=None: new("player_roles")),
+            patch.object(update, "fetch_schedule", lambda season: new("schedule").assign(gameId="1", gameStatus=1)),
+            patch.object(update, "fetch_play_types", lambda season: new("play_types")),
+            patch.object(update, "fetch_matchups", lambda season: new("matchups")),
+            patch.object(contracts, "collect", lambda: new("contracts")),
             patch.object(injuries, "fetch_report", lambda season: (report, "")),
         ):
             update.collect(update.CURRENT_SEASON, skip_pbp=True)
 
-    def saved(self):
+    def saved(self, table):
         with closing(sqlite3.connect(self.path)) as conn:
             later = conn.execute("SELECT COUNT(*) FROM injuries").fetchone()[0]
             self.assertEqual(later, 1, "the later step should have saved")
-            return [r[0] for r in conn.execute("SELECT SALARY FROM contracts ORDER BY SALARY")]
+            return [r[0] for r in conn.execute(f"SELECT VALUE FROM {table} ORDER BY VALUE")]
 
     def test_good_run_replaces_the_rows(self):
-        self.run_update(salaries(300, 400, 500))
-        self.assertEqual(self.saved(), [300, 400, 500])
+        self.save_old()
+        self.run_update()
+        for table in TABLES:
+            with self.subTest(table):
+                self.assertEqual(self.saved(table), [3, 4, 5] if table == "players" else [0, 3, 4, 5])
 
-    def test_failure_before_the_write_keeps_the_old_rows(self):
-        real_write = update._write
+    def test_first_run_makes_the_tables(self):
+        self.run_update()
+        for table in TABLES:
+            with self.subTest(table):
+                self.assertEqual(self.saved(table), [3, 4, 5])
 
-        def broken(conn, df, table):
-            if table == "contracts":
-                raise RuntimeError("made-up failure")
-            real_write(conn, df, table)
+    def test_failed_save_keeps_the_old_rows(self):
+        for table in TABLES:
+            for fail in ("before", "during"):
+                with self.subTest(table, fail=fail):
+                    self.save_old()
+                    self.run_update(table, fail)
+                    self.assertEqual(self.saved(table), [1, 2] if table == "players" else [0, 1, 2])
 
-        with patch.object(update, "_write", broken):
-            self.run_update(salaries(300, 400))
-        self.assertEqual(self.saved(), [100, 200])
+    def test_old_layout_starts_over(self):
+        self.save_old(old_layout=True)
+        self.run_update()
+        for table in SEASON_TABLES:
+            with self.subTest(table):
+                self.assertEqual(self.saved(table), [3, 4, 5])
 
-    def test_failure_during_the_write_keeps_the_old_rows(self):
-        self.run_update(salaries(300, object()))  # the second row can't be saved
-        self.assertEqual(self.saved(), [100, 200])
+    def test_old_layout_failed_save_keeps_the_old_rows(self):
+        for table in SEASON_TABLES:
+            for fail in ("before", "during"):
+                with self.subTest(table, fail=fail):
+                    self.save_old(old_layout=True)
+                    self.run_update(table, fail)
+                    self.assertEqual(self.saved(table), [0, 1, 2])
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(buffer=True)  # hides the steps' own printing unless a check fails

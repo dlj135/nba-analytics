@@ -134,7 +134,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `ask.py` | The question box. A local model (Ollama, `qwen3.5:9b`) writes one SQL lookup on simple views; `check()` sends back known silent mistakes, `run()` is read-only, and the sentence is dropped if it has a number or player that isn't in the result. |
 | `ask_test.py` | Scores it on 64 questions with hand-written answers. Run it after touching `ask.py`'s instructions or model. |
 | `phone.py` | The copy of the app the iPhone opens: fixed port 8765, still localhost only, passed to the owner's own devices by `tailscale serve`. `python phone.py link` prints the address. |
-| `update_test.py` | Checks that a failed save can't lose the salaries already saved. Temporary database, made-up numbers. Run it after touching how `update.py` saves. |
+| `update_test.py` | Checks that a failed save can't lose the rows already saved, for every step that replaces rows. Temporary database, made-up numbers. Run it after touching how `update.py` saves. |
 | `desktop.py` | NBA Lab in its own window (pywebview over a hidden Streamlit on a free port). |
 | `db.py` | All database reads, scoped to one team / season / player. |
 | `fantasy.py` | Fantasy points by format, 7-day projections, 9-category values, opponent generosity. `python fantasy.py` prints the test. |

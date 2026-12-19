@@ -241,12 +241,12 @@ def replace_season(conn, df, table, season):
     df = df.assign(PULLED_AT=datetime.now().isoformat(timespec="seconds"))
     cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
     old_layout = cols and ("SEASON_ID" not in cols or (table == "matchups" and "DEF_TEAM" not in cols))
-    if old_layout:
-        conn.execute(f"DROP TABLE {table}")  # made by an older version of this script: start over
-    elif cols:
-        conn.execute(f"DELETE FROM {table} WHERE SEASON_ID = ?", (season_id(season),))
-    _write(conn, df, table)
-    conn.commit()
+    with conn:  # both or neither: if the write fails, the delete is undone and the old rows stay
+        if old_layout:  # made by an older version of this script: start over
+            conn.execute(f"DELETE FROM {table}")  # not DROP: pandas saves right after remaking a table, so no undo
+        elif cols:
+            conn.execute(f"DELETE FROM {table} WHERE SEASON_ID = ?", (season_id(season),))
+        _write(conn, df, table)
     return len(df)
 
 
@@ -428,9 +428,10 @@ def collect(season, skip_pbp):
 
             people = fetch_players()
             if len(people):
-                conn.execute("DROP TABLE IF EXISTS players")  # a snapshot: the whole list comes back every time
-                _write(conn, people, "players")
-                conn.commit()
+                with conn:  # both or neither, like replace_season()
+                    if saved("SELECT name FROM sqlite_master WHERE name = 'players'"):
+                        conn.execute("DELETE FROM players")  # a snapshot: the whole list comes back every time
+                    _write(conn, people, "players")
             # this season, plus any older one in the database that doesn't have them yet
             have = set(saved("SELECT DISTINCT SEASON_ID FROM player_roles"))
             older = [s for s in saved("SELECT DISTINCT SEASON_ID FROM player_games") if s not in have]
