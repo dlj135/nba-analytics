@@ -53,7 +53,17 @@ import ui
 import winprob
 from injuries import plain
 from lineups import build_lineups
-from metrics import game_flow, lineup_stats, luck, on_off, on_off_all, play_context, season_factors
+from metrics import (
+    game_flow,
+    lineup_stats,
+    luck,
+    on_off,
+    on_off_all,
+    play_context,
+    player_ranks,
+    season_factors,
+    shot_defense,
+)
 
 for _name, _time in FILE_TIMES.items():  # remember which version of each file is loaded
     if _name in sys.modules:
@@ -390,6 +400,7 @@ def load_league(season):
     sched = db.schedule(season)
     return dict(
         ratings=r,
+        player_ranks=player_ranks(pg) if len(pg) else pd.DataFrame(),
         league_zone=db.league_zone_fg(season),
         play_types=db.play_types(season),
         players=players,
@@ -3225,8 +3236,14 @@ if PAGE == "defense":
         if kind_d != "All":
             od_ = od_[od_["VALUE"] == (2 if kind_d == "2s" else 3)]
         m1, m2 = st.columns(2)
-        m1.metric("Opponent FG%", f"{od_['SHOT_MADE_FLAG'].mean():.1%}")
-        m2.metric("Opponent pts/shot", f"{(od_['SHOT_MADE_FLAG'] * od_['VALUE']).mean():.2f}")
+        places_ = [{}, {}]
+        if opp_pick == "All opponents":  # against one opponent there's nothing to rank
+            for i_, against_ in enumerate(shot_defense(L["all_games"])):
+                place_ = int(against_[kind_d].rank(method="min")[team])  # 1 = opponents shoot worst
+                text_ = f"{'Lowest' if place_ == 1 else ui.ordinal(place_) + ' lowest'} of {len(against_)}"
+                places_[i_] = dict(delta=text_, delta_color="off", delta_arrow="off")
+        m1.metric("Opponent FG%", f"{od_['SHOT_MADE_FLAG'].mean():.1%}", **places_[0])
+        m2.metric("Opponent pts/shot", f"{(od_['SHOT_MADE_FLAG'] * od_['VALUE']).mean():.2f}", **places_[1])
         left, right = st.columns([3, 2])
         with left:
             show(shot_chart(od_), "def_chart")
@@ -3356,17 +3373,20 @@ if PAGE == "player":
         pool = L["player_shooting"]
         pool = pool[pool["FGA"] >= 150]
         pct = (pool["EFG"] < sl["EFG"]).mean() if len(pool) and sl["FGA"] >= 150 else None
-        m = st.columns(6)
+        ranks_ = L["player_ranks"]
+
+        def rank_of(stat):
+            """'12th' under a number. Nothing if he hasn't played or shot enough to be ranked."""
+            place = ranks_.at[pid, stat] if pid in ranks_.index else float("nan")
+            text = None if pd.isna(place) else ui.ordinal(int(place))
+            return dict(delta=text, delta_color="off", delta_arrow="off")
+
+        m = st.columns(5)
         m[0].metric("Shots", f"{sl['FGA']}")
-        m[1].metric("FG%", f"{sl['FG']:.1%}")
-        m[2].metric(f"3P% ({sl['FG3A']} att)", f"{sl['FG3']:.1%}" if sl["FG3A"] else "-")
-        m[3].metric("eFG%", f"{sl['EFG']:.1%}")
-        m[4].metric("Pts per shot", f"{sl['PPS']:.2f}")
-        m[5].metric(
-            "eFG% percentile",
-            f"{pct:.0%}" if pct is not None else "-",
-            help="Among players with 150+ shots this season. 90% = better than 90% of them.",
-        )
+        m[1].metric("FG%", f"{sl['FG']:.1%}", **rank_of("FG"))
+        m[2].metric(f"3P% ({sl['FG3A']} att)", f"{sl['FG3']:.1%}" if sl["FG3A"] else "-", **rank_of("FG3"))
+        m[3].metric("eFG%", f"{sl['EFG']:.1%}", **rank_of("EFG"))
+        m[4].metric("Pts per shot", f"{sl['PPS']:.2f}", **rank_of("EFG"))  # always twice eFG%, so the same rank
 
         plog = db.player_game_log(pid, season)
         if len(plog):
@@ -3378,16 +3398,25 @@ if PAGE == "player":
             )
             mm = st.columns(7)
             mm[0].metric("Games", len(plog))
-            mm[1].metric("Minutes", f"{avg['MIN']:.1f}")
-            mm[2].metric("Points", f"{avg['PTS']:.1f}")
-            mm[3].metric("Rebounds", f"{avg['REB']:.1f}")
-            mm[4].metric("Assists", f"{avg['AST']:.1f}")
-            mm[5].metric("Stocks", f"{avg['STL'] + avg['BLK']:.1f}", help="Steals + blocks per game")
+            mm[1].metric("Minutes", f"{avg['MIN']:.1f}", **rank_of("MIN"))
+            mm[2].metric("Points", f"{avg['PTS']:.1f}", **rank_of("PTS"))
+            mm[3].metric("Rebounds", f"{avg['REB']:.1f}", **rank_of("REB"))
+            mm[4].metric("Assists", f"{avg['AST']:.1f}", **rank_of("AST"))
+            mm[5].metric(
+                "Stocks", f"{avg['STL'] + avg['BLK']:.1f}", help="Steals + blocks per game", **rank_of("STOCKS")
+            )
             mm[6].metric(
                 "True shooting",
                 f"{ts_pct:.1%}",
                 help="Points per shot attempt, counting free throws. League average is around 57-58%.",
+                **rank_of("TS"),
             )
+            if len(ranks_):
+                st.caption(
+                    f"Small numbers are league ranks for {season}, among the {len(ranks_)} players in at least 70% of their "
+                    f"team's games. Shooting ranks also need 5 shots a game ({ranks_['FG'].count()} players), or 2 threes a "
+                    f"game for 3P% ({ranks_['FG3'].count()}). No rank means he hasn't played or shot enough."
+                )
 
         deal_ = db.contracts()
         covered_ = len(deal_) and (deal_["SEASON_ID"] == db.season_id(season)).any()
