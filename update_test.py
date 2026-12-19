@@ -18,14 +18,15 @@ import pandas as pd
 
 import contracts
 import injuries
+import moves
 import update
 
 NOW = update.season_id(update.CURRENT_SEASON)
 LAST = "22025"
 # injuries is last on purpose: a later step that saves its work
-STEPS = ["schedule", "roles", "draft", "careers", "play_types", "matchups", "contracts", "injuries"]
+STEPS = ["schedule", "roles", "draft", "careers", "play_types", "matchups", "transactions", "contracts", "injuries"]
 SEASON_TABLES = ["schedule", "player_roles", "play_types", "matchups"]
-WHOLE_LISTS = ["players", "draft", "career_totals"]  # no seasons: every row is replaced
+WHOLE_LISTS = ["players", "draft", "career_totals", "transactions"]  # no seasons: every row is replaced
 TABLES = [*WHOLE_LISTS, "contracts", *SEASON_TABLES]
 
 
@@ -95,6 +96,7 @@ class FailedSaves(unittest.TestCase):
             patch.object(update, "fetch_schedule", lambda season: new("schedule").assign(gameId="1", gameStatus=1)),
             patch.object(update, "fetch_play_types", lambda season: new("play_types")),
             patch.object(update, "fetch_matchups", lambda season: new("matchups")),
+            patch.object(moves, "fetch", lambda: new("transactions")),
             patch.object(contracts, "collect", lambda: new("contracts")),
             patch.object(injuries, "fetch_report", lambda season: (report, "")),
         ):

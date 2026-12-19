@@ -5,6 +5,21 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: transactions
+
+**Built:** a Transactions page (League): trades as cards showing who got what, signings and cuts, and every player's numbers before and
+after he changed teams. New file `moves.py`, new table `transactions`: 10,175 moves since July 2015, in one request to NBA.com.
+
+**Before and after:** his last 30 games before the move against his first 30 after. Under 10 games on either side is marked as a small
+sample and listed last.
+
+**Check:** `python moves.py` looks for every time a player turned up on a new team in the box scores: 433 of 439 have a move that explains
+it. The file skips some training camp deals. Counting contract conversions as arrivals found 12 of the 18 that were missing at first.
+
+**Can't do:** say which draft picks were traded. The file only says "draft consideration", so the mock draft (issue 77) needs another source.
+
+---
+
 ## 2026-12-19: draft prospects, part two: college stats
 
 **Built:** the Prospects view now shows each player's college season: points, rebounds, assists, minutes, threes, true shooting. From

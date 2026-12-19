@@ -287,6 +287,17 @@ def prop_row(player, where, line, proj, model, books, note=""):
     )
 
 
+def trade_card(day, sides):
+    """One trade: who got what. sides = [(team, [(what, small text), ...]), ...]"""
+    blocks = "".join(
+        f"<div style='padding:8px 0 4px;border-top:1px solid {LINE}'><span class='nl-dim'>{esc(team)} get</span>"
+        + "".join(f"<div>{esc(what)} <span class='nl-dim'>{esc(small)}</span></div>" for what, small in got)
+        + "</div>"
+        for team, got in sides
+    )
+    return f"<div class='nl-card'><div style='font-weight:600;margin-bottom:8px'>{esc(day)}</div>{blocks}</div>"
+
+
 def list_card(title, rows):
     """A short ranked list. rows = [(name, small text, value), ...]"""
     items = "".join(

@@ -31,6 +31,7 @@ Current season only, on top of that:
   api_usage        Odds API credits left after each pull
   lines         sportsbook lines + player points props from The Odds API, only if you've
                 put a free key in .env (see odds.py). About 11 of 500 free credits a day.
+  transactions  every trade, signing and waiver since July 2015, from NBA.com (one request)
   prospects     the next draft class, ranked, from Ultimate Big Board (one request, at most every 3 days)
   prospect_stats  their college numbers, only if you've put a free CollegeBasketballData key in .env
                 (one of 1,000 free requests a month per run, see prospects.py)
@@ -663,6 +664,14 @@ def collect(season, skip_pbp):
                 log_run(conn, "prospects", added, season)
                 print(f"[prospects] {len(df)} on the {df['BOARD_DATE'].iloc[0][:10]} board ({added} new rows)")
 
+            def transactions():
+                import moves
+
+                n = replace_all(conn, moves.fetch(), "transactions")
+                log_run(conn, "transactions", n, season)
+                print(f"[transactions] {n} moves since 2015")
+
+            step("transactions", transactions)
             step("contracts", salaries)
             step("prospects", draft_board)
 
@@ -763,6 +772,7 @@ def collect(season, skip_pbp):
             "injuries",
             "lines",
             "contracts",
+            "transactions",
             "prospects",
             "prospect_stats",
             "projections_log",

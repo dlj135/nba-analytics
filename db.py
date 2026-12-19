@@ -251,6 +251,20 @@ def season_totals():
     return read("SELECT * FROM season_totals") if has_table("season_totals") else pd.DataFrame()
 
 
+def transactions(season=None):
+    """Trades, signings and waivers, newest first. A season runs July to June. No season = everything since 2015."""
+    if not has_table("transactions"):
+        return pd.DataFrame()
+    if season is None:
+        return read("SELECT * FROM transactions ORDER BY DATE DESC")
+    return read("SELECT * FROM transactions WHERE SEASON_ID = ? ORDER BY DATE DESC", (season_id(season),))
+
+
+def player_lines():
+    """Every box score line in the database, every season: for following a player from team to team."""
+    return read("SELECT * FROM player_games WHERE WL IS NOT NULL")
+
+
 def prospects():
     """The newest saved board of draft prospects, best first, with college totals (empty for players overseas)."""
     if not has_table("prospects"):
