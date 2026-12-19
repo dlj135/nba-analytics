@@ -64,8 +64,13 @@ def api_key():
 
 
 def _get(url, params):
-    r = requests.get(url, params=params, timeout=30)
-    r.raise_for_status()
+    try:
+        r = requests.get(url, params=params, timeout=30)
+        r.raise_for_status()
+    except requests.RequestException as e:
+        # the usual message has the whole address in it, key included, and it ends up in the log
+        code = f" {e.response.status_code}" if e.response is not None else ""
+        raise requests.HTTPError(f"The Odds API request failed:{code} {type(e).__name__}") from None
     left = r.headers.get("x-requests-remaining")
     return r.json(), (int(float(left)) if left is not None else None)
 

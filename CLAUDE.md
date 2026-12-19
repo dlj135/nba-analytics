@@ -23,7 +23,7 @@ That means:
   fantasy-relevant numbers, injuries, transactions. Anything around the league that public
   data can support.
 - **Answers, not just tables:** recaps, scouting reports, "keys to the game", plain-English
-  explanations, and eventually predictions and a plain-English question box.
+  explanations, predictions, and a plain-English question box.
 - **Honest numbers:** sample sizes shown, small samples flagged, makes-only data called out.
 
 The goal is for it to become a downloadable **app (desktop and mobile), not a website**, maybe shipped one day
@@ -92,10 +92,14 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 - **One question per notebook.** If a notebook starts answering two things, split it.
 - **Check the sample size** before believing a number, and when a row looks weird, find out why
   before working around it.
+- **Think before coding.** Say what's being assumed. If a request could mean two things, or there's a simpler way, say so first.
+- **Simplest thing that works.** No extra features, options or layers nobody asked for.
+- **Small, focused changes.** Every changed line traces back to the request. Mention unrelated problems, don't fix them quietly.
+- **Decide what "done" looks like first, then check it.** For a bug: reproduce it, fix it, show the same steps now pass.
 - **Writing style for docs:** project-focused (not personal), casual and direct, short
   sentences, plain words.
 - **No personal info in the repo:** no names, usernames, home paths, emails or anything that
-  identifies the owner in code or docs. The repo may be public.
+  identifies the owner in code or docs. The repo is public.
 
 ## Where it runs
 
@@ -133,7 +137,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `predict.py` | Pregame predictions: win chance (logistic) + projected margin (linear), with common-sense priors; walk-forward backtest. `python predict.py` prints the track record. |
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow, season Four Factors, luck. |
 | `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
-| `app.py` | Streamlit dashboard "NBA Lab", soft dark theme with a grouped sidebar menu (League: Home, Games & picks, Props, Playoff race, Fantasy / Teams / Players / Learn: Track record, Glossary; only the open page runs; team pages have their own team picker): Home (game of the night, results, standings, leaders, upcoming games), Predictions (track record, upcoming picks with who's out, projected scores, why, season outlook), Props (player projections, model vs. lines, check a line, injury report),  Overview (+Four Factors, luck, comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game, games missed), Player (+card, game log), Compare, Glossary. |
+| `app.py` | Streamlit dashboard "NBA Lab": every page, grouped sidebar menu. What's on each page: `.claude/rules/app.md`. |
 | `ui.py` | The look: HTML cards and rows, table colors for the dark theme, plain column names. No data loading, no Streamlit. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `ruff.toml` | Formatter + linter settings (`ruff format .`, `ruff check .`). |
@@ -153,21 +157,10 @@ servers, so collection runs from a home or work machine, never a cloud host.
 - **App:** 19 pages, search, any team, any season, player pages, exports, recaps, glossary,
   win probability (v1), Predictions, Home tab with standings / leaders / upcoming games,
   box scores and player game logs.
-- **Learning from itself (2026-12-18):** every `update.py` run freezes game picks (`predictions_log`),
-  props projections and the season outlook; the Predictions tab grades live picks. Fine-tuning waits
-  for ~200+ graded games. Odds credits tracked in `api_usage` (sidebar).
-- **Predictions v2 + season outlook (2026-12-18):** who's out is a model feature. With three seasons loaded the test
-  covers 2,571 games: 67.4% winners vs. 54.0% for always picking home (2026-27 alone: 63.3% of 362); 10,000-season simulation for playoff odds. Props learn minutes share (~42%) and a usage bump
-  from past absences; extra prop markets within a daily credit budget.
-- **Props (Phase 4.8):** projections, injuries and lines all built. Projections tested on
-  box scores rebuilt from play-by-play (2026-27): about as accurate as a season average on
-  average, over/under chances well calibrated. Real test = vs. sportsbook lines, which
-  starts once an Odds API key is in `.env`.
-- **Verified live (2026-12-18):** `player_games`, `schedule`, `lines` (Odds API key set up
-  on the PC), and the injury parser (rebuilt to read word positions after the first run
-  came out garbled; 163/163 rows on a real report). Lines and projections now collect
-  every `update.py` run; read the market scoreboard after a few weeks.
-- **Visual overhaul done (phase 1 2026-12-18, phases 2-4 2026-12-19):** dark theme, sidebar, Home, Props rows, Overview cards, tables.
+- **Models:** game picks got 67.4% of winners on 2,571 past games (always picking home: 54.0%). Props are about as accurate as a
+  season average, with honest over/under chances. How each was tested: `.claude/rules/props.md`.
+- **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines and the season outlook. The app
+  grades the picks. Fine-tuning waits for ~200+ graded games; read the market scoreboard after a few weeks.
 - **Next up (in order; details in the `priority: next` issues):** more "beyond the game" data (salaries, draft,
   transactions) → speed → video tracking. The homelab (Windows) happens whenever there's time for hands-on setup.
   Win probability v2 (possession, timeouts) when there's a reason.
@@ -179,43 +172,28 @@ fantasy and prediction players (who wins, by how much, how often the model is ri
 Predictions and props are framed as analysis and fun, never betting advice, and always show their
 track record (props: vs. the market too).
 
-## Known gotchas
+## Rules that always apply
 
-- Play-by-play `actionNumber` isn't unique; `actionId` is.
-- Sub rows list the player going **out**; the player coming in is only in the text.
-- Names drop accents in sub text ("Gonzalez") but not in `playerName` ("González").
-- Synergy spells `PRRollMan` / `PRRollman` both ways: compare lowercase.
 - Tables hold every team and season: always filter by team and season.
-- `MATCHUP` is usually `BOS vs. NYK` = home, but sometimes the home row reads `NYK @ BOS`.
-  Use `winprob.is_home()`, which checks both.
-- A `.venv` breaks if the folder moves: delete and rebuild it.
-- app.py pages are `if PAGE == "key":` blocks (menu in `PAGES`). Only one runs, so a variable made in one page's block doesn't exist in another: shared things go above the pages.
-- Scroll-to-top on page change uses `st.components.v1.html` (deprecated; `st.html` can't reach the page scroll). Check it if Streamlit is upgraded past 1.68.
-- Heavy tests run in `update.py`, not the app: the props report card is saved to `props_model.json`; the app reads it. Props only load the latest season.
-- Table colors: use `ui.DIVERGE` (good/bad), `ui.DIVERGE_R` (low is good) or `ui.GOOD`, not stock colormaps: those glare on dark.
-- Cards are HTML (`st.html` + `ui.py`). Anything from data goes through `ui.esc`.
-- A finished season has no games left: check `games_left(schedule)` before anything about upcoming games, and test past seasons too.
-- Charts use the `nbalab` Plotly template and `theme=None` (so Streamlit's theme doesn't override it). Colors for the dark background: `GREEN`, `RED`, `INK` (light), `GOLD`, `BLUE`, `TEAM_COLORS`.
 - NBA.com lists games while they're in progress (WL empty, partial stats). `update.py` skips them and `repair_unfinished()` cleans any that slipped in; every read filters `WL IS NOT NULL`. Keep it that way.
 - Two programs writing `nba.db` at once can lock or damage it. `update.main()` takes `data/update.lock` and returns False if another run has it: never write around it.
-- `update.py` steps swallow errors and print FAILED: `daily.py` looks for that in the log.
-- **League pages never depend on a chosen team.** Team data (`T`, `games`, `shots`, `ACCENT`...) only exists on `TEAM_PAGES`. A league page that needs to narrow down uses `team_filter()`.
-- Streamlit forgets a box when its page closes. The chosen team and player live in `st.session_state.team` / `.player`; `team_picker()` copies them into the box. Set those, not the box's own key, and don't give the boxes an `index=`.
-- `PHONE` (from the browser's user agent) handles what CSS can't: chart heights, column order. Test phone layouts with a real phone user agent, not just a narrow window.
-- Awards: the NBA Cup final counts toward the 65-game rule but its stats aren't in `player_games`; its minutes are in `player_roles.CUP_FINAL_MIN`. League exceptions are typed into `awards.EXCEPTIONS` by hand.
-- `PlayerIndex` for a past season leaves out everyone still playing. Use `historical_nullable="1"` (the `players` table does).
-- The question box: new questions go in `ask_test.py` with a hand-written answer *before* tuning. `FRESH` questions are never used for tuning; once you've tuned on them, move them up and write new ones.
-- The views in `ask.py` are what the model sees. A new table needs a view and a line in `TABLES`.
-- Streamlit only notices changed files while a page is open, so a long-running copy can mix new `app.py` with old modules. `forget_old_code()` at the top of `app.py` reloads them: keep it above the project imports. (`phone.py` itself still needs a restart.)
-- The phone copy runs from this same folder, so whatever branch is checked out is what the phone shows.
 - **No paid services.** Anything new has to be free to run (free tiers count).
 - Never change `address = "localhost"` to reach the app from a phone, and never use `tailscale funnel` (that one is public). Streamlit also refuses pages from names it doesn't know: `phone.py` passes the Tailscale name in `server.corsAllowedOrigins`.
-- On a phone the open menu covers the page: the script after the sidebar closes it on every page change.
-- In `desktop.py`, wait for `window.events.shown` before touching `window.native`.
 - Odds API credits are limited (500/month free). Never add a call without checking `odds.daily_budget`; lines skip if pulled <3 hours ago.
 - Secrets (the Odds API key) live in `.env`, which `.gitignore` covers. Never paste a key into code or docs.
-- Stat lines are lopsided (median under the mean), so a bell curve overrates the over.
-  `projections.prob_over` uses the empirical miss shape instead.
-- The injury PDF must be read by word position (`x_tolerance=1`); plain text squashes spaces and scrambles wrapped cells.
-- The injury report spells names "Last, First" and with accents; match with `injuries.plain()`.
-  Team names map to codes with `injuries.TEAM_CODES` (also used for sportsbook team names).
+- The phone copy runs from this same folder, so whatever branch is checked out is what the phone shows.
+- Cards are HTML (`st.html` + `ui.py`). Anything from data goes through `ui.esc`.
+- A finished season has no games left: check `games_left(schedule)` before anything about upcoming games, and test past seasons too.
+
+## Detailed rules, by area
+
+These load by themselves when a matching file is opened. **If one hasn't loaded, read it before changing that area.**
+New gotchas go in the matching file; only ones that matter everywhere go in the list above.
+
+| Before touching | Read |
+|---|---|
+| Data and stats: `update.py`, `daily.py`, `db.py`, `lineups.py`, `metrics.py`, `winprob.py`, `awards.py`, `season.py`, `first_pull.py`, `notebooks/**`, `docs/DATA.md` | `.claude/rules/data.md` |
+| The app's pages and look: `app.py`, `ui.py`, `court.py`, `.streamlit/**`, `static/**` | `.claude/rules/app.md` |
+| The question box: `ask.py`, `ask_test.py` | `.claude/rules/ask.md` |
+| Props, predictions, odds and injuries: `projections.py`, `predict.py`, `odds.py`, `injuries.py`, `availability.py`, `fantasy.py` | `.claude/rules/props.md` |
+| Desktop window, phone copy and setup: `desktop.py`, `phone.py`, `daily.py`, `setup_windows.ps1` | `.claude/rules/desktop-phone.md` |
