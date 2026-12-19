@@ -5,6 +5,15 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: research: threes at home and on the road
+
+**Question:** do teams shoot threes better at home? (`notebooks/home_road_threes.ipynb`)
+
+**Answer:** yes, by 0.71 percentage points, worth about 0.8 points a game. On 214,226 threes that isn't luck. For one team in one season it's
+mostly noise: 17 of 60 team-seasons shot worse at home.
+
+---
+
 ## 2026-12-19: lineups no longer mix up teammates with the same last name
 
 **The bug:** lineups looked players up by last name. With three Williamses in Oklahoma City, subs went to the wrong one, and lineups came
