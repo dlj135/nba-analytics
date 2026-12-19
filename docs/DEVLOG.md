@@ -5,6 +5,15 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: research: lost leads
+
+**Question:** when do 10-point leads get lost, and is it the bench? (`notebooks/lost_leads.ipynb`)
+
+**Answer:** 47% are lost completely (Boston: 33%), mostly in the 2nd and 3rd quarters. Bench units lose 2.9 points per 100 possessions with a
+lead, but they're nearly as weak in close games and only play about a sixth of those minutes.
+
+---
+
 ## 2026-12-19: research: the starters' right corner
 
 **Question:** is Boston's cold right corner a real weakness? (`notebooks/right_corner.ipynb`)
