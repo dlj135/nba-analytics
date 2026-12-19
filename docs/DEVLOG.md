@@ -5,6 +5,47 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Games & picks in plain words; app goal on the roadmap
+
+**Feedback:** "61% picked the winner?" was confusing at the top of the page.
+**Fix:** tonight's picks come first. Below them, "How much to trust these picks" says it in
+words: right 61% in a test on 150 games already played (92 of 150), each picked using only
+what the model knew before it; picking the home team every time gets 51%; margins miss by
+about 11 points (sportsbook spreads miss by ~9-10). An "are the percentages honest?" table
+with plain headers. Live record reads "55 of 95 right since ...". Brier scores and model weights
+moved into a "For the stats-minded" expander.
+
+**Roadmap:** Phase 7, ship it as an app (desktop + mobile, not a website): homelab first,
+then a desktop app, then phone via a private connection to the homelab, and the licensing
+questions to answer before it ever goes to other people.
+
+---
+
+## 2026-12-18: Visual overhaul, phase 1
+
+**Why:** the app had grown to 14 tabs of tables and charts on a bright background: a lot to
+look at, hard to find your way. Goal: easy on the eyes, and every kind of visitor (fan,
+bettor, fantasy player, analyst) knows where to go.
+
+**Mockup first:** a Design canvas with Home, My team and Props screens. Approved direction:
+soft dark slate, off-white text, one calm blue, the selected team's color as a gentle tint.
+
+**Built (phase 1, the frame around every page)**
+- `.streamlit/config.toml` theme (dark slate #0f1318, cards #171d24, text #e9edf1, blue #6cb4ee),
+  Deploy button hidden.
+- Fonts: Inter for text, Space Grotesk for headings and big numbers. Metrics render as cards.
+- **Grouped sidebar menu** replaces the tab strip: Today (Home, Games & picks, Props), My team
+  (Overview, Game recaps, Shots, Lineups, Schemes, Scouting, Defense, Roster), Players (Player
+  pages, Compare), Learn (Glossary). Only the open page runs now (tabs ran all 14 every time),
+  so it's faster. The page is in the URL (`?page=props`), so refresh keeps your spot.
+- Team-tinted header band on every page (`TEAM_COLORS`, picked to stay visible on dark).
+- One Plotly template (`nbalab`) for every chart; court lines and card backgrounds recolored for dark.
+- Tested: all 14 pages load with no errors; screenshots checked.
+
+**Next:** phase 2 rebuilds Home like the mockup, then Props and the team overview.
+
+---
+
 ## 2026-12-18: Learning from itself (foundation) + credit tracker
 
 **Idea:** the app should check itself from today on: how did its picks actually do, and

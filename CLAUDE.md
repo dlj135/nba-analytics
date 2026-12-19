@@ -26,7 +26,8 @@ That means:
   explanations, and eventually predictions and a plain-English question box.
 - **Honest numbers:** sample sizes shown, small samples flagged, makes-only data called out.
 
-Posting it publicly is **not** the main goal. Growing it into the most complete, useful tool
+Dill wants it to become a downloadable **app (desktop and mobile), not a website**, maybe shipped one day
+with a download page (ROADMAP Phase 7). Posting it publicly is **not** the main goal. Growing it into the most complete, useful tool
 it can be is. It's also a learning project: Python, data, SQL, automation, homelab, and AI tools.
 
 ## Product principles (how to decide things)
@@ -89,7 +90,7 @@ it can be is. It's also a learning project: Python, data, SQL, automation, homel
 | `predict.py` | Pregame predictions: win chance (logistic) + projected margin (linear), with common-sense priors; walk-forward backtest. `python predict.py` prints the track record. |
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow. |
 | `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
-| `app.py` | Streamlit dashboard "NBA Lab": Home (results, standings, leaders, upcoming games), Predictions (track record, upcoming picks with who's out, projected scores, why, season outlook), Props (player projections, model vs. lines, check a line, injury report),  Season (+comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game), Player (+card, game log), Compare, Glossary. |
+| `app.py` | Streamlit dashboard "NBA Lab", soft dark theme with a grouped sidebar menu (Today / My team / Players / Learn; only the open page runs): Home (results, standings, leaders, upcoming games), Predictions (track record, upcoming picks with who's out, projected scores, why, season outlook), Props (player projections, model vs. lines, check a line, injury report),  Season (+comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game), Player (+card, game log), Compare, Glossary. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `ruff.toml` | Formatter + linter settings (`ruff format .`, `ruff check .`). |
 | `notebooks/` | One-question investigations (Celtics case studies). |
@@ -122,7 +123,8 @@ servers, so collection runs from a home or work machine, never a cloud host.
   on the PC), and the injury parser (rebuilt to read word positions after the first run
   came out garbled; 163/163 rows on a real report). Lines and projections now collect
   every `update.py` run; read the market scoreboard after a few weeks.
-- **Next up (in order):** visual overhaul (Phase 4.10, mockup first, one tab at a time) → homelab + automatic daily updates (unlocks alerts; needs Dill
+- **Visual overhaul phase 1 done (2026-12-18):** dark theme, grouped sidebar, team band, chart template.
+- **Next up (in order):** visual overhaul phases 2-4 (Home, Props, Team, deeper pages) → homelab → desktop app (Phase 7) → homelab + automatic daily updates (unlocks alerts; needs Dill
   hands-on with the Latitude and a Windows vs. Ubuntu choice; planned for 2026-12-19) →
   collect lines for a few weeks → predictions v2 (injuries, travel) → search + mobile + speed → "beyond the game" data (salaries, draft,
   fantasy) → AI question box → video tracking. Win probability v2 (possession, timeouts)
@@ -145,6 +147,8 @@ track record (props: vs. the market too).
 - `MATCHUP` is usually `BOS vs. NYK` = home, but sometimes the home row reads `NYK @ BOS`.
   Use `winprob.is_home()`, which checks both.
 - A `.venv` breaks if the folder moves: delete and rebuild it.
+- app.py pages are `if PAGE == "key":` blocks (menu in `PAGES`). Only one runs, so a variable made in one page's block doesn't exist in another: shared things go above the pages.
+- Charts use the `nbalab` Plotly template and `theme=None` (so Streamlit's theme doesn't override it). Colors for the dark background: `GREEN`, `RED`, `INK` (light), `GOLD`, `BLUE`, `TEAM_COLORS`.
 - Two programs writing `nba.db` at once can lock or damage it: one `update.py` at a time.
 - Odds API credits are limited (500/month free). Never add a call without checking `odds.daily_budget`; lines skip if pulled <3 hours ago.
 - Secrets (the Odds API key) live in `.env`, which `.gitignore` covers. Never paste a key into code or docs.

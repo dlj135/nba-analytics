@@ -142,10 +142,14 @@ frozen before tip-off, graded after, and (once there's enough) tuned from what w
 
 ## Phase 4.10: Visual overhaul
 Easier on the eyes, less wall-of-numbers. One tab at a time, mockup first.
-- [ ] Mockup: layout, typography, spacing, card style
-- [ ] Team colors as a soft accent (background tint / header band) for the selected team
+- [x] Mockup: layout, typography, spacing, card style (Design canvas "NBA Lab visual overhaul": Home, My team, Props)
+- [x] Phase 1: soft dark theme, Inter + Space Grotesk, grouped sidebar menu replacing 14 tabs (only the open page runs), team-tinted header band, one chart template, Deploy button hidden
+- [x] Team colors as a soft accent (header band, `TEAM_COLORS` in app.py)
+- [ ] Phase 2: Home as in the mockup (your team tonight, "what are you here for?", game cards with win bars)
+- [ ] Phase 3: Props rows (line tick vs. projection dot), Team overview headline cards
+- [ ] Phase 4: the deeper pages, dataframe styling for dark (gradients), friendlier column names
 - [ ] Headline-first pages: the 3-4 numbers that matter up top, details in expanders
-- [ ] Consistent chart style (one theme for every Plotly chart)
+- [x] Consistent chart style (one theme for every Plotly chart: `nbalab` template)
 - [ ] Mobile-friendly layouts
 
 ## Phase 4.7: Beyond the game
@@ -165,6 +169,16 @@ Public data only, collected responsibly (check terms, go slow, don't republish w
 - [ ] Detect players in broadcast footage (YOLO)
 - [ ] Map them onto a 2D court (homography)
 - [ ] Track spacing and movement on real possessions
+
+## Phase 7: Ship it as an app (desktop + mobile)
+The goal: an app you download, not a website. Maybe one day a small site with a download link.
+Order matters: each step builds on the one before.
+- [ ] **Homelab first** (Phase 2 item): one always-on machine that runs `update.py` and holds the database. Every later step reads from it.
+- [ ] **Desktop app (personal):** the current app in its own window with an icon, no browser tab or terminal. Likely route: a small launcher (pywebview) packaged with PyInstaller into a Windows .exe / Mac .app.
+- [ ] **Phone (personal):** phones can't run Python or collect data, so the phone app talks to the homelab privately (e.g. over Tailscale, nothing open to the internet). Route to decide: a real mobile app (React Native / Flutter) vs. a phone-friendly view of the desktop app.
+- [ ] **A private data service on the homelab** (an API the apps read from) so desktop and phone show the same numbers.
+- [ ] **Before shipping to anyone else:** data licensing (NBA.com stats and the Odds API have terms against redistribution/commercial use; a public app needs licensed data), app-store rules for betting-related content, privacy, cost of servers.
+- [ ] **Landing page with a download link** (static page, e.g. GitHub Pages).
 
 ---
 

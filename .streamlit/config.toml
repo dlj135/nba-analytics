@@ -5,6 +5,18 @@
 # Wi-Fi (work, coffee shop) could open it at the "Network URL" Streamlit prints.
 address = "localhost"
 
+[client]
+# Hide Streamlit's Deploy button and developer menu clutter.
+toolbarMode = "minimal"
+
 [browser]
 # Don't send anonymous usage stats to Streamlit.
 gatherUsageStats = false
+
+[theme]
+# Soft dark theme: dark slate instead of black, off-white text, one calm blue accent.
+base = "dark"
+primaryColor = "#6cb4ee"
+backgroundColor = "#0f1318"
+secondaryBackgroundColor = "#171d24"
+textColor = "#e9edf1"

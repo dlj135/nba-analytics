@@ -15,6 +15,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+import plotly.io as pio
 import streamlit as st
 from plotly.subplots import make_subplots
 
@@ -27,7 +28,43 @@ import winprob
 from lineups import build_lineups
 from metrics import game_flow, lineup_stats, on_off, play_context
 
-GREEN, RED, INK, GOLD = "#2a9d8f", "#d1495b", "#222", "#e9c46a"
+GREEN, RED, INK, GOLD = "#3fb68b", "#e5636f", "#e9edf1", "#e0b36a"  # tuned for the dark theme
+BLUE, MUTED = "#6cb4ee", "#6b7785"
+
+# Each team's accent, picked to stay visible on the dark background (a team's darkest
+# official color, like Denver navy, would vanish, so some use a secondary color).
+TEAM_COLORS = {
+    "ATL": "#E03A3E",
+    "BOS": "#2f9e5b",
+    "BKN": "#9aa5b1",
+    "CHA": "#1d8ea0",
+    "CHI": "#CE1141",
+    "CLE": "#a8294d",
+    "DAL": "#1f6fb8",
+    "DEN": "#FEC524",
+    "DET": "#C8102E",
+    "GSW": "#FFC72C",
+    "HOU": "#CE1141",
+    "IND": "#FDBB30",
+    "LAC": "#3b6fd1",
+    "LAL": "#7b5cc4",
+    "MEM": "#5D76A9",
+    "MIA": "#c8414b",
+    "MIL": "#2e7d4f",
+    "MIN": "#3d8bd4",
+    "NOP": "#B4975A",
+    "NYK": "#e07b2e",
+    "OKC": "#007AC1",
+    "ORL": "#0077C0",
+    "PHI": "#2a7fd4",
+    "PHX": "#E56020",
+    "POR": "#E03A3E",
+    "SAC": "#7a5bb5",
+    "SAS": "#9aa5b1",
+    "TOR": "#CE1141",
+    "UTA": "#753BBD",
+    "WAS": "#E31837",
+}
 CONFERENCE = {
     **{
         t: "East"
@@ -104,6 +141,49 @@ PLAY_TYPE_NAMES = {  # keys lowercase: NBA.com isn't consistent ("PRRollMan" vs 
 }
 
 st.set_page_config(page_title="NBA Lab", page_icon="🏀", layout="wide")
+
+# One look for every chart: dark background that matches the page, soft grid, Inter font.
+pio.templates["nbalab"] = go.layout.Template(
+    layout=dict(
+        paper_bgcolor="#0f1318",
+        plot_bgcolor="#0f1318",
+        font=dict(family="Inter, system-ui, sans-serif", color="#c9d2db", size=13),
+        title=dict(font=dict(family="Space Grotesk, Inter, sans-serif", color="#e9edf1", size=17)),
+        xaxis=dict(gridcolor="#222a33", zerolinecolor="#2b343e", linecolor="#2b343e"),
+        yaxis=dict(gridcolor="#222a33", zerolinecolor="#2b343e", linecolor="#2b343e"),
+        colorway=["#6cb4ee", "#e0b36a", "#3fb68b", "#e5636f", "#b79cf2", "#9aa5b1"],
+        hoverlabel=dict(bgcolor="#171d24", bordercolor="#2b343e", font=dict(color="#e9edf1")),
+        legend=dict(bgcolor="rgba(0,0,0,0)"),
+    )
+)
+pio.templates.default = "plotly_dark+nbalab"
+
+# Page styling: fonts, cards, the sidebar menu. Colors live in .streamlit/config.toml.
+st.markdown(
+    """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+html, body, [class*="css"], .stMarkdown, .stText, input, textarea, button { font-family: Inter, system-ui, sans-serif; }
+h1, h2, h3, h4 { font-family: 'Space Grotesk', Inter, sans-serif !important; letter-spacing: -0.01em; }
+.block-container { padding-top: 3.2rem; max-width: 1280px; }
+[data-testid="stMetric"] { background: #171d24; border: 1px solid #222a33; border-radius: 14px; padding: 14px 16px; }
+[data-testid="stMetricValue"] { font-family: 'Space Grotesk', Inter, sans-serif; }
+[data-testid="stMetricLabel"] p { color: #a3adb8; }
+[data-testid="stSidebar"] { border-right: 1px solid #222a33; }
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.2rem; }
+[data-testid="stSidebar"] .stButton button { justify-content: flex-start; min-height: 36px; padding: 0 10px; border-radius: 8px; }
+[data-testid="stSidebar"] .stButton button > div { justify-content: flex-start; width: 100%; }
+[data-testid="stSidebar"] .stButton button p { text-align: left; font-size: 14px; }
+[data-testid="stSidebar"] .stSelectbox { margin-bottom: 6px; }
+[data-testid="stSidebar"] .stButton button[kind="tertiary"] { color: #c9d2db; }
+[data-testid="stSidebar"] .stButton button[kind="primary"] { background: #1f2730; color: #ffffff; border: 0; }
+.nav-group { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #8b96a2; margin: 16px 0 6px 6px; }
+[data-testid="stExpander"] details, [data-testid="stVerticalBlockBorderWrapper"] { border-color: #222a33 !important; border-radius: 14px; }
+hr { border-color: #222a33; }
+</style>
+""",
+    unsafe_allow_html=True,
+)
 
 
 def play_name(series):
@@ -435,7 +515,7 @@ def _arc(cx, cy, r, start_deg, end_deg, steps=60):
 
 
 def court_shapes(xref="x", yref="y"):
-    line = dict(color="#555", width=1.5)
+    line = dict(color="#5b6775", width=1.5)
     shapes = [
         dict(type="rect", x0=-250, y0=-47.5, x1=250, y1=422.5, line=line),  # boundary
         dict(type="rect", x0=-80, y0=-47.5, x1=80, y1=142.5, line=line),  # paint
@@ -517,6 +597,7 @@ def show(fig, key, filename=None, brand=True):
         fig,
         width="stretch",
         key=key,
+        theme=None,  # use our chart template, not Streamlit's
         config={
             "displaylogo": False,
             "toImageButtonOptions": {"format": "png", "scale": 2, "filename": re.sub(r"[^A-Za-z0-9_-]+", "_", name)},
@@ -642,7 +723,7 @@ def player_card(df, name, team_name, season, sl, pct, league_zone):
         height=620,
         margin=dict(t=110, l=20, r=40, b=40),
         plot_bgcolor="rgba(0,0,0,0)",
-        paper_bgcolor="white",
+        paper_bgcolor="#0f1318",
         legend=dict(orientation="h", y=-0.03, x=0.0),
     )
     fig.add_annotation(
@@ -772,18 +853,67 @@ if not db.DB_PATH.exists():
     st.error("No database yet. Run `python update.py` in Terminal first.")
     st.stop()
 
+# ---------- Navigation: grouped menu in the sidebar ----------
+# Only the open page runs, so the app stays fast as pages get added.
+PAGES = {
+    "Today": [("home", "Home"), ("pred", "Games & picks"), ("props", "Props")],
+    "My team": [
+        ("season", "Overview"),
+        ("game", "Game recaps"),
+        ("shots", "Shots"),
+        ("lineups", "Lineups"),
+        ("schemes", "Schemes"),
+        ("scout", "Scouting"),
+        ("defense", "Defense"),
+        ("roster", "Roster"),
+    ],
+    "Players": [("player", "Player pages"), ("compare", "Compare")],
+    "Learn": [("glossary", "Glossary")],
+}
+PAGE_NAMES = {k: v for items in PAGES.values() for k, v in items}
+if "page" not in st.session_state:
+    st.session_state.page = st.query_params.get("page", "home")
+if st.session_state.page not in PAGE_NAMES:
+    st.session_state.page = "home"
+
+
+def go_to(page):
+    st.session_state.page = page
+
+
 with st.sidebar:
-    st.title("🏀 NBA Lab")
+    st.markdown(
+        "<div style='font-family:Space Grotesk,Inter,sans-serif;font-size:24px;font-weight:700;"
+        "letter-spacing:-0.02em;margin-bottom:6px'>NBA Lab</div>",
+        unsafe_allow_html=True,
+    )
     SEASONS = db.seasons()
-    season = st.selectbox("Season", SEASONS)
-    TEAMS = db.teams_in(season)
-    abbrs = sorted(TEAMS)
+    TEAMS_ALL = db.teams_in(SEASONS[0]) if SEASONS else {}
+    abbrs_all = sorted(TEAMS_ALL)
     team = st.selectbox(
         "Team",
-        abbrs,
-        index=abbrs.index(DEFAULT_TEAM) if DEFAULT_TEAM in abbrs else 0,
-        format_func=lambda t: f"{t}: {TEAMS[t][1]}",
+        abbrs_all,
+        index=abbrs_all.index(DEFAULT_TEAM) if DEFAULT_TEAM in abbrs_all else 0,
+        format_func=lambda t: TEAMS_ALL[t][1] if t in TEAMS_ALL else t,
+        label_visibility="collapsed",
     )
+    season = st.selectbox("Season", SEASONS, label_visibility="collapsed", format_func=lambda s: f"{s} season")
+    TEAMS = db.teams_in(season)
+    if team not in TEAMS:  # a team code that didn't exist that season
+        team = sorted(TEAMS)[0]
+    PAGE = st.session_state.page
+    for group, items in PAGES.items():
+        st.markdown(f"<div class='nav-group'>{group}</div>", unsafe_allow_html=True)
+        for key, label in items:
+            st.button(
+                label,
+                key=f"nav_{key}",
+                on_click=go_to,
+                args=(key,),
+                type="primary" if PAGE == key else "tertiary",
+                width="stretch",
+            )
+    st.query_params["page"] = PAGE
 
 T = load_team(team, season)
 L = load_league(season)
@@ -793,12 +923,8 @@ league_zone = L["league_zone"] if L["shot_teams"] > 2 else None
 players = shots_all["PLAYER_NAME"].value_counts().index.tolist()
 name_to_id = shots_all.drop_duplicates("PLAYER_NAME").set_index("PLAYER_NAME")["PLAYER_ID"].to_dict()
 
+rk = L["ratings"].loc[team] if team in L["ratings"].index else None
 with st.sidebar:
-    wins = (games["WL"] == "W").sum()
-    st.metric("Record", f"{wins}-{len(games) - wins}")
-    rk = L["ratings"].loc[team] if team in L["ratings"].index else None
-    if rk is not None:
-        st.caption(f"Net rating {rk['NET']:+.1f} (#{rk['NET_RANK']} in NBA)")
     st.divider()
     situation = st.radio(
         "Situation",
@@ -830,139 +956,38 @@ with st.sidebar:
 CLUTCH = situation == "Clutch only"
 shots = shots_all[shots_all["CLUTCH"]] if CLUTCH else shots_all
 
-st.markdown(f"## {team_name} · {season}")
+ACCENT = TEAM_COLORS.get(team, "#6cb4ee")
+_rec = f"{(games['WL'] == 'W').sum()}-{(games['WL'] == 'L').sum()}"
+_net = f" · net rating {rk['NET']:+.1f} (#{rk['NET_RANK']})" if rk is not None else ""
+st.markdown(
+    f"""
+<div style="padding:18px 22px;border-radius:16px;margin-bottom:18px;
+background:color-mix(in srgb, {ACCENT} 16%, #141a20);border:1px solid color-mix(in srgb, {ACCENT} 35%, #222a33)">
+  <div style="font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#c9d2db">
+    {PAGE_NAMES[PAGE]}</div>
+  <div style="font-family:'Space Grotesk',Inter,sans-serif;font-size:30px;font-weight:700;letter-spacing:-.02em;color:#fff">
+    {team_name}</div>
+  <div style="font-size:14px;color:#c9d2db">{season} · {_rec}{_net}</div>
+</div>
+""",
+    unsafe_allow_html=True,
+)
 if CLUTCH:
     st.info(
         f"🔥 **Clutch mode:** last 5 minutes of close games only "
         f"({shots['GAME_ID'].nunique()} games, {len(shots)} shots). Small samples: a lead, not a verdict."
     )
 
-tabs = st.tabs(
-    [
-        "🏠 Home",
-        "🔮 Predictions",
-        "🎲 Props",
-        "📊 Season",
-        "🏀 Game",
-        "🎯 Shot Chart",
-        "👥 Lineups",
-        "🧠 Schemes",
-        "📋 Scouting",
-        "🛡️ Defense",
-        "🧑 Roster",
-        "🔎 Player",
-        "⚔️ Compare",
-        "📖 Glossary",
-    ]
-)
-(
-    tab_home,
-    tab_pred,
-    tab_props,
-    tab_season,
-    tab_game,
-    tab_shots,
-    tab_lineups,
-    tab_schemes,
-    tab_scout,
-    tab_defense,
-    tab_roster,
-    tab_player,
-    tab_compare,
-    tab_glossary,
-) = tabs
-
 # ---------- Predictions ----------
-with tab_pred:
+if PAGE == "pred":
     P = load_predictions(season)
     st.markdown("### Who wins next")
     st.caption(
-        "Model predictions for fun and analysis, not betting advice. Every number below says how sure it is "
-        "and how often it's been right."
+        "The model's pick for every upcoming game, how sure it is, and why. For fun and analysis, not betting "
+        "advice. How often it's right is further down."
     )
 
     s_ = P["summary"]
-    if s_:
-        m_ = st.columns(4)
-        m_[0].metric(
-            "Picked the winner",
-            f"{s_['accuracy']:.1%}",
-            f"{s_['accuracy'] - s_['home_baseline']:+.1%} vs. always picking home",
-            delta_color="normal",
-        )
-        m_[1].metric("Games tested", f"{s_['games']:,}", help="Each one predicted using only games played before it.")
-        m_[2].metric(
-            "Brier score", f"{s_['brier']:.3f}", help="Accuracy of the percentages: 0 is perfect, 0.25 is a coin flip."
-        )
-        m_[3].metric("Average margin miss", f"{s_['margin_error']:.1f} pts")
-        if s_["games"] < 500:
-            st.caption(
-                f"Tested on {s_['games']} games so far. More seasons in the database = a sharper model and a "
-                "more trustworthy track record."
-            )
-
-    # ---- live track record: picks saved before tip-off, graded after ----
-    live_ = predict.live_summary(P["live"])
-    with st.container(border=True):
-        st.markdown("**Live track record** · picks frozen before tip-off, graded after the game")
-        if not live_:
-            st.caption(
-                "Starts with the first `update.py` run of this version: every run saves the next two days of "
-                "picks, and once those games finish they're scored here. The test above is a simulation; this "
-                "is the real thing."
-            )
-        else:
-            l_ = st.columns(4)
-            l_[0].metric(
-                "Picked the winner",
-                f"{live_['accuracy']:.1%}",
-                f"{live_['games']} games since {pd.to_datetime(live_['since']):%b %d}",
-                delta_color="off",
-            )
-            l_[1].metric("Brier score", f"{live_['brier']:.3f}")
-            l_[2].metric("Average margin miss", f"{live_['margin_error']:.1f} pts")
-            if s_:
-                l_[3].metric(
-                    "vs. simulated test",
-                    f"{live_['accuracy'] - s_['accuracy']:+.1%}",
-                    help="Live accuracy minus the walk-forward test above. Big gaps over many games = "
-                    "the test was too optimistic.",
-                )
-            cal_ = predict.calibration_table(P["live"])
-            if len(cal_) and live_["games"] >= 30:
-                cal_.index = [f"{iv.left:.0%}-{iv.right:.0%}" for iv in cal_.index]
-                st.dataframe(cal_.style.format({"Said": "{:.0%}", "Happened": "{:.0%}"}), width="stretch")
-                st.caption(
-                    "Favorite's win chance vs. how often favorites actually won. Once a few hundred games "
-                    "are in, gaps here are what fine-tuning will fix."
-                )
-            else:
-                st.caption(f"{live_['games']} graded so far. Give it a few weeks before reading much into it.")
-
-    with st.expander("How the predictions work"):
-        st.markdown(
-            "Two models trained on every finished game in the database (`predict.py`):\n"
-            "- **Win chance:** logistic regression → the home team's chance to win.\n"
-            "- **Projected margin:** linear regression → points, like a point spread.\n\n"
-            "They look at **season strength** (average margin so far), **recent form** (last 10 games), "
-            "**rest** (days off, back-to-backs), **home court** and **who's out**. Each weight starts from "
-            "basketball common sense and the data adjusts it, so a small sample can't teach it nonsense.\n\n"
-            "**Who's out:** each missing regular (5+ of the team's last 10 games, 15+ minutes) counts as his "
-            "Game Score above what a replacement player gives in those minutes. Past games learn the weight "
-            "from who actually sat; upcoming games use the official injury report (Questionable = 30%).\n\n"
-            "Not included yet: trades, travel, motivation."
-        )
-        wtab = pd.DataFrame({"Win model (logit)": P["win"], "Margin model (points)": P["margin"]})
-        wtab.index = [
-            "Home court",
-            "Season strength gap (per point)",
-            "Recent form gap (per point)",
-            "Rest advantage (per day)",
-            "Home team on back-to-back",
-            "Away team on back-to-back",
-            "Players out (per point of Game Score)",
-        ]
-        st.dataframe(wtab.style.format("{:+.3f}"), width="stretch")
 
     up = P["upcoming"]
     if up is None or len(up) == 0:
@@ -1077,6 +1102,99 @@ with tab_pred:
                 )
             )
         st.caption("For a deeper look at how these two match up action by action, use the 📋 Scouting tab.")
+
+    # ---- how much to trust these picks: plain words first, stats for the curious ----
+    st.markdown("#### How much to trust these picks")
+    if s_:
+        right_ = int(round(s_["accuracy"] * s_["games"]))
+        with st.container(border=True):
+            c1_, c2_ = st.columns([1, 1])
+            c1_.markdown(
+                f"**Right {s_['accuracy']:.0%} of the time** in a test on **{s_['games']} games already played**: "
+                f"{right_} of {s_['games']}. Each game was picked using only what the model knew before it "
+                f"started, the same way it picks tonight's games.\n\n"
+                f"For comparison, picking the home team every time gets **{s_['home_baseline']:.0%}**. "
+                f"Projected margins miss the final score by about **{s_['margin_error']:.0f} points** on average: "
+                "basketball is noisy, and even sportsbook spreads miss by around 9 to 10."
+            )
+            cal_bt = predict.calibration_table(P["backtest"])
+            if len(cal_bt):
+                cal_bt.index = [f"{iv.left:.0%} to {iv.right:.0%}" for iv in cal_bt.index]
+                c2_.markdown("**Are the percentages honest?**")
+                c2_.dataframe(
+                    cal_bt.rename(columns={"Said": "Avg. chance given", "Happened": "Favorites won"})
+                    .rename_axis("Favorite's chance")
+                    .style.format({"Avg. chance given": "{:.0%}", "Favorites won": "{:.0%}"}),
+                    width="stretch",
+                )
+                c2_.caption("If the model is honest, the two right-hand columns match.")
+            if s_["games"] < 500:
+                st.caption(
+                    f"{s_['games']} games is a small test. More seasons in the database make the model sharper "
+                    "and this number more trustworthy."
+                )
+
+    live_ = predict.live_summary(P["live"])
+    with st.container(border=True):
+        st.markdown("**Live record** · picks locked in before tip-off, checked after the final buzzer")
+        if not live_:
+            st.caption(
+                "The test above replays the past. This is the real thing: every `update.py` run locks in the next "
+                "two days of picks, and they show up here once the games are final."
+            )
+        else:
+            right_l = int(round(live_["accuracy"] * live_["games"]))
+            st.markdown(
+                f"**{right_l} of {live_['games']} right ({live_['accuracy']:.0%})** since "
+                f"{pd.to_datetime(live_['since']):%B} {pd.to_datetime(live_['since']).day}. Margins missed by **{live_['margin_error']:.0f} points** "
+                "on average."
+            )
+            if s_:
+                diff_ = live_["accuracy"] - s_["accuracy"]
+                st.caption(
+                    f"That's {abs(diff_):.0%} {'better' if diff_ >= 0 else 'worse'} than the test on past games. "
+                    + ("Too few games to read much into yet." if live_["games"] < 100 else "")
+                )
+            cal_ = predict.calibration_table(P["live"])
+            if len(cal_) and live_["games"] >= 30:
+                cal_.index = [f"{iv.left:.0%} to {iv.right:.0%}" for iv in cal_.index]
+                st.dataframe(
+                    cal_.rename(columns={"Said": "Avg. chance given", "Happened": "Favorites won"})
+                    .rename_axis("Favorite's chance")
+                    .style.format({"Avg. chance given": "{:.0%}", "Favorites won": "{:.0%}"}),
+                    width="stretch",
+                )
+
+    with st.expander("For the stats-minded: Brier scores and model weights"):
+        if s_:
+            st.markdown(
+                f"- **Brier score** (test): {s_['brier']:.3f}. Measures how good the percentages are, not just "
+                "right/wrong: 0 is perfect, 0.250 is a coin flip."
+                + (f"\n- **Brier score** (live): {live_['brier']:.3f}" if live_ else "")
+            )
+        st.markdown(
+            "Two models trained on every finished game in the database (`predict.py`):\n"
+            "- **Win chance:** logistic regression → the home team's chance to win.\n"
+            "- **Projected margin:** linear regression → points, like a point spread.\n\n"
+            "They look at **season strength** (average margin so far), **recent form** (last 10 games), "
+            "**rest** (days off, back-to-backs), **home court** and **who's out**. Each weight starts from "
+            "basketball common sense and the data adjusts it, so a small sample can't teach it nonsense.\n\n"
+            "**Who's out:** each missing regular (5+ of the team's last 10 games, 15+ minutes) counts as his "
+            "Game Score above what a replacement player gives in those minutes. Past games learn the weight "
+            "from who actually sat; upcoming games use the official injury report (Questionable = 30%).\n\n"
+            "Not included yet: trades, travel, motivation."
+        )
+        wtab = pd.DataFrame({"Win model (logit)": P["win"], "Margin model (points)": P["margin"]})
+        wtab.index = [
+            "Home court",
+            "Season strength gap (per point)",
+            "Recent form gap (per point)",
+            "Rest advantage (per day)",
+            "Home team on back-to-back",
+            "Away team on back-to-back",
+            "Players out (per point of Game Score)",
+        ]
+        st.dataframe(wtab.style.format("{:+.3f}"), width="stretch")
 
     # ---- recent track record ----
     bt_ = P["backtest"]
@@ -1197,7 +1315,7 @@ with tab_pred:
             show(fig, "season_wins", f"nba-lab_{team}_season_wins")
 
 # ---------- Props ----------
-with tab_props:
+if PAGE == "props":
     st.markdown("### Player props")
     st.caption(
         "Projected stat lines for upcoming games, for analysis and fun. **Not betting advice.** "
@@ -1475,7 +1593,7 @@ with tab_props:
             )
 
 # ---------- Home ----------
-with tab_home:
+if PAGE == "home":
     ag_ = L["all_games"]
     pg_ = L["player_games"]
     st.markdown("### Around the league")
@@ -1601,7 +1719,7 @@ with tab_home:
             st.caption(f"Minimum {min_gp} games played.")
 
 # ---------- Season ----------
-with tab_season:
+if PAGE == "season":
     c1, c2, c3, c4 = st.columns(4)
     home, road = games[games["HOME"]], games[~games["HOME"]]
     c1.metric(
@@ -1711,7 +1829,7 @@ with tab_season:
     )
 
 # ---------- Game ----------
-with tab_game:
+if PAGE == "game":
     g = games.sort_values("GAME_DATE", ascending=False).copy()
     g["LABEL"] = (
         pd.to_datetime(g["GAME_DATE"]).dt.strftime("%b %d")
@@ -1870,7 +1988,7 @@ with tab_game:
             )
 
 # ---------- Shot Chart ----------
-with tab_shots:
+if PAGE == "shots":
     if shots.empty:
         st.info("No shots for this selection.")
     else:
@@ -1915,7 +2033,7 @@ with tab_shots:
                     st.dataframe(df["ASSISTER"].value_counts().rename("assists").head(8), width="stretch")
 
 # ---------- Lineups ----------
-with tab_lineups:
+if PAGE == "lineups":
     if not need_pbp(T):
         st.subheader("Lineup leaderboard")
         st.markdown(
@@ -1979,7 +2097,7 @@ with tab_lineups:
             small_sample(len(sel))
 
 # ---------- Schemes ----------
-with tab_schemes:
+if PAGE == "schemes":
     pt = L["play_types"]
     if pt.empty:
         st.info("No play type data for this season yet. Run `python update.py`.")
@@ -2131,7 +2249,7 @@ with tab_schemes:
         )
 
 # ---------- Scouting ----------
-with tab_scout:
+if PAGE == "scout":
     ratings = L["ratings"]
     opps = [t for t in ratings.sort_values("NET", ascending=False).index if t != team]
     opp = st.selectbox(
@@ -2321,7 +2439,7 @@ with tab_scout:
         )
 
 # ---------- Defense ----------
-with tab_defense:
+if PAGE == "defense":
     opp_shots = T["opp_shots"]
     if opp_shots.empty:
         st.info("No opponent shots yet. Run `python update.py` to pull all 30 teams.")
@@ -2347,7 +2465,7 @@ with tab_defense:
             small_sample(len(od_))
 
 # ---------- Roster ----------
-with tab_roster:
+if PAGE == "roster":
     st.markdown(
         f"Every {team} player's numbers. Click a column header to sort. "
         "For everything on one player, use the **🔎 Player** tab."
@@ -2402,7 +2520,7 @@ with tab_roster:
         )
 
 # ---------- Player page ----------
-with tab_player:
+if PAGE == "player":
     lp = L["players"]
     lp = lp.sort_values("SHOTS", ascending=False).drop_duplicates("PLAYER_ID")
     options = lp["PLAYER_ID"].tolist()
@@ -2692,7 +2810,7 @@ with tab_player:
             )
 
 # ---------- Compare ----------
-with tab_compare:
+if PAGE == "compare":
     st.markdown("Any two players in the league, side by side.")
     lp = L["players"].sort_values("SHOTS", ascending=False).drop_duplicates("PLAYER_ID")
     options = lp["PLAYER_ID"].tolist()
@@ -2790,7 +2908,7 @@ with tab_compare:
             show(fig, "cmp_pt")
 
 # ---------- Glossary ----------
-with tab_glossary:
+if PAGE == "glossary":
     st.markdown("""
 ### What the numbers mean
 

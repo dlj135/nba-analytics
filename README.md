@@ -17,8 +17,9 @@ salaries, the draft, fantasy, injuries and more.
 
 ## What you can do with it
 
-Run `streamlit run app.py` and you get **NBA Lab**. Pick any **team** and any
-**season** in the sidebar, and every tab follows:
+Run `streamlit run app.py` and you get **NBA Lab**: a calm dark dashboard with a
+menu in the sidebar (Today, My team, Players, Learn). Pick any **team** and any
+**season** at the top of the sidebar, and every page follows, tinted in that team's color:
 
 | Tab | What it shows |
 |---|---|
