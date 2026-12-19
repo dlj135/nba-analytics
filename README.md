@@ -68,6 +68,7 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 | `desktop.py` | Opens NBA Lab in its own window, no browser or terminal. |
 | `fantasy.py` | Fantasy points, projections and category values. `python fantasy.py` prints the test behind them. |
 | `daily.py` | The unattended morning update. Writes logs to `data/logs/`. |
+| `awards.py` | The award races and the 65-game rule. |
 | `ask.py` | The question box: plain English in, a checked database lookup out. `ask_test.py` scores it. |
 | `phone.py` | Runs the copy of the app your phone opens, over Tailscale. |
 | `setup_windows.ps1` | Windows: adds the desktop icon, schedules the daily update, turns on phone access (`-Phone`). |
