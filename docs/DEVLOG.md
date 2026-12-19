@@ -5,6 +5,16 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: Player pages: the headline first
+
+**Changed:** a Player page now opens with four cards (points, rebounds / assists, true shooting, the team with and without him), one line on his
+last 10 games, and the shot chart with zones. Everything else (all numbers and ranks, game log, play types, trends, matchups, on/off, contract,
+season by season, the shareable card) is one click away in expanders, with the takeaway in the title where there is one. Nothing was removed.
+
+This is the trial run for the other pages (#4).
+
+---
+
 ## 2026-12-19: props: starters no longer projected a minute too high
 
 **Fixed:** players projected for 28+ minutes were playing 1.2 fewer than projected. `projections.py` now learns a straight line from projected to
