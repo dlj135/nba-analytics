@@ -28,6 +28,7 @@ Current season only, on top of that:
   api_usage        Odds API credits left after each pull
   lines         sportsbook lines + player points props from The Odds API, only if you've
                 put a free key in .env (see odds.py). About 11 of 500 free credits a day.
+  contracts     player salaries from Basketball-Reference (30 requests, at most once a week)
 
 play_types, matchups and schedule are season snapshots, so each run swaps out that
 season's rows for fresh ones instead of adding to them.
@@ -543,6 +544,29 @@ def collect(season, skip_pbp):
                     conn.commit()
                 print(f"[props] Model refreshed, {len(up)} player projections saved for upcoming games")
 
+            def salaries():
+                import contracts
+
+                try:
+                    last = conn.execute("SELECT MAX(PULLED_AT) FROM contracts").fetchone()[0]
+                except sqlite3.OperationalError:  # no such table yet
+                    last = None
+                if last and pd.Timestamp.now() - pd.Timestamp(last) < pd.Timedelta(days=7):
+                    print(f"[contracts] skipped: already pulled at {last} (once a week is plenty)")
+                    return
+                print("[contracts] 30 requests, about 2 minutes...")
+                df = contracts.match(contracts.collect(), pd.read_sql("SELECT * FROM players", conn))
+                df["PULLED_AT"] = datetime.now().isoformat(timespec="seconds")
+                # the pages list this season and later: swap those out, keep the seasons already over
+                if last:
+                    conn.execute("DELETE FROM contracts WHERE SEASON_ID >= ?", (df["SEASON_ID"].min(),))
+                _write(conn, df, "contracts")
+                conn.commit()
+                log_run(conn, "contracts", len(df), season)
+                lost = df[df["PLAYER_ID"].isna()]["BREF_ID"].nunique()
+                print(f"[contracts] {df['BREF_ID'].nunique()} players saved, {lost} not matched to an NBA.com player")
+
+            step("contracts", salaries)
             step("injuries", injury_report)
             step("lines", lines)
 
@@ -606,6 +630,7 @@ def collect(season, skip_pbp):
             "matchups",
             "injuries",
             "lines",
+            "contracts",
             "projections_log",
             "predictions_log",
             "season_log",

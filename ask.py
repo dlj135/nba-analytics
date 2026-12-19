@@ -186,8 +186,13 @@ def views(codes):
 # ---------- the safe connection ----------
 
 
-def _only_reading(action, _arg1, arg2, _db, _source):
+OFF_LIMITS = {"contracts"}  # Basketball-Reference's terms: their data can't be given to an AI
+
+
+def _only_reading(action, arg1, arg2, _db, _source):
     """SQLite asks this before every step of a lookup. Reading is fine, everything else isn't."""
+    if action == sqlite3.SQLITE_READ and str(arg1).lower() in OFF_LIMITS:
+        return sqlite3.SQLITE_DENY
     if action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_RECURSIVE):
         return sqlite3.SQLITE_OK
     if action == sqlite3.SQLITE_FUNCTION and str(arg2).lower() != "load_extension":

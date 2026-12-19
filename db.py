@@ -232,6 +232,11 @@ def season_log():
     return read("SELECT * FROM season_log") if has_table("season_log") else pd.DataFrame()
 
 
+def contracts():
+    """Salaries: one row per player, team and season (contracts.py says where they come from)."""
+    return read("SELECT * FROM contracts") if has_table("contracts") else pd.DataFrame()
+
+
 def credits():
     """Odds API credits left after each pull."""
     return read("SELECT * FROM api_usage ORDER BY checked_at") if has_table("api_usage") else pd.DataFrame()

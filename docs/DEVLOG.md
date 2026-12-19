@@ -5,6 +5,25 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: salaries and contracts
+
+**Built:** a Salaries page (every payroll against the cap, tax and aprons, room under the cap, every player's contract) and a
+contract row on player pages. New file `contracts.py`, new table `contracts`, pulled once a week.
+
+**The source:** Basketball-Reference. Its rules allow slow automated use with credit, but not giving its data to an AI or
+building a replacement for it. So the question box is blocked from the table, and a public release would need permission.
+
+**What bit me:** the plan was one request, because one page lists every contract. But 9 of 30 payrolls came out too high, one by
+$22.5M. When two teams pay the same player, that page shows the combined amount on both rows. The 30 team pages split it right.
+
+**Checked:** all 30 teams add up to their page's own total, in every season listed. 29 of 30 also match the site's summary
+page (it has Dallas $1M higher than its own Dallas page). All 461 players matched to NBA.com. A broken page, a wrong total or the
+site going down halfway all leave the old data alone.
+
+**Not covered:** 74 of 499 players used this season have no contract listed. Real cap space (it needs cap holds), past seasons.
+
+---
+
 ## 2026-12-19: security check, and a shorter CLAUDE.md
 
 **Security, fixed:**

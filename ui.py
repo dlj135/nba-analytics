@@ -118,6 +118,11 @@ def spread(margin):
     return "Pick'em" if half == 0 else f"{'−' if margin > 0 else '+'}{half:.1f}"
 
 
+def money(dollars):
+    """58456566 -> '$58.5M'"""
+    return f"${dollars / 1e6:.1f}M"
+
+
 def streak_words(results):
     """['L', 'W', 'W'] (oldest first) -> 'won 2 straight'."""
     if not results:

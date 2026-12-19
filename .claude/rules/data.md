@@ -7,6 +7,7 @@ paths:
   - "metrics.py"
   - "winprob.py"
   - "awards.py"
+  - "contracts.py"
   - "season.py"
   - "first_pull.py"
   - "notebooks/**"
@@ -25,3 +26,5 @@ paths:
 - Heavy tests run in `update.py`, not the app: the props report card is saved to `props_model.json`; the app reads it. Props only load the latest season.
 - Awards: the NBA Cup final counts toward the 65-game rule but its stats aren't in `player_games`; its minutes are in `player_roles.CUP_FINAL_MIN`. League exceptions are typed into `awards.EXCEPTIONS` by hand.
 - `PlayerIndex` for a past season leaves out everyone still playing. Use `historical_nullable="1"` (the `players` table does).
+- Salaries come from Basketball-Reference's 30 team pages, not its one all-players page: that one shows the combined amount on both rows when two teams pay a player, so payrolls double count.
+- New season: add the NBA's cap, tax and apron numbers to `contracts.CAP_LINES`. Without them the page shows payrolls with no lines.
