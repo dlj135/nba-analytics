@@ -139,6 +139,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow, season Four Factors, luck. |
 | `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
 | `app.py` | Streamlit dashboard "NBA Lab": every page, grouped sidebar menu. What's on each page: `.claude/rules/app.md`. |
+| `codex_review.py` | Developer tool: asks Codex (free ChatGPT plan) to review a change. It only sees a locked copy without `.env` or `data/`. Chats stay in `data/codex/`. |
 | `ui.py` | The look: HTML cards and rows, table colors for the dark theme, plain column names. No data loading, no Streamlit. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `ruff.toml` | Formatter + linter settings (`ruff format .`, `ruff check .`). |
@@ -184,6 +185,8 @@ track record (props: vs. the market too).
 - Odds API credits are limited (500/month free). Never add a call without checking `odds.daily_budget`; lines skip if pulled <3 hours ago.
 - Basketball-Reference's terms: credit them, go slow, never give their data to an AI (the question box blocks `contracts`; test with made-up
   salaries and print only counts), and get permission or another source before any public release (#44).
+- Codex reviews (`codex_review.py`): for risky changes only (predictions, new tables, shared code), because the free allowance is monthly. Claude does the work; Codex only
+  comments. Test its claims before acting on them. Never loosen the lock, use an API key, or paste `data/` contents or salaries into a message.
 - Secrets (the Odds API key) live in `.env`, which `.gitignore` covers. Never paste a key into code or docs.
 - The phone copy runs from this same folder, so whatever branch is checked out is what the phone shows.
 - Cards are HTML (`st.html` + `ui.py`). Anything from data goes through `ui.esc`.
