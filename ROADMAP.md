@@ -112,12 +112,12 @@ the track record vs. the market is always shown, and the books usually win.
   of over, hit rates last 5 / 10 / season, last-20 chart), context notes
 - [x] **Step 2: injuries** (`injuries.py`): the league's official injury report PDF, saved each
   `update.py` run (`injuries` table); Out/Doubtful players dropped and their minutes shared out
-- [ ] Verify the injury PDF parser against a real report (`python injuries.py` on the PC)
+- [x] Verify the injury PDF parser against a real report (rebuilt to read word positions: 163/163 rows)
 - [x] **Step 3: sportsbook lines** (`odds.py`, The Odds API free plan): game lines + points props,
   vig removed, consensus across books; model vs. market table in the Props tab
 - [x] Grading vs. the market: every run saves projections (`projections_log`); once games finish
   they're scored against the last line before tip-off (Brier: model vs. market)
-- [ ] Get a free Odds API key and put it in `.env` (then lines collect every run)
+- [x] Get a free Odds API key and put it in `.env` (lines collect every run)
 - [ ] A few weeks of lines → first honest read on model vs. market
 - [ ] Usage bump when a star sits (today only minutes shift), blowout risk, back-to-back minutes
 - [ ] More prop markets (rebounds, assists, threes) if the credit budget allows

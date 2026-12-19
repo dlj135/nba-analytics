@@ -5,6 +5,33 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: First live run of Phase 4.8, injury parser rebuilt
+
+**First real run (PC):** box scores (8,798 lines, all 398 games), schedule, 167 points props
+from 6 books + game lines from 9 (about 11 credits), 296 projections saved. Real box scores
+gave the same track record as the rebuilt test data.
+
+**What broke:** the injury report. Plain PDF text squashes spaces ("GoldenStateWarriors")
+and wraps long reasons onto the lines above and below the player, so teams came out blank
+and most reasons were empty.
+
+**Fix:** `injuries.parse_pdf` reads word positions instead. x position -> column (from the
+header on page 1), a line with a status is a player row, wrapped reason lines go to the
+nearest row without its own reason, and a reason that runs over a page break joins the
+last row of the page before. Checked on the real 7:45 PM report: 163 of 163 players, all
+28 listed teams, no blank or broken reasons.
+
+**Also fixed**
+- Minutes boost when teammates sit is capped (+4 each, 38 max). Wembanyama was getting
+  ~6 extra minutes and a 42.8-point projection.
+- Model vs. lines now matches on player AND game day (teams on back-to-backs were showing twice).
+
+**Noticed:** the model averages 1.6 points above the books' lines today, and its biggest
+gaps are role changes it doesn't know about yet (a bench guy's line at 6.5 vs. a 2.7
+projection). That's the "big gap = missing news" warning in action.
+
+---
+
 ## 2026-12-18: Props, injuries and lines (Phase 4.8)
 
 **Idea:** make NBA Lab useful for people looking at player props, in three steps:

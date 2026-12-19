@@ -44,14 +44,6 @@ TEAM_CODES = dict(zip(TEAM_NAMES, [
     "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS",
 ]))
 
-_DATE = re.compile(r"^(\d{2}/\d{2}/\d{4})\s+")
-_TIME = re.compile(r"^(\d{1,2}:\d{2})\s*\(ET\)\s+")
-_MATCHUP = re.compile(r"^([A-Z]{2,3}@[A-Z]{2,3})\s+")
-_PLAYER = re.compile(
-    r"^(?P<player>[A-Z][\w'.\- ]*?,\s*[A-Z][\w'.\- ]*?)\s+(?P<status>" + "|".join(STATUSES) + r")\b\s*(?P<reason>.*)$"
-)
-
-
 # ---------- finding the newest report ----------
 
 def latest_pdf_url(season="2026-27", now=None):
@@ -87,35 +79,86 @@ def _stamp_time(url):
 
 # ---------- reading it ----------
 
-def parse_text(text):
-    """Turn the report's text into rows. Values like date, matchup and team carry down
-    from the row above, the way they do in the printed table."""
-    rows = []
-    date = time_ = matchup = team = None
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith(("Injury Report:", "Page ", "Game Date")):
+COLUMNS = ["game_date", "game_time", "matchup", "team", "player", "status", "reason"]
+REASON_STARTS = ("Injury/Illness", "G League", "Not With Team", "Personal", "Trade", "League", "Rest", "Health",
+                 "Concussion", "Suspension")
+HEADER_WORDS = ["Game", "Game", "Matchup", "Team", "Player", "Current", "Reason"]  # first word of each column
+
+
+def parse_pdf(pdf):
+    """
+    Turn the report into rows, using where each word sits on the page.
+
+    The report is a table, and plain text extraction scrambles it two ways: it squashes
+    spaces ("GoldenStateWarriors"), and long reasons wrap onto lines above and below the
+    player's line. So this reads word positions instead:
+      - x position -> which column a word belongs to (from the header row)
+      - a line with a status (Out, Questionable...) is a player's row
+      - reason words on other lines belong to the nearest player row
+      - date, time, matchup and team carry down from the row above, like the printed table
+    """
+    rows, starts, carry = [], None, {"game_date": None, "game_time": None, "matchup": None, "team": None}
+    for page in pdf.pages:
+        words = page.extract_words(x_tolerance=1)  # tight tolerance keeps the spaces
+        header = [w for w in words if w["text"] == "Matchup"]
+        if header:  # the column header is only printed on page 1; later pages reuse it
+            head_top = header[0]["top"]
+            head = sorted((w for w in words if abs(w["top"] - head_top) < 2), key=lambda w: w["x0"])
+            found, i = [], 0
+            for w in head:  # match header words to columns in order
+                if i < len(HEADER_WORDS) and w["text"] == HEADER_WORDS[i]:
+                    found.append(w["x0"] - 3)
+                    i += 1
+            if len(found) == len(COLUMNS):
+                starts = found
+        else:
+            title = [w for w in words if w["text"] == "Report:"]
+            head_top = title[0]["top"] if title else -1
+        if starts is None:
             continue
-        if m := _DATE.match(line):
-            date, line = m.group(1), line[m.end():]
-        if m := _TIME.match(line):
-            time_, line = m.group(1), line[m.end():]
-        if m := _MATCHUP.match(line):
-            matchup, line = m.group(1), line[m.end():]
-        for name in TEAM_NAMES:
-            if line.startswith(name):
-                team, line = name, line[len(name):].strip()
-                break
-        if "NOT YET SUBMITTED" in line:
-            continue
-        if m := _PLAYER.match(line):
-            last, first = [p.strip() for p in m.group("player").split(",", 1)]
-            rows.append({
-                "game_date": date, "game_time": time_, "matchup": matchup, "team": TEAM_CODES.get(team, team),
-                "player": f"{first} {last}", "status": m.group("status"),
-                "reason": m.group("reason").strip(),
-            })
-    return pd.DataFrame(rows, columns=["game_date", "game_time", "matchup", "team", "player", "status", "reason"])
+
+        # group words into lines, then into cells
+        footer = {round(w["top"]) for w in words if w["text"] == "Page"}  # "Page 3 of 10"
+        lines = {}
+        for w in words:
+            if w["top"] <= head_top + 2 or any(abs(w["top"] - f) < 2 for f in footer):
+                continue
+            key = next((k for k in lines if abs(k - w["top"]) < 2), w["top"])
+            col = max(j for j, x in enumerate(starts) if w["x0"] >= x) if w["x0"] >= starts[0] else 0
+            lines.setdefault(key, {}).setdefault(COLUMNS[col], []).append(w)
+        tops = sorted(lines)
+        cells = {t: {c: " ".join(w["text"] for w in sorted(ws, key=lambda w: w["x0"])) for c, ws in lines[t].items()}
+                 for t in tops}
+
+        anchors = [t for t in tops if cells[t].get("status", "").split(" ")[0] in STATUSES and cells[t].get("player")]
+        # wrapped reason lines belong to the nearest player row whose own line has no reason
+        # (a row with its reason on its own line is a one-line cell, so nothing wraps into it)
+        extra = {t: [] for t in anchors}
+        open_rows = [a for a in anchors if not cells[a].get("reason")] or anchors
+        for t in tops:
+            r = cells[t].get("reason")
+            if t in anchors or not r or not anchors or "NOT YET SUBMITTED" in r:
+                continue
+            if t < anchors[0] and rows and not r.startswith(REASON_STARTS):
+                rows[-1]["reason"] += " " + r  # the end of a reason that ran over from the last page
+            else:
+                extra[min(open_rows, key=lambda a: abs(a - t))].append((t, r))
+
+        for t in tops:
+            c = cells[t]
+            for k in carry:
+                if c.get(k):
+                    carry[k] = c[k]
+            if t not in anchors:
+                continue
+            parts = sorted(extra[t] + ([(t, c["reason"])] if c.get("reason") else []))
+            reason = re.sub(r"\s+", " ", " ".join(r for _, r in parts)).replace(" /", "/").replace("/ ", "/").strip()
+            last, _, first = c["player"].partition(",")
+            rows.append({**carry, "team": TEAM_CODES.get(carry["team"], carry["team"]),
+                         "game_time": (carry["game_time"] or "").replace(" (ET)", ""),
+                         "player": f"{first.strip()} {last.strip()}".strip(),
+                         "status": c["status"].split(" ")[0], "reason": reason})
+    return pd.DataFrame(rows, columns=COLUMNS)
 
 
 def fetch_report(season="2026-27"):
@@ -127,8 +170,7 @@ def fetch_report(season="2026-27"):
         return pd.DataFrame(), None
     pdf_bytes = requests.get(url, headers=HEADERS, timeout=30).content
     with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-        text = "\n".join(page.extract_text() or "" for page in pdf.pages)
-    df = parse_text(text)
+        df = parse_pdf(pdf)
     df["report_url"] = url
     df["report_time"] = _stamp_time(url).isoformat()
     return df, url

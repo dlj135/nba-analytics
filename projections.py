@@ -7,7 +7,8 @@ and a spread around that number, so it can answer "what's the chance he scores 2
 
 The pieces, all using only games played BEFORE the one being projected:
   minutes      60% last 5 games, 40% season average. If teammates are ruled out on the
-               injury report, their minutes are handed to the rest of the rotation.
+               injury report, their minutes are handed to the rest of the rotation
+               (at most +4 per player, never past 38).
   per minute   70% season rate, 30% last 10 games (hot streaks count, but not too much)
   opponent     how much of that stat the opponent allows vs. league average (softened)
   pace         both teams' possessions per game vs. league average
@@ -33,6 +34,7 @@ import pandas as pd
 PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
 STATS = {"PTS": "Points", "REB": "Rebounds", "AST": "Assists", "FG3M": "Threes"}
+MAX_MIN_BOOST, MAX_MIN = 4.0, 38.0  # limits on extra minutes when teammates are out
 DEFAULT_SPREAD = {"PTS": 1.35, "REB": 0.95, "AST": 0.95, "FG3M": 0.95}  # until a backtest sets them
 
 
@@ -215,7 +217,7 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
     Projections for every rotation player in upcoming `games` (from next_games()).
     injuries: rows from the newest injury report. Players listed Out or Doubtful are
     dropped, and 85% of their usual minutes are shared out to healthy teammates in
-    proportion to the minutes those teammates already play.
+    proportion to the minutes those teammates already play (at most +4 each, 38 max).
     """
     from injuries import plain  # local import keeps this module usable without pdfplumber
 
@@ -259,8 +261,12 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
             active["MIN_BOOST"] = 0.0
             if missing > 0 and active["PROJ_MIN"].sum() > 0:
                 share = active["PROJ_MIN"] / active["PROJ_MIN"].sum()
-                active["MIN_BOOST"] = 0.85 * missing * share
-                active["PROJ_MIN"] = (active["PROJ_MIN"] + active["MIN_BOOST"]).clip(upper=40)
+                # stars are already near their ceiling, so nobody gains more than 4 minutes or
+                # goes past 38; leftover minutes go to guys outside this list (deep bench)
+                boost = (0.85 * missing * share).clip(upper=MAX_MIN_BOOST)
+                new_min = (active["PROJ_MIN"] + boost).clip(upper=np.maximum(active["PROJ_MIN"], MAX_MIN))
+                active["MIN_BOOST"] = new_min - active["PROJ_MIN"]
+                active["PROJ_MIN"] = new_min
             active = active.assign(OPP=opp, HOME=is_home, GAME_ID=gm.GAME_ID, DATE=gm.DATE,
                                    TEAMMATES_OUT=", ".join(regulars_out["PLAYER_NAME"]))
             rows.append(active)
@@ -299,8 +305,10 @@ def compare_to_lines(proj, props, spread=None):
     p = props.copy()
     p["STAT"] = p["market"].map(market_stat)
     p["KEY"] = p["player"].map(plain)
-    pr = proj.assign(KEY=proj["PLAYER_NAME"].map(plain))
-    m = p.merge(pr, on="KEY", how="inner")
+    # match on name AND game day: a team can have two games in the window (back-to-back)
+    p["DAY"] = pd.to_datetime(p["commence_time"], utc=True).dt.tz_convert("US/Eastern").dt.date
+    pr = proj.assign(KEY=proj["PLAYER_NAME"].map(plain), DAY=pd.to_datetime(proj["DATE"]).dt.date)
+    m = p.merge(pr, on=["KEY", "DAY"], how="inner")
     if m.empty:
         return m
     m["PROJ"] = [row[f"PROJ_{row['STAT']}"] for _, row in m.iterrows()]

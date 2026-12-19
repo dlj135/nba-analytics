@@ -104,12 +104,13 @@ servers, so collection runs from a home or work machine, never a cloud host.
   box scores rebuilt from play-by-play (2026-27): about as accurate as a season average on
   average, over/under chances well calibrated. Real test = vs. sportsbook lines, which
   starts once an Odds API key is in `.env`.
-- **Not yet verified live:** `player_games`, `schedule` (NBA.com), the injury PDF parser
-  (written against the report's known layout, tested on sample text: run `python injuries.py`),
-  and `odds.py` (tested with mocked responses).
+- **Verified live (2026-12-18):** `player_games`, `schedule`, `lines` (Odds API key set up
+  on the PC), and the injury parser (rebuilt to read word positions after the first run
+  came out garbled; 163/163 rows on a real report). Lines and projections now collect
+  every `update.py` run; read the market scoreboard after a few weeks.
 - **Next up (in order):** homelab + automatic daily updates (unlocks alerts; needs Dill
   hands-on with the Latitude and a Windows vs. Ubuntu choice; planned for 2026-12-19) →
-  verify props pieces live + collect lines for a few weeks → predictions v2 (injuries, travel) → search + mobile + speed → "beyond the game" data (salaries, draft,
+  collect lines for a few weeks → predictions v2 (injuries, travel) → search + mobile + speed → "beyond the game" data (salaries, draft,
   fantasy) → AI question box → video tracking. Win probability v2 (possession, timeouts)
   when there's a reason.
 
@@ -134,5 +135,6 @@ track record (props: vs. the market too).
 - Secrets (the Odds API key) live in `.env`, which `.gitignore` covers. Never paste a key into code or docs.
 - Stat lines are lopsided (median under the mean), so a bell curve overrates the over.
   `projections.prob_over` uses the empirical miss shape instead.
+- The injury PDF must be read by word position (`x_tolerance=1`); plain text squashes spaces and scrambles wrapped cells.
 - The injury report spells names "Last, First" and with accents; match with `injuries.plain()`.
   Team names map to codes with `injuries.TEAM_CODES` (also used for sportsbook team names).
