@@ -5,6 +5,16 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: shot heat map
+
+**Built:** Shots, Player pages and Defense can switch from dots to a heat map. A bigger hexagon means more shots from that spot. Green
+means better shooting than the league from that zone, red worse (flipped on Defense).
+
+**Small samples:** my first version colored each hexagon by itself, and it was confetti: one made shot glowed green. Now each spot
+blends in the shots around it plus 15 average ones, so only real hot and cold areas stand out. Hovering shows the real makes and attempts.
+
+---
+
 ## 2026-12-19: league ranks on more numbers
 
 **Built:** player pages show where each per-game and shooting number ranks in the league, and Defense shows where the team ranks at

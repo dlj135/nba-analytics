@@ -770,6 +770,96 @@ def shot_chart(df, height=620):
     return fig
 
 
+HEX = 20  # distance between hexagon centers, in tenths of a foot
+
+
+def hex_bins(df, league_zone):
+    """Group shots into hexagons: center, makes, attempts, and makes expected from a league-average shooter."""
+    x, y = df["LOC_X"].to_numpy(float), df["LOC_Y"].to_numpy(float)
+    tall = HEX * math.sqrt(3)
+    # a hexagon grid is two square-cornered grids, the second shifted by half a step: take the nearer center
+    grids = [
+        (np.round((x - dx) / HEX) * HEX + dx, np.round((y - dy) / tall) * tall + dy)
+        for dx, dy in [(0, 0), (HEX / 2, tall / 2)]
+    ]
+    away = [(x - gx) ** 2 + (y - gy) ** 2 for gx, gy in grids]
+    second = away[1] < away[0]
+    return (
+        pd.DataFrame(
+            {
+                "X": np.where(second, grids[1][0], grids[0][0]).round(3),
+                "Y": np.where(second, grids[1][1], grids[0][1]).round(3),
+                "MADE": df["SHOT_MADE_FLAG"].to_numpy(float),
+                "EXPECTED": df["SHOT_ZONE_BASIC"].map(league_zone).to_numpy(float),
+            }
+        )
+        .groupby(["X", "Y"])
+        .agg(ATT=("MADE", "size"), MADE=("MADE", "sum"), EXPECTED=("EXPECTED", "sum"))
+        .reset_index()
+    )
+
+
+def heat_map(df, league_zone, height=620, defense=False):
+    """Bigger hexagon = more shots from there. Color = FG% against the league's from the same zone."""
+    fig = court_figure(height)
+    h = hex_bins(df, league_zone)
+    h = h[h["Y"] <= 422.5]  # heaves from the other half
+    # one hexagon is a handful of shots, mostly luck: blend in the ones around it (near ones count most), and
+    # + 15 average shots, so a few makes can't light up a quiet spot
+    far = (h["X"].to_numpy()[:, None] - h["X"].to_numpy()) ** 2 + (h["Y"].to_numpy()[:, None] - h["Y"].to_numpy()) ** 2
+    near = np.exp(-far / (2 * (1.5 * HEX) ** 2))
+    diff = near @ (h["MADE"] - h["EXPECTED"]).to_numpy() / (near @ h["ATT"].to_numpy() + 15)
+    full = max(h["ATT"].quantile(0.95), 3) if len(h) else 1  # this many shots fill the hexagon
+    size = HEX * (0.3 + 0.7 * np.sqrt((h["ATT"] / full).clip(upper=1)))
+    bad, good = (GREEN, RED) if defense else (RED, GREEN)
+    fig.add_trace(
+        go.Scatter(
+            x=h["X"],
+            y=h["Y"],
+            mode="markers",
+            showlegend=False,
+            marker=dict(
+                symbol="hexagon",
+                size=size * (0.7 if PHONE else 1.05),  # the court is about this many pixels per unit
+                color=diff,
+                cmin=-0.12,
+                cmax=0.12,
+                colorscale=[[0, bad], [0.5, "#4b5664"], [1, good]],
+                line=dict(width=0),
+            ),
+            customdata=np.column_stack([h["MADE"], h["ATT"], h["MADE"] / h["ATT"], h["EXPECTED"] / h["ATT"]]),
+            hovertemplate=(
+                "<b>%{customdata[0]:.0f} of %{customdata[1]:.0f}</b> (%{customdata[2]:.0%})<br>"
+                "League from this zone: %{customdata[3]:.0%}<extra></extra>"
+            ),
+        )
+    )
+    return fig
+
+
+def shots_view(df, league_zone, key, height=620, defense=False):
+    """The shot chart, with a switch to the heat map when there are league numbers to compare with."""
+    look = "Every shot"
+    if league_zone is not None:
+        look = st.segmented_control(
+            "Chart",
+            ["Every shot", "Heat map"],
+            default=look,
+            required=True,
+            key=f"{key}_look",
+            label_visibility="collapsed",
+        )
+    if look == "Every shot":
+        show(shot_chart(df, height), key)
+        return
+    show(heat_map(df, league_zone, height, defense), f"{key}_heat")
+    better = "opponents shooting worse" if defense else "better"
+    st.caption(
+        f"Bigger = more shots from that spot. Green = {better} than the league from that zone, red = the opposite. "
+        "Color blends in the shots right around each spot, and stays gray where there are few."
+    )
+
+
 BRAND = "NBA Lab · github.com/dlj135/nba-analytics"
 
 
@@ -2752,7 +2842,7 @@ if PAGE == "shots":
                 st.markdown(
                     f"**{df['SHOT_MADE_FLAG'].sum()}/{len(df)} ({df['SHOT_MADE_FLAG'].mean():.1%})**, hover or tap a shot for details"
                 )
-                show(shot_chart(df), "shot_tab_chart")
+                shots_view(df, league_zone, "shot_tab_chart")
         with right:
             if not df.empty:
                 st.markdown(
@@ -3246,7 +3336,7 @@ if PAGE == "defense":
         m2.metric("Opponent pts/shot", f"{(od_['SHOT_MADE_FLAG'] * od_['VALUE']).mean():.2f}", **places_[1])
         left, right = st.columns([3, 2])
         with left:
-            show(shot_chart(od_), "def_chart")
+            shots_view(od_, league_zone, "def_chart", defense=True)
         with right:
             st.dataframe(zone_table(od_, league_zone, defense=True), width="stretch")
             small_sample(len(od_))
@@ -3458,7 +3548,7 @@ if PAGE == "player":
 
         left, right = st.columns([3, 2])
         with left:
-            show(shot_chart(ps_season.assign(ASSISTER=None), 560), "pp_chart")
+            shots_view(ps_season.assign(ASSISTER=None), league_zone, "pp_chart", 560)
         with right:
             st.markdown("**By zone vs. the league**")
             st.dataframe(zone_table(ps_season, league_zone), width="stretch")
