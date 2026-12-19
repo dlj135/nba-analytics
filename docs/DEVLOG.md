@@ -5,6 +5,16 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: research: Boston against good and bad teams
+
+**Question:** does Boston struggle with good teams more than others do? (`notebooks/good_vs_bad_teams.ipynb`)
+
+**Answer:** no. They win about 80% against bad teams and 58% to 68% against good ones, and the drop is about normal or smaller.
+
+**Watch out:** an opponent is judged on its *other* games. Otherwise a blowout by Boston helps make it a "bad team".
+
+---
+
 ## 2026-12-19: research: threes at home and on the road
 
 **Question:** do teams shoot threes better at home? (`notebooks/home_road_threes.ipynb`)
