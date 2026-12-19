@@ -31,6 +31,7 @@ If I commit at work and forget to push, home can't see it. **Push before leaving
 | `python awards.py` | Print the award races (`python awards.py test` checks them against real votes) |
 | `python ask.py who leads the league in blocks` | Ask a question from the terminal |
 | `python ask_test.py` | Score the question box on 64 questions with known answers (add model names to compare) |
+| `python update_test.py` | Check that a failed save can't lose the salaries already saved |
 | `python phone.py link` | Show the phone address and QR code again |
 | `python fantasy.py` | Test behind the fantasy projection |
 | `python projections.py` | Prop projections track record (needs `player_games`) |

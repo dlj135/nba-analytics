@@ -23,6 +23,7 @@ paths:
 - `MATCHUP` is usually `BOS vs. NYK` = home, but sometimes the home row reads `NYK @ BOS`.
   Use `winprob.is_home()`, which checks both.
 - `update.py` steps swallow errors and print FAILED: `daily.py` looks for that in the log.
+- Deleting rows and writing their replacements goes inside one `with conn:`, or a failure in between loses the old rows.
 - Heavy tests run in `update.py`, not the app: the props report card is saved to `props_model.json`; the app reads it. Props only load the latest season.
 - Awards: the NBA Cup final counts toward the 65-game rule but its stats aren't in `player_games`; its minutes are in `player_roles.CUP_FINAL_MIN`. League exceptions are typed into `awards.EXCEPTIONS` by hand.
 - `PlayerIndex` for a past season leaves out everyone still playing. Use `historical_nullable="1"` (the `players` table does).
