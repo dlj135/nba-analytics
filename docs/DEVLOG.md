@@ -5,6 +5,15 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: research: the starters' right corner
+
+**Question:** is Boston's cold right corner a real weakness? (`notebooks/right_corner.ipynb`)
+
+**Answer:** most likely not. The starters made 19 of 60 where their last two seasons say 22. The hot left corner (38 of 74, 31 expected) is the
+stranger half. A small lean to the left is real: about 5 points, not 20.
+
+---
+
 ## 2026-12-19: research: back-to-backs
 
 **Question:** does the second night hurt? (`notebooks/back_to_backs.ipynb`)
