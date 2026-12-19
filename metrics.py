@@ -168,3 +168,58 @@ def on_off_all(pbp, lineups, team):
     out["SWING"] = out["NET_ON"] - out["NET_OFF"]
     out.index.name = "PLAYER_ID"
     return out.reset_index()
+
+
+# ---------------------------------------------------------------------------
+# Whole-season team numbers, from the box scores (all_games: one row per team per game)
+# ---------------------------------------------------------------------------
+
+FACTORS = ["Shooting (eFG%)", "Turnovers (per 100 poss.)", "Offensive rebound %", "Free throws (FTM per FGA)"]
+PYTHAG = 13  # how strongly points turn into wins: the best fit on 2024-25 and 2025-26 (off by about 3 wins)
+
+
+def season_factors(all_games):
+    """
+    Dean Oliver's Four Factors for the season. Returns (own, allowed): one row per team, one
+    column per factor. "allowed" is what opponents did against them.
+    """
+    cols = ["FGM", "FG3M", "FGA", "FTM", "FTA", "OREB", "DREB", "TOV"]
+    both = _with_opponent(all_games, cols)
+    tot = both.groupby("TEAM_ABBREVIATION")[cols + [f"OPP_{c}" for c in cols]].sum().astype(float)
+
+    def factors(us, them):
+        poss = tot[f"{us}FGA"] - tot[f"{us}OREB"] + tot[f"{us}TOV"] + 0.44 * tot[f"{us}FTA"]
+        values = [
+            (tot[f"{us}FGM"] + 0.5 * tot[f"{us}FG3M"]) / tot[f"{us}FGA"],
+            tot[f"{us}TOV"] / poss * 100,
+            tot[f"{us}OREB"] / (tot[f"{us}OREB"] + tot[f"{them}DREB"]),
+            tot[f"{us}FTM"] / tot[f"{us}FGA"],
+        ]
+        return pd.DataFrame(dict(zip(FACTORS, values)))
+
+    return factors("", "OPP_"), factors("OPP_", "")
+
+
+def luck(all_games):
+    """
+    Record vs. the record their points say they should have. Columns: W, L, XW (expected wins),
+    LUCK (wins above expected), CLOSE_W, CLOSE_L (games decided by 5 or less).
+    """
+    g = all_games[["TEAM_ABBREVIATION", "WL", "PTS", "PLUS_MINUS"]].copy()
+    g["OPP_PTS"] = g["PTS"] - g["PLUS_MINUS"]
+    g["W"], g["L"] = g["WL"] == "W", g["WL"] == "L"
+    close = g["PLUS_MINUS"].abs() <= 5
+    g["CLOSE_W"], g["CLOSE_L"] = g["W"] & close, g["L"] & close
+    t = g.groupby("TEAM_ABBREVIATION")[["W", "L", "PTS", "OPP_PTS", "CLOSE_W", "CLOSE_L"]].sum()
+    share = 1 / (1 + (t["OPP_PTS"] / t["PTS"]).astype(float) ** PYTHAG)
+    t["XW"] = share * (t["W"] + t["L"])
+    t["LUCK"] = t["W"] - t["XW"]
+    return t
+
+
+def _with_opponent(all_games, cols):
+    """Put each team's opponent's numbers (OPP_...) on the same row."""
+    g = all_games[["GAME_ID", "TEAM_ABBREVIATION", *cols]]
+    opp = g.rename(columns={c: f"OPP_{c}" for c in cols} | {"TEAM_ABBREVIATION": "OPP_TEAM"})
+    both = g.merge(opp, on="GAME_ID")
+    return both[both["TEAM_ABBREVIATION"] != both["OPP_TEAM"]]

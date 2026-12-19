@@ -210,6 +210,8 @@ Feeds the "outlook over time" chart.
 | Lineups (who's on the floor) | `lineups.py` | Period starters + the substitution log |
 | Possessions | `metrics.py` | FGA - offensive rebounds + turnovers + 0.44 x FTA |
 | Off / def / net rating | `metrics.py` | Points per 100 possessions |
+| Four Factors, luck (expected wins) | `metrics.py` | Season box score totals; expected wins = points for and against, exponent 13 |
+| Games missed | `availability.py` | Team games since a player's first one that he didn't play in |
 | Clutch | `metrics.py` | Last 5 min of 4th/OT, score within 5 |
 | League ranks, percentiles | `app.py` | Computed from the tables above |
 | Fantasy points, 9-category values | `fantasy.py` | Box scores x a scoring format. Standard matches NBA.com's own `FANTASY_PTS`. |

@@ -29,7 +29,7 @@ import ui
 import winprob
 from injuries import plain
 from lineups import build_lineups
-from metrics import game_flow, lineup_stats, on_off, on_off_all, play_context
+from metrics import game_flow, lineup_stats, luck, on_off, on_off_all, play_context, season_factors
 
 GREEN, RED, INK, GOLD = "#3fb68b", "#e5636f", "#e9edf1", "#e0b36a"  # tuned for the dark theme
 BLUE, MUTED = "#6cb4ee", "#6b7785"
@@ -145,6 +145,9 @@ PLAY_TYPE_NAMES = {  # keys lowercase: NBA.com isn't consistent ("PRRollMan" vs 
 
 st.set_page_config(page_title="NBA Lab", page_icon="🏀", layout="wide")
 
+# A phone's browser says so. Layout that CSS can't change (chart heights, column order) checks this.
+PHONE = "Mobi" in (st.context.headers.get("User-Agent") or "")
+
 # One look for every chart: dark background that matches the page, soft grid, Inter font.
 pio.templates["nbalab"] = go.layout.Template(
     layout=dict(
@@ -157,6 +160,7 @@ pio.templates["nbalab"] = go.layout.Template(
         colorway=["#6cb4ee", "#e0b36a", "#3fb68b", "#e5636f", "#b79cf2", "#9aa5b1"],
         hoverlabel=dict(bgcolor="#171d24", bordercolor="#2b343e", font=dict(color="#e9edf1")),
         legend=dict(bgcolor="rgba(0,0,0,0)"),
+        margin=dict(l=10, r=10),  # the axis labels still get the room they need
     )
 )
 pio.templates.default = "plotly_dark+nbalab"
@@ -183,6 +187,23 @@ h1, h2, h3, h4 { font-family: 'Space Grotesk', Inter, sans-serif !important; let
 .nav-group { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #8b96a2; margin: 16px 0 14px 6px; }
 [data-testid="stExpander"] details, [data-testid="stVerticalBlockBorderWrapper"] { border-color: #222a33 !important; border-radius: 14px; }
 hr { border-color: #222a33; }
+/* the blocks that only hold styles shouldn't push the page down */
+[data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] style) { display: none; }
+@media (max-width: 640px) {
+  .block-container { padding: 3.4rem 1rem 3rem; }
+  h1 { font-size: 30px !important; }
+  h2, h3 { font-size: 23px !important; }
+  /* rows of stat boxes and the Home cards: two across instead of one long stack */
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] > [data-testid="stMetric"]),
+  [data-testid="stHorizontalBlock"]:has([class*="st-key-path_"]) { gap: 10px; }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] > [data-testid="stMetric"]) > [data-testid="stColumn"],
+  [data-testid="stHorizontalBlock"]:has([class*="st-key-path_"]) > [data-testid="stColumn"] {
+    min-width: calc(50% - 5px); flex: 1 1 calc(50% - 5px); }
+  [data-testid="stElementToolbar"] { display: none; }  /* always on with touch, and it covers the headings */
+  [data-testid="stMetric"] { padding: 12px 14px; }
+  [data-testid="stMetricValue"] { font-size: 21px; }
+  [class*="st-key-path_"] button { padding: 14px; }
+}
 /* the "what are you here for?" buttons on Home look like cards */
 [class*="st-key-path_"] button { background: #171d24; border: 1px solid #222a33; border-radius: 14px; padding: 16px;
   min-height: 112px; align-items: flex-start; justify-content: flex-start; }
@@ -712,7 +733,7 @@ def show(fig, key, filename=None, brand=True):
     """Show a chart with a branded, high-res PNG download (the camera icon in its toolbar)."""
     if brand:
         fig.add_annotation(
-            text=BRAND,
+            text="NBA Lab",
             xref="paper",
             yref="paper",
             x=1,
@@ -724,6 +745,15 @@ def show(fig, key, filename=None, brand=True):
         )
     top = fig.layout.margin.t if fig.layout.margin and fig.layout.margin.t is not None else 30
     fig.update_layout(margin=dict(t=max(top, 30)))
+    if PHONE:
+        # a finger on a chart should scroll the page, not zoom the chart
+        fig.update_layout(dragmode=False, title_font_size=15)
+        fig.update_xaxes(fixedrange=True)
+        fig.update_yaxes(fixedrange=True)
+        if fig.layout.yaxis.scaleanchor:  # a court: its height follows the width, so don't leave empty space
+            fig.update_layout(height=390)
+        elif fig.layout.legend.orientation is None:
+            fig.update_layout(legend=dict(orientation="h", y=-0.2))
     name = filename or f"nba-lab_{key}"
     st.plotly_chart(
         fig,
@@ -732,6 +762,7 @@ def show(fig, key, filename=None, brand=True):
         theme=None,  # use our chart template, not Streamlit's
         config={
             "displaylogo": False,
+            "displayModeBar": False if PHONE else "hover",
             "toImageButtonOptions": {"format": "png", "scale": 2, "filename": re.sub(r"[^A-Za-z0-9_-]+", "_", name)},
         },
     )
@@ -994,8 +1025,14 @@ reload_if_updated()
 # ---------- Navigation: grouped menu in the sidebar ----------
 # Only the open page runs, so the app stays fast as pages get added.
 PAGES = {
-    "Today": [("home", "Home"), ("pred", "Games & picks"), ("props", "Props"), ("race", "Playoff race")],
-    "My team": [
+    "League": [
+        ("home", "Home"),
+        ("pred", "Games & picks"),
+        ("props", "Props"),
+        ("race", "Playoff race"),
+        ("fantasy", "Fantasy"),
+    ],
+    "Teams": [
         ("season", "Overview"),
         ("game", "Game recaps"),
         ("shots", "Shots"),
@@ -1005,9 +1042,11 @@ PAGES = {
         ("defense", "Defense"),
         ("roster", "Roster"),
     ],
-    "Players": [("player", "Player pages"), ("compare", "Compare"), ("fantasy", "Fantasy")],
+    "Players": [("player", "Player pages"), ("compare", "Compare")],
     "Learn": [("record", "Track record"), ("glossary", "Glossary")],
 }
+TEAM_PAGES = [k for k, _ in PAGES["Teams"]]  # the only pages with a team picker
+CLUTCH_PAGES = ["shots", "lineups", "roster"]
 PAGE_NAMES = {k: v for items in PAGES.values() for k, v in items}
 if "page" not in st.session_state:
     st.session_state.page = st.query_params.get("page", "home")
@@ -1017,6 +1056,42 @@ if st.session_state.page not in PAGE_NAMES:
 
 def go_to(page):
     st.session_state.page = page
+    st.session_state.nav = st.session_state.get("nav", 0) + 1
+
+
+def team_picker(key, label="Team"):
+    """
+    Choose a team, on the page itself. The choice is remembered in st.session_state.team, so
+    every team page opens on the same one (Streamlit forgets a box once its page is closed).
+    """
+
+    def remember():
+        st.session_state.team = st.session_state[key]
+
+    names = {abbr: name for abbr, (_, name) in TEAMS.items()}
+    st.session_state[key] = st.session_state.team
+    return st.selectbox(
+        label,
+        sorted(names, key=names.get),
+        format_func=names.get,
+        key=key,
+        on_change=remember,
+        label_visibility="collapsed",
+    )
+
+
+def team_filter(key):
+    """For league pages: narrow a list to one team. None = all teams."""
+    names = {abbr: name for abbr, (_, name) in TEAMS.items()}
+    return st.selectbox(
+        "Team",
+        sorted(names, key=names.get),
+        index=None,
+        format_func=names.get,
+        key=key,
+        placeholder="All teams",
+        label_visibility="collapsed",
+    )
 
 
 @st.cache_data
@@ -1036,10 +1111,10 @@ def open_result():
         return
     kind, which = pick
     if kind == "team":
-        st.session_state.team_pick = which
+        st.session_state.team = which
         go_to("season")
     else:
-        st.session_state.pp_player = which
+        st.session_state.player = which
         go_to("player")
 
 
@@ -1050,18 +1125,7 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
     SEASONS = db.seasons()
-    TEAMS_ALL = db.teams_in(SEASONS[0]) if SEASONS else {}
-    abbrs_all = sorted(TEAMS_ALL)
     search_spot = st.container()  # shown first, but it needs the season picked below
-    if "team_pick" not in st.session_state:
-        st.session_state.team_pick = DEFAULT_TEAM if DEFAULT_TEAM in abbrs_all else abbrs_all[0]
-    team = st.selectbox(
-        "Team",
-        abbrs_all,
-        format_func=lambda t: TEAMS_ALL[t][1] if t in TEAMS_ALL else t,
-        label_visibility="collapsed",
-        key="team_pick",
-    )
     season = st.selectbox(
         "Season", SEASONS, label_visibility="collapsed", format_func=lambda s: f"{s} season", key="season_pick"
     )
@@ -1077,8 +1141,9 @@ with st.sidebar:
         on_change=open_result,
     )
     TEAMS = db.teams_in(season)
-    if team not in TEAMS:  # a team code that didn't exist that season
-        team = sorted(TEAMS)[0]
+    if st.session_state.get("team") not in TEAMS:  # first visit: the team in the link, if there is one
+        asked = st.query_params.get("team")
+        st.session_state.team = next((t for t in [asked, DEFAULT_TEAM] if t in TEAMS), sorted(TEAMS)[0])
     PAGE = st.session_state.page
     for group, items in PAGES.items():
         st.markdown(f"<div class='nav-group'>{group}</div>", unsafe_allow_html=True)
@@ -1094,38 +1159,29 @@ with st.sidebar:
     st.query_params["page"] = PAGE
 
 # Switching pages starts you at the top of the new page (Streamlit keeps the old scroll spot otherwise).
-if st.session_state.get("_last_page") != PAGE:
-    st.session_state["_last_page"] = PAGE
+# On a phone the menu covers the page, so close it too.
+nav_ = (PAGE, st.session_state.get("nav", 0))
+if st.session_state.get("_last_nav") != nav_:
+    st.session_state["_last_nav"] = nav_
     import streamlit.components.v1 as components  # st.html can't reach the page scroll; this can
 
     components.html(
-        f"""<script>/* {PAGE} */
+        f"""<script>/* {nav_} */
         const up = () => window.parent.document
           .querySelectorAll('[data-testid="stMain"], [data-testid="stAppViewContainer"], section.main')
           .forEach((el) => el.scrollTo(0, 0));
         [0, 150, 500].forEach((t) => setTimeout(up, t));
+        if (window.parent.innerWidth < 768) window.parent.document
+          .querySelector('[data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] button')  // only there when open
+          ?.click();
         </script>""",
         height=0,
     )
 
-T = load_team(team, season)
 L = load_league(season)
-games, shots_all = T["games"], T["shots"]
-team_name, team_id = T["team_name"], T["team_id"]
 league_zone = L["league_zone"] if L["shot_teams"] > 2 else None
-players = shots_all["PLAYER_NAME"].value_counts().index.tolist()
-name_to_id = shots_all.drop_duplicates("PLAYER_NAME").set_index("PLAYER_NAME")["PLAYER_ID"].to_dict()
 
-rk = L["ratings"].loc[team] if team in L["ratings"].index else None
 with st.sidebar:
-    st.divider()
-    situation = st.radio(
-        "Situation",
-        ["All minutes", "Clutch only"],
-        disabled=not T["has_pbp"],
-        help="Clutch = last 5 minutes of the 4th quarter or overtime, score within 5. "
-        "Applies to Shot Chart, Lineups, Players and Compare.",
-    )
     st.divider()
     cr_ = db.credits()
     if len(cr_):
@@ -1148,29 +1204,46 @@ with st.sidebar:
             st.rerun()
         st.warning("An update is already running. Give it a few minutes.")
 
-CLUTCH = situation == "Clutch only"
-shots = shots_all[shots_all["CLUTCH"]] if CLUTCH else shots_all
+# ---------- Team pages: the picker, that team's data, and the header ----------
+team = st.session_state.team
+CLUTCH = False
+if PAGE in TEAM_PAGES:
+    pick_col, clutch_col = st.columns([2, 3], vertical_alignment="center")
+    with pick_col:
+        team = team_picker("team_pick")
+    st.query_params["team"] = team
+    T = load_team(team, season)
+    games, shots_all = T["games"], T["shots"]
+    team_name, team_id = T["team_name"], T["team_id"]
+    players = shots_all["PLAYER_NAME"].value_counts().index.tolist()
+    name_to_id = shots_all.drop_duplicates("PLAYER_NAME").set_index("PLAYER_NAME")["PLAYER_ID"].to_dict()
+    rk = L["ratings"].loc[team] if team in L["ratings"].index else None
+    if PAGE in CLUTCH_PAGES:
+        CLUTCH = clutch_col.toggle(
+            "Clutch only",
+            key="clutch",
+            disabled=not T["has_pbp"],
+            help="Last 5 minutes of the 4th quarter or overtime, score within 5.",
+        )
+    shots = shots_all[shots_all["CLUTCH"]] if CLUTCH else shots_all
 
-ACCENT = TEAM_COLORS.get(team, "#6cb4ee")
-_rec = f"{(games['WL'] == 'W').sum()}-{(games['WL'] == 'L').sum()}"
-_net = f" · net rating {rk['NET']:+.1f} (#{rk['NET_RANK']})" if rk is not None else ""
-BAND = f"""
-<div style="padding:18px 22px;border-radius:16px;margin-bottom:18px;
-background:color-mix(in srgb, {ACCENT} 16%, #141a20);border:1px solid color-mix(in srgb, {ACCENT} 35%, #222a33)">
-  <div style="font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#c9d2db">
-    {PAGE_NAMES[PAGE]}</div>
-  <div style="font-family:'Space Grotesk',Inter,sans-serif;font-size:30px;font-weight:700;letter-spacing:-.02em;color:#fff">
-    {team_name}</div>
-  <div style="font-size:14px;color:#c9d2db">{season} · {_rec}{_net}</div>
-</div>
-"""
-if PAGE not in ("home", "fantasy"):  # Home has its own header
-    st.markdown(BAND, unsafe_allow_html=True)
-if CLUTCH:
-    st.info(
-        f"🔥 **Clutch mode:** last 5 minutes of close games only "
-        f"({shots['GAME_ID'].nunique()} games, {len(shots)} shots). Small samples: a lead, not a verdict."
+    ACCENT = TEAM_COLORS.get(team, BLUE)
+    _rec = f"{(games['WL'] == 'W').sum()}-{(games['WL'] == 'L').sum()}"
+    _net = f" · net rating {rk['NET']:+.1f} (#{rk['NET_RANK']})" if rk is not None else ""
+    st.html(
+        f"""<div style="padding:18px 22px;border-radius:16px;margin-bottom:4px;
+        background:color-mix(in srgb, {ACCENT} 16%, #141a20);border:1px solid color-mix(in srgb, {ACCENT} 35%, #222a33)">
+        <div class="nl-kicker">{ui.esc(team_name)}</div>
+        <div class="nl-big" style="font-size:30px;line-height:1.35;color:#fff">{PAGE_NAMES[PAGE]}</div>
+        <div style="font-size:14px;color:#c9d2db">{season} · {_rec}{_net}</div></div>"""
     )
+    if CLUTCH:
+        st.info(
+            f"🔥 **Clutch only:** last 5 minutes of close games "
+            f"({shots['GAME_ID'].nunique()} games, {len(shots)} shots). Small samples: a lead, not a verdict."
+        )
+elif "team" in st.query_params:
+    del st.query_params["team"]
 
 # ---------- Predictions ----------
 if PAGE == "pred":
@@ -1187,16 +1260,27 @@ if PAGE == "pred":
     if up is None or len(up) == 0:
         st.info("No upcoming games yet. Run `python update.py`: it now pulls the schedule.")
     else:
-        days = sorted(up["DATE"].dt.date.unique())[:7]
-        day_label = {d: friendly_day(d) for d in days}
-        pick_day = (
-            st.segmented_control(
-                "Day", days, default=days[0], format_func=day_label.get, key="pred_day", label_visibility="collapsed"
-            )
-            if len(days) > 1
-            else days[0]
-        ) or days[0]
-        view_ = up[up["DATE"].dt.date == pick_day].copy()
+        pick_col, _ = st.columns([2, 3])
+        with pick_col:
+            only_ = team_filter("pred_team")
+        if only_:  # one team: its next games, whatever the day
+            view_ = up[(up["HOME_TEAM"] == only_) | (up["AWAY_TEAM"] == only_)].sort_values("DATE").head(10)
+        else:
+            days = sorted(up["DATE"].dt.date.unique())[:7]
+            day_label = {d: friendly_day(d) for d in days}
+            pick_day = (
+                st.segmented_control(
+                    "Day",
+                    days,
+                    default=days[0],
+                    format_func=day_label.get,
+                    key="pred_day",
+                    label_visibility="collapsed",
+                )
+                if len(days) > 1
+                else days[0]
+            ) or days[0]
+            view_ = up[up["DATE"].dt.date == pick_day].sort_values("DATE", kind="stable")
 
         def row_(r):
             fav_home = r["P_HOME"] >= 0.5
@@ -1215,7 +1299,7 @@ if PAGE == "pred":
             ]:
                 if out_ and val_ >= 3:
                     notes.append(f"{t_} without {out_}")
-            return {
+            return ({"Date": short_date(r["DATE"])} if only_ else {}) | {
                 "Tip": r["TIP"],
                 "Matchup": f"{r['AWAY_TEAM']} @ {r['HOME_TEAM']}",
                 "Pick": fav,
@@ -1226,9 +1310,6 @@ if PAGE == "pred":
             }
 
         st.markdown("#### Upcoming games")
-        # the selected team's game goes first, then the rest of the league
-        view_ = view_.assign(_mine=(view_["HOME_TEAM"] == team) | (view_["AWAY_TEAM"] == team))
-        view_ = view_.sort_values(["_mine", "DATE"], ascending=[False, True], kind="stable")
         tbl = pd.DataFrame([row_(r) for _, r in view_.iterrows()])
         st.dataframe(
             tbl.style.format({"Win chance": "{:.0%}"}).background_gradient(
@@ -1241,8 +1322,7 @@ if PAGE == "pred":
         # ---- one game, explained ----
         st.markdown("#### Break down a game")
         labels = {f"{r['DATE']:%a %b %d}: {r['AWAY_TEAM']} @ {r['HOME_TEAM']}": i for i, r in view_.iterrows()}
-        default = next((k for k in labels if team in k), list(labels)[0])
-        pick_ = st.selectbox("Game", list(labels), index=list(labels).index(default), key="pred_game")
+        pick_ = st.selectbox("Game", list(labels), key="pred_game")
         r = view_.loc[labels[pick_]]
         h_, a_ = r["HOME_TEAM"], r["AWAY_TEAM"]
         c1, c2, c3 = st.columns(3)
@@ -1265,8 +1345,8 @@ if PAGE == "pred":
         fig.update_layout(
             height=300,
             margin=dict(t=30, l=10),
-            title=f"What's driving it: green helps {h_}, red helps {a_}",
-            xaxis_title="Push on the prediction (logit points)",
+            title=f"Green helps {h_}, red helps {a_}",
+            xaxis_title="Push on the prediction",
         )
         show(fig, "pred_factors")
 
@@ -1358,18 +1438,11 @@ if PAGE == "props":
         if len(games_) == 0 or len(up_) == 0:
             st.info("No upcoming games found. Run `python update.py` to pull the latest schedule.")
         else:
-            # open on the selected team's game (their players + tonight's opponent); whole slate one click away
-            mine_ = (games_["HOME_TEAM"] == team) | (games_["AWAY_TEAM"] == team)
-            labels_ = {}
-            for g in games_[mine_].itertuples():
-                labels_[f"{g.DATE:%a %b %d}: {g.AWAY_TEAM} @ {g.HOME_TEAM} (your team)"] = g.GAME_ID
-            labels_["All games"] = None
-            for g in games_[~mine_].itertuples():
+            labels_ = {"All games": None}
+            for g in games_.itertuples():
                 labels_[f"{g.DATE:%a %b %d}: {g.AWAY_TEAM} @ {g.HOME_TEAM}"] = g.GAME_ID
-            if not mine_.any():
-                st.caption(f"{team_name} don't play in the next couple of days, so here's every game.")
             c1, c2 = st.columns([3, 1])
-            gpick = c1.selectbox("Game", list(labels_), key=f"props_game_{team}")
+            gpick = c1.selectbox("Game", list(labels_), key="props_game")
             c2.write("")  # line the switch up with the dropdown
             bench_ = c2.toggle(
                 "Show bench players",
@@ -1410,7 +1483,7 @@ if PAGE == "props":
                 few_ = " Too few to mean much yet." if ms_["props"] < 500 else ""
                 verdict_ = f"{ms_['props']:,} props graded. {ahead_} more accurate so far.{few_}"
             rec_.html(
-                f"<div class='nl-card nl-tint' style='--accent:{ACCENT}'><b>Track record vs. the books</b><br>{verdict_}"
+                f"<div class='nl-card nl-tint' style='--accent:{BLUE}'><b>Track record vs. the books</b><br>{verdict_}"
                 " Analysis, not betting advice.</div>"
             )
             c_ = cmp_[cmp_["STAT"] == stat_].sort_values("EDGE", key=abs, ascending=False) if len(cmp_) else cmp_
@@ -1470,6 +1543,9 @@ if PAGE == "props":
                     "Teammates out": view["TEAMMATES_OUT"].replace("", "-"),
                 }
             )
+            if PHONE:  # the projection is the point: don't leave it off screen
+                proj_col = f"Proj {STAT_LABEL[stat_].lower()}"
+                tbl = tbl[["Player", proj_col, "Opp", *[c for c in tbl if c not in ("Player", proj_col, "Opp")]]]
             st.markdown(f"#### Projected {STAT_LABEL[stat_].lower()}")
             st.dataframe(
                 tbl.style.format(
@@ -1531,7 +1607,12 @@ if PAGE == "props":
                     hovertemplate="%{x}: %{y}<extra></extra>",
                 )
             )
-            fig.add_hline(y=line_, line=dict(color="#888", dash="dash"), annotation_text=f"Line {line_:.1f}")
+            fig.add_hline(
+                y=line_,
+                line=dict(color="#888", dash="dash"),
+                annotation_text=f"Line {line_:.1f}",
+                annotation_position="top left",
+            )
             fig.add_hline(
                 y=proj_,
                 line=dict(color=BLUE, dash="dot"),
@@ -1852,11 +1933,16 @@ if PAGE == "race":
             "Range = middle 80% of simulated win totals. Playoffs includes getting in through the play-in. "
             "Ties are coin flips (no head-to-head tiebreakers yet)."
         )
+        st.markdown("#### One team's outlook")
+        pick_col, _ = st.columns([2, 3])
+        with pick_col:
+            team = team_picker("race_team")
         sl_ = P["season_log"]
         if len(sl_) and (sl_["TEAM"] == team).any():
             hist_ = sl_[sl_["TEAM"] == team].copy()
             hist_["DAY"] = pd.to_datetime(hist_["made_at"]).dt.date
             hist_ = hist_.groupby("DAY").last()
+            hist_.index = [short_date(d) for d in hist_.index]
             if len(hist_) >= 2:
                 fig = make_subplots(specs=[[{"secondary_y": True}]])
                 fig.add_trace(
@@ -1917,27 +2003,32 @@ if PAGE == "home":
     if next_day and next_day < date.today():
         st.warning("These games should be over by now. Use **Pull latest games** in the sidebar to catch up.")
 
-    # ---- your team's next game ----
-    mine = up[(up["HOME_TEAM"] == team) | (up["AWAY_TEAM"] == team)].head(1) if len(up) else up
-    if len(mine):
-        r = mine.iloc[0]
+    # ---- the best game of the day: two good teams, close to even ----
+    slate = up[up["DATE"].dt.date == next_day] if len(up) else up
+    rt_ = L["ratings"]
+    if len(slate):
         nick = dict(zip(sch["homeTeam_teamTricode"], sch["homeTeam_teamName"]))
-        at_home = r["HOME_TEAM"] == team
-        day_ = friendly_day(r["DATE"].date())
-        text_ = f"{nick.get(team, team)} {_rec}, {ui.streak_words(games.sort_values('GAME_DATE')['WL'].tolist())}."
-        stats_ = [
-            ("Win chance", f"{r['P_HOME'] if at_home else 1 - r['P_HOME']:.0%}"),
-            ("Spread", ui.spread(r["PRED_MARGIN"] if at_home else -r["PRED_MARGIN"])),
-        ]
-        if P["outlook"] is not None and team in P["outlook"].index:
-            stats_.append(("1 seed odds", ui.odds(P["outlook"].loc[team, "1 seed"])))
+        quality = slate["HOME_TEAM"].map(rt_["NET"]).fillna(0) + slate["AWAY_TEAM"].map(rt_["NET"]).fillna(0)
+        r = slate.loc[(quality - slate["PRED_MARGIN"].abs()).idxmax()]
+
+        def form_line(t_):
+            g_ = ag_[ag_["TEAM_ABBREVIATION"] == t_].sort_values("GAME_DATE")["WL"].tolist()
+            return f"{nick.get(t_, t_)} {g_.count('W')}-{g_.count('L')}, {ui.streak_words(g_)}." if g_ else ""
+
+        home_fav = r["P_HOME"] >= 0.5
+        fav = r["HOME_TEAM"] if home_fav else r["AWAY_TEAM"]
+        line_team = r["HOME_TEAM"] if r["PRED_MARGIN"] > 0 else r["AWAY_TEAM"]
+        line_ = ui.spread(abs(r["PRED_MARGIN"]))
         st.html(
             ui.hero(
-                "Your team tonight" if day_ == "Tonight" else f"Your team's next game · {day_}",
+                "Game of the night" if len(slate) > 1 else "The only game",
                 f"{nick.get(r['AWAY_TEAM'], r['AWAY_TEAM'])} at {nick.get(r['HOME_TEAM'], r['HOME_TEAM'])} · {r['TIP']}",
-                " ".join([text_, injury_note(r)]),
-                stats_,
-                ACCENT,
+                " ".join([form_line(r["AWAY_TEAM"]), form_line(r["HOME_TEAM"]), injury_note(r)]),
+                [
+                    (f"{nick.get(fav, fav)} win", f"{r['P_HOME'] if home_fav else 1 - r['P_HOME']:.0%}"),
+                    ("Spread", line_ if line_ == "Pick'em" else f"{line_team} {line_}"),
+                ],
+                BLUE,
             )
         )
 
@@ -1947,14 +2038,13 @@ if PAGE == "home":
         ("pred", "Game picks", "Who wins, by how much, and who is sitting."),
         ("props", "Player props", "Projections next to the books, with the why."),
         ("fantasy", "Fantasy", "Rankings, who is heating up, who plays most."),
-        ("season", "Deep dive", f"What drives the {team_name}: form, lineups, shots."),
+        ("season", "Teams", "Pick any team: form, lineups, shots, scouting."),
     ]
     for col_, (page_, title_, text_) in zip(st.columns(4), paths):
         col_.button(f"**{title_}**  \n{text_}", key=f"path_{page_}", on_click=go_to, args=(page_,), width="stretch")
 
     # ---- every game that day ----
-    if len(up):
-        slate = up[up["DATE"].dt.date == next_day]
+    if len(slate):
         st.markdown(f"#### {len(slate)} game{'s' if len(slate) != 1 else ''} · {when}")
         st.html(
             ui.grid(
@@ -1965,7 +2055,6 @@ if PAGE == "home":
                     r["PRED_MARGIN"],
                     r["TIP"],
                     injury_note(r),
-                    ACCENT if team in (r["HOME_TEAM"], r["AWAY_TEAM"]) else None,
                 )
                 for _, r in slate.iterrows()
             )
@@ -1987,7 +2076,7 @@ if PAGE == "home":
             h = h.iloc[0] if len(h) else g2.iloc[0]
             a = g2[g2["TEAM_ABBREVIATION"] != h["TEAM_ABBREVIATION"]].iloc[0]
             h_, a_ = h["TEAM_ABBREVIATION"], a["TEAM_ABBREVIATION"]
-            cards.append(ui.result_card(a_, a["PTS"], h_, h["PTS"], ACCENT if team in (a_, h_) else None))
+            cards.append(ui.result_card(a_, a["PTS"], h_, h["PTS"]))
         st.html(ui.grid(cards, "small"))
         if not pg_.empty:
             top = pg_[pg_["GAME_DATE"] == last_day].sort_values("PTS", ascending=False).head(6)
@@ -2014,7 +2103,11 @@ if PAGE == "home":
         for col_, conf in [(e, "East"), (w, "West")]:
             with col_:
                 st.markdown(f"**{conf}**")
-                t_ = stnd[stnd["Conf"] == conf][["#", "Team", "W", "L", "PCT", "GB", "Net", "Last 10", "Streak"]]
+                t_ = stnd[stnd["Conf"] == conf][
+                    ["#", "Team", "W", "L", "GB", "Net", "Streak"]
+                    if PHONE
+                    else ["#", "Team", "W", "L", "PCT", "GB", "Net", "Last 10", "Streak"]
+                ]
                 st.dataframe(
                     t_.style.format(
                         {"PCT": "{:.3f}", "GB": lambda v: "-" if v == 0 else f"{v:.1f}", "Net": "{:+.1f}"}
@@ -2119,14 +2212,14 @@ if PAGE == "season":
         s1.metric(
             "Schedule so far" if has_left else "Schedule",
             rank_words(sos["played_rank"], sos["n_teams"]),
-            f"opponents average {sos['played']:+.1f} net rating",
+            f"opponents {sos['played']:+.1f}",
             delta_color="off",
         )
         if has_left:
             mid[0].metric(
                 "What's left",
                 rank_words(sos["left_rank"], sos["n_teams"]),
-                f"opponents average {sos['left']:+.1f}",
+                f"opponents {sos['left']:+.1f}",
                 delta_color="off",
             )
         s3.metric(
@@ -2136,6 +2229,54 @@ if PAGE == "season":
             delta_color="off",
             help="Net rating plus how good their opponents were. A +5 team that played tough opponents is better "
             "than a +5 team that beat up on bad ones.",
+        )
+
+    # ---- why they win: the Four Factors, with ranks ----
+    own_, allowed_ = season_factors(L["all_games"])
+    if team in own_.index:
+        st.subheader("Why they win (or don't)")
+        low_good = "Turnovers (per 100 poss.)"
+        rows_ = []
+        for f_ in own_.columns:
+            fmt_v = "{:.1f}" if f_ == low_good else "{:.1%}"
+            rows_.append(
+                {
+                    "Factor": f_,
+                    team: fmt_v.format(own_.loc[team, f_]),
+                    "Rank": int(own_[f_].rank(ascending=f_ == low_good, method="min")[team]),
+                    "Opponents": fmt_v.format(allowed_.loc[team, f_]),
+                    "Defense rank": int(allowed_[f_].rank(ascending=f_ != low_good, method="min")[team]),
+                }
+            )
+        st.dataframe(
+            pd.DataFrame(rows_).style.background_gradient(
+                subset=["Rank", "Defense rank"], cmap=ui.DIVERGE_R, vmin=1, vmax=len(own_)
+            ),
+            hide_index=True,
+            width="stretch",
+        )
+        st.caption("The Four Factors, most important first. Rank 1 is best in the league, for both columns.")
+
+    # ---- luck: does the record match the points? ----
+    lk_ = luck(L["all_games"])
+    if team in lk_.index and lk_.loc[team, ["W", "L"]].sum() >= 10:
+        k_ = lk_.loc[team]
+        gp_, xw_ = int(k_["W"] + k_["L"]), round(k_["XW"])
+        st.subheader("Luck check")
+        u1, u2, u3 = st.columns(3)
+        u1.metric(
+            "Expected record", f"{xw_}-{gp_ - xw_}", help="The record their points scored and allowed usually lead to"
+        )
+        u2.metric(
+            "Wins from luck",
+            f"{k_['LUCK']:+.1f}",
+            "lucky" if k_["LUCK"] >= 2 else "unlucky" if k_["LUCK"] <= -2 else "about even",
+            delta_color="off",
+        )
+        u3.metric("Games within 5 points", f"{int(k_['CLOSE_W'])}-{int(k_['CLOSE_L'])}")
+        st.caption(
+            "Luck here = wins beyond what their points say, mostly from close games. It doesn't carry over: in the last "
+            "two seasons, a team's luck in the first half said nothing about its second half."
         )
 
     # ---- real form: rolling 10-game net rating, not single blowouts ----
@@ -2220,7 +2361,7 @@ if PAGE == "season":
             fig.update_layout(
                 height=60 + 42 * len(oo),
                 margin=dict(t=30, l=10),
-                xaxis_title="Team net rating (points per 100 possessions, scored minus allowed)",
+                xaxis_title="Net rating, per 100 possessions",
                 legend=dict(orientation="h", y=1.08, x=0),
             )
             show(fig, "on_off_all")
@@ -2378,11 +2519,9 @@ if PAGE == "game":
                 qtr = f"Q{int(p_['period'])}" if p_["period"] <= 4 else f"OT{int(p_['period']) - 4}"
                 color_ = GREEN if p_["SWING"] > 0 else RED
                 st.markdown(
-                    f"<div style='display:flex;gap:14px;align-items:baseline;padding:6px 0;"
-                    f"border-bottom:1px solid #222a33'>"
-                    f"<span style='color:#8b96a2;min-width:84px'>{qtr} {int(secs // 60)}:{int(secs % 60):02d}</span>"
-                    f"<span style='min-width:110px'>{team} {p_['US']:.0f}-{p_['THEM']:.0f}</span>"
-                    f"<span style='flex:1'>{p_['description']}</span>"
+                    f"<div class='nl-play'><span class='when'>{qtr} {int(secs // 60)}:{int(secs % 60):02d}</span>"
+                    f"<span class='score'>{team} {p_['US']:.0f}-{p_['THEM']:.0f}</span>"
+                    f"<span class='what'>{ui.esc(p_['description'])}</span>"
                     f"<span style='color:{color_};font-weight:600'>{p_['SWING']:+.0%} {team}</span></div>",
                     unsafe_allow_html=True,
                 )
@@ -2551,7 +2690,7 @@ if PAGE == "shots":
                 st.info("No shots match those filters.")
             else:
                 st.markdown(
-                    f"**{df['SHOT_MADE_FLAG'].sum()}/{len(df)} ({df['SHOT_MADE_FLAG'].mean():.1%})**, hover any shot for details"
+                    f"**{df['SHOT_MADE_FLAG'].sum()}/{len(df)} ({df['SHOT_MADE_FLAG'].mean():.1%})**, hover or tap a shot for details"
                 )
                 show(shot_chart(df), "shot_tab_chart")
         with right:
@@ -2599,7 +2738,11 @@ if PAGE == "lineups":
         board["ADJ"] = board["NET_RTG"] * board["POSS"] / (board["POSS"] + 150)
         board = board.sort_values("ADJ", ascending=False)
         st.dataframe(
-            board[["LINEUP", "MIN", "POSS", "PLUS_MINUS", "OFF_RTG", "DEF_RTG", "NET_RTG", "ADJ"]]
+            board[
+                ["ADJ", "MIN", "LINEUP", "NET_RTG", "OFF_RTG", "DEF_RTG", "PLUS_MINUS", "POSS"]
+                if PHONE  # names are wide: numbers first, or they're all off screen
+                else ["LINEUP", "MIN", "POSS", "PLUS_MINUS", "OFF_RTG", "DEF_RTG", "NET_RTG", "ADJ"]
+            ]
             .rename(columns={"ADJ": "Adjusted"})
             .pipe(ui.friendly)
             .style.format(
@@ -2726,14 +2869,14 @@ if PAGE == "schemes":
         prof_o, prof_d = profile(off_pt, team), profile(def_pt, team)
         with a:
             st.subheader("Offense")
-            bar_vs_league(prof_o, f"{team} offense: green = better than league", "pt_off")
+            bar_vs_league(prof_o, f"{team} offense (green = good)", "pt_off")
             st.dataframe(
                 prof_o.style.format(fmt).background_gradient(subset=["Percentile"], cmap=ui.DIVERGE, vmin=0, vmax=100),
                 width="stretch",
             )
         with b:
             st.subheader("Defense")
-            bar_vs_league(prof_d, f"{team} defense: green = holds teams below league", "pt_def", lower_is_better=True)
+            bar_vs_league(prof_d, f"{team} defense (green = good)", "pt_def", lower_is_better=True)
             st.dataframe(
                 prof_d.style.format(fmt).background_gradient(subset=["Percentile"], cmap=ui.DIVERGE, vmin=0, vmax=100),
                 width="stretch",
@@ -3096,6 +3239,38 @@ if PAGE == "roster":
             width="stretch",
             height=560,
         )
+    missed_ = (
+        availability.games_missed(L["player_games"], L["all_games"], team)
+        if len(pg_team) and not CLUTCH
+        else pd.DataFrame()
+    )
+    if len(missed_):
+        missed_ = missed_[missed_["MISSED"] > 0]
+    if len(missed_):
+        st.markdown("**Games missed, and how they did without him**")
+        st.dataframe(
+            pd.DataFrame(
+                {
+                    "Player": missed_["PLAYER_NAME"],
+                    "Missed": missed_["MISSED"],
+                    "Without him": missed_["W_WITHOUT"].astype(str) + "-" + missed_["L_WITHOUT"].astype(str),
+                    "Margin without": missed_["MARGIN_WITHOUT"],
+                    "With him": missed_["W_WITH"].astype(str) + "-" + missed_["L_WITH"].astype(str),
+                    "Margin with": missed_["MARGIN_WITH"],
+                    "Min": missed_["MIN"],
+                    "Last game": np.where(missed_["OUT_NOW"], "missed", "played"),
+                }
+            )
+            .style.format({"Margin without": "{:+.1f}", "Margin with": "{:+.1f}", "Min": "{:.0f}"})
+            .background_gradient(subset=["Margin without", "Margin with"], cmap=ui.DIVERGE, vmin=-12, vmax=12),
+            hide_index=True,
+            width="stretch",
+        )
+        st.caption(
+            "Players averaging 15+ minutes, counted from their first game with the team, so someone hurt since opening "
+            "night isn't here yet. Any reason counts (injury, rest, coach's choice). Margin = points per game. Under "
+            "about 10 games missed, the difference is mostly noise."
+        )
 
 # ---------- Player page ----------
 if PAGE == "player":
@@ -3103,14 +3278,19 @@ if PAGE == "player":
     lp = lp.sort_values("SHOTS", ascending=False).drop_duplicates("PLAYER_ID")
     options = lp["PLAYER_ID"].tolist()
     label_of = {r.PLAYER_ID: f"{r.PLAYER_NAME} ({r.TEAM_NAME})" for r in lp.itertuples()}
-    default_id = name_to_id.get(players[0]) if players else options[0]
-    if st.session_state.get("pp_player") not in options:  # first visit, or he didn't play that season
-        st.session_state.pp_player = default_id if default_id in options else options[0]
+    if st.session_state.get("player") not in options:  # first visit, or he didn't play that season
+        st.session_state.player = options[0]
+    st.session_state.pp_player = st.session_state.player
+
+    def remember_player():
+        st.session_state.player = st.session_state.pp_player
+
     pid = st.selectbox(
         "Find any player (type to search)",
         options,
         format_func=lambda i: label_of.get(i, str(i)),
         key="pp_player",
+        on_change=remember_player,
     )
     hist = load_player_history(pid)
     ps_season = hist[hist["SEASON"] == season] if not hist.empty else hist
@@ -3392,23 +3572,23 @@ if PAGE == "player":
 
 # ---------- Compare ----------
 if PAGE == "compare":
+    st.markdown("### Compare players")
     st.markdown("Any two players in the league, side by side.")
     lp = L["players"].sort_values("SHOTS", ascending=False).drop_duplicates("PLAYER_ID")
     options = lp["PLAYER_ID"].tolist()
     label_of = {r.PLAYER_ID: f"{r.PLAYER_NAME} ({r.TEAM_NAME})" for r in lp.itertuples()}
-    roster_ids = [name_to_id[p] for p in players[:2]] if len(players) >= 2 else options[:2]
     c1, c2 = st.columns(2)
     pa = c1.selectbox(
         "Player A",
         options,
-        index=options.index(roster_ids[0]) if roster_ids[0] in options else 0,
+        index=0,
         format_func=lambda i: label_of.get(i, str(i)),
         key="cmp_a",
     )
     pb = c2.selectbox(
         "Player B",
         options,
-        index=options.index(roster_ids[1]) if roster_ids[1] in options else 1,
+        index=min(1, len(options) - 1),
         format_func=lambda i: label_of.get(i, str(i)),
         key="cmp_b",
     )
@@ -3583,7 +3763,11 @@ if PAGE == "fantasy":
                         label_visibility="collapsed",
                     )
                     order_ = "WEEK" if sort_ == "Next 7 days" else "AVG"
-                t_ = fan.sort_values(order_, ascending=False).head(200)
+                pick_col, _ = st.columns([2, 3])
+                with pick_col:
+                    only_ = team_filter("fan_team")
+                t_ = fan[fan["TEAM"] == only_] if only_ else fan
+                t_ = t_.sort_values(order_, ascending=False).head(200)
                 heat = base_[order_]
                 st.dataframe(
                     t_[cols_]
@@ -3698,6 +3882,15 @@ if PAGE == "glossary":
 | **Defensive rating** | Points allowed per 100 possessions. Lower is better. |
 | **Net rating** | Offensive minus defensive rating. +5 is very good, +10 is elite. |
 | **Pace** | Possessions per game. Fast teams play more possessions. |
+
+**Four Factors and luck**
+
+| Term | Meaning |
+|---|---|
+| **Four Factors** | What decides games (Dean Oliver): shooting, turnovers, offensive rebounds, free throws. Roughly in that order. |
+| **Expected record** | The record a team's points scored and allowed usually lead to (the "Pythagorean" formula, exponent 13: the best fit on our last two seasons). |
+| **Luck** | Real wins minus expected wins. Mostly close games going one way. |
+| **Games missed** | Team games a rotation player didn't play in, since his first game with the team. Any reason. |
 
 **Lineups and situations**
 

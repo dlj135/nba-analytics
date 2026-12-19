@@ -130,7 +130,6 @@ CSS = f"""
 .nl-grid.small {{ grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }}
 .nl-card {{ background: {CARD}; border: 1px solid {LINE}; border-radius: 14px; padding: 16px; color: #e9edf1;
   font-size: 13px; line-height: 1.5; box-sizing: border-box; }}
-.nl-card.mine {{ border-color: color-mix(in srgb, var(--accent) 60%, {LINE}); }}
 .nl-tint {{ background: color-mix(in srgb, var(--accent) 16%, #141a20);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, {LINE}); }}
 .nl-big {{ font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; letter-spacing: -0.01em; }}
@@ -151,7 +150,16 @@ CSS = f"""
 .nl-pill.big {{ background: #3a2f1c; color: {GOLD}; }}
 .nl-scale {{ position: relative; height: 18px; }}
 .nl-scale i {{ position: absolute; display: block; }}
+.nl-play {{ display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid {LINE}; }}
+.nl-play .when {{ color: #8b96a2; min-width: 84px; }}
+.nl-play .score {{ min-width: 110px; }}
+.nl-play .what {{ flex: 1; }}
 @media (max-width: 640px) {{
+  .nl-play .score {{ flex: 1; }}
+  .nl-play .what {{ flex: 1 1 100%; order: 3; }}
+  .nl-hero {{ padding: 16px 18px; gap: 14px; }}
+  .nl-grid.four {{ grid-template-columns: 1fr 1fr; }}
+  .nl-grid.small {{ grid-template-columns: 1fr 1fr; }}
   .nl-prop {{ grid-template-columns: 1fr 1fr 1fr; }}
   .nl-prop > :nth-child(1), .nl-prop > :nth-child(2) {{ grid-column: 1 / -1; }}
   .nl-prop.head {{ display: none; }}
@@ -179,7 +187,7 @@ def stat_card(label, value, sub=""):
 
 
 def hero(kicker, title, text, stats, accent):
-    """The tinted card for the selected team. stats = [(label, value), ...]"""
+    """The big tinted card at the top of a page. stats = [(label, value), ...]"""
     nums = "".join(
         f"<div><div class='nl-dim' style='color:#c9d2db'>{esc(k)}</div>"
         f"<div class='nl-big' style='font-size:30px;line-height:1.3'>{esc(v)}</div></div>"
@@ -194,18 +202,17 @@ def hero(kicker, title, text, stats, accent):
     )
 
 
-def game_card(away, home, p_home, margin, tip, note="", accent=None):
+def game_card(away, home, p_home, margin, tip, note=""):
     """
     One upcoming game: the pick, the spread and a win bar (grey = away, blue = home).
-    margin is the home team's projected margin. accent marks the selected team's game.
+    margin is the home team's projected margin.
     """
     fav, p_fav = (home, p_home) if p_home >= 0.5 else (away, 1 - p_home)
     line = spread(abs(margin))
     if line != "Pick'em":  # the win and margin models can disagree in a near coin flip
         line = f"{home if margin > 0 else away} {line}"
-    mine = f" mine' style='--accent:{accent}" if accent else ""
     return (
-        f"<article class='nl-card{mine}'>"
+        f"<article class='nl-card'>"
         f"<div class='nl-row nl-dim'><span>{esc(tip)}</span><span>{esc(line)}</span></div>"
         f"<div class='nl-row' style='margin-top:6px'><span class='nl-big' style='font-size:18px;font-weight:600'>"
         f"{esc(away)} <span style='color:#8b96a2;font-weight:500'>at</span> {esc(home)}</span>"
@@ -218,7 +225,7 @@ def game_card(away, home, p_home, margin, tip, note="", accent=None):
     )
 
 
-def result_card(away, away_pts, home, home_pts, accent=None):
+def result_card(away, away_pts, home, home_pts):
     """A final score, winner in bold."""
 
     def side(name, pts, won):
@@ -227,9 +234,8 @@ def result_card(away, away_pts, home, home_pts, accent=None):
             f"<div class='nl-row' style='font-size:15px;{style}'><span>{esc(name)}</span><span>{int(pts)}</span></div>"
         )
 
-    mine = f" mine' style='--accent:{accent}" if accent else ""
     return (
-        f"<article class='nl-card{mine}'>{side(away, away_pts, away_pts > home_pts)}"
+        f"<article class='nl-card'>{side(away, away_pts, away_pts > home_pts)}"
         f"{side(home, home_pts, home_pts > away_pts)}</article>"
     )
 
