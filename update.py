@@ -31,6 +31,7 @@ Current season only, on top of that:
   api_usage        Odds API credits left after each pull
   lines         sportsbook lines + player points props from The Odds API, only if you've
                 put a free key in .env (see odds.py). About 11 of 500 free credits a day.
+  prospects     the next draft class, ranked, from Ultimate Big Board (one request, at most every 3 days)
   contracts     player salaries from Basketball-Reference (30 requests, at most once a week)
 
 play_types, matchups and schedule are season snapshots, so each run swaps out that
@@ -645,7 +646,23 @@ def collect(season, skip_pbp):
                 lost = df[df["PLAYER_ID"].isna()]["BREF_ID"].nunique()
                 print(f"[contracts] {df['BREF_ID'].nunique()} players saved, {lost} not matched to an NBA.com player")
 
+            def draft_board():
+                import prospects
+
+                try:
+                    last = conn.execute("SELECT MAX(PULLED_AT) FROM prospects").fetchone()[0]
+                except sqlite3.OperationalError:  # no such table yet
+                    last = None
+                if last and pd.Timestamp.now() - pd.Timestamp(last) < pd.Timedelta(days=3):
+                    print(f"[prospects] skipped: already pulled at {last} (every 3 days is plenty)")
+                    return
+                df = prospects.fetch(int(season[:4]) + 1)
+                added = append_new(conn, df, "prospects", ["DRAFT_YEAR", "BOARD_DATE", "RANK"])
+                log_run(conn, "prospects", added, season)
+                print(f"[prospects] {len(df)} on the {df['BOARD_DATE'].iloc[0][:10]} board ({added} new rows)")
+
             step("contracts", salaries)
+            step("prospects", draft_board)
             step("injuries", injury_report)
             step("lines", lines)
 
@@ -713,6 +730,7 @@ def collect(season, skip_pbp):
             "injuries",
             "lines",
             "contracts",
+            "prospects",
             "projections_log",
             "predictions_log",
             "season_log",

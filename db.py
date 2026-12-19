@@ -251,6 +251,13 @@ def season_totals():
     return read("SELECT * FROM season_totals") if has_table("season_totals") else pd.DataFrame()
 
 
+def prospects():
+    """The newest saved board of draft prospects, best first."""
+    if not has_table("prospects"):
+        return pd.DataFrame()
+    return read("SELECT * FROM prospects WHERE BOARD_DATE = (SELECT MAX(BOARD_DATE) FROM prospects) ORDER BY RANK")
+
+
 def contracts():
     """Salaries: one row per player, team and season (contracts.py says where they come from)."""
     return read("SELECT * FROM contracts") if has_table("contracts") else pd.DataFrame()
