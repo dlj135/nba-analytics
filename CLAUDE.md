@@ -47,7 +47,7 @@ status really changes, not for every task.
 | Scouting | Prepare for an opponent | Scouting report, lineups, schemes | Opponent lineups, play types by player | `area: scouting` |
 | Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading | Tune from live results, better inputs | `area: predictions` |
 | Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading | First honest read vs. the market | `area: props` |
-| Beyond the game | The league around the games | Official injury report, fantasy page, award races, salaries, draft history | Pick value, prospects, transactions, all-time comparisons | `area: league` |
+| Beyond the game | The league around the games | Official injury report, fantasy page, award races, salaries, draft history, pick value | Prospects, transactions, all-time comparisons | `area: league` |
 | AI | Ask in plain English | Question box on a free local model | Follow-up questions, more accuracy | `area: ai` |
 | Video | Positioning and spacing from game footage | Not started | Detect players, map the court, track spacing | `area: video` |
 | Shipping | A real app on desktop and phone | Desktop window + icon on Windows, daily update, iPhone access over Tailscale | Standalone `.exe`, homelab, then maybe public | `area: shipping` |
@@ -130,6 +130,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `daily.py` | The unattended daily update: runs `update.main()`, logs to `data/logs/`, exits with an error if a step failed. |
 | `setup_windows.ps1` | Schedules `daily.py` and makes the desktop icon. `-Phone` sets up iPhone access. `-NoDaily`, `-At`, `-Remove`. |
 | `awards.py` | Award races (MVP, Defensive Player, Rookie, Sixth Man, Most Improved): one formula each in `RACES`, the 65-game rule, and a check against real votes (`python awards.py test`). |
+| `draft_value.py` | What each draft pick is worth: Game Score above replacement over the first four seasons, 100 = typical first pick. `python draft_value.py` compares it with a published curve. |
 | `contracts.py` | Salaries and contracts from Basketball-Reference (30 team pages, weekly), payrolls, and the cap lines (typed in each summer). `python contracts.py` prints counts and unmatched names. |
 | `ask.py` | The question box. A local model (Ollama, `qwen3.5:9b`) writes one SQL lookup on simple views; `check()` sends back known silent mistakes, `run()` is read-only, and the sentence is dropped if it has a number or player that isn't in the result. |
 | `ask_test.py` | Scores it on 64 questions with hand-written answers. Run it after touching `ask.py`'s instructions or model. |
@@ -174,8 +175,8 @@ servers, so collection runs from a home or work machine, never a cloud host.
   season average, with honest over/under chances. How each was tested: `.claude/rules/props.md`.
 - **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines and the season outlook. The app
   grades the picks. Fine-tuning waits for ~200+ graded games; read the market scoreboard after a few weeks.
-- **Next up (in order; details in the `priority: next` issues):** more "beyond the game" data (what a
-  draft pick is worth, prospects, transactions) → speed → video tracking. The homelab (Windows) happens whenever there's time for hands-on setup.
+- **Next up (in order; details in the `priority: next` issues):** more "beyond the game" data (draft
+  prospects, transactions) → speed → video tracking. The homelab (Windows) happens whenever there's time for hands-on setup.
   Win probability v2 (possession, timeouts) when there's a reason.
 
 ## Audiences (who it's for)
@@ -209,7 +210,7 @@ New gotchas go in the matching file; only ones that matter everywhere go in the 
 
 | Before touching | Read |
 |---|---|
-| Data and stats: `update.py`, `daily.py`, `db.py`, `lineups.py`, `metrics.py`, `winprob.py`, `awards.py`, `contracts.py`, `season.py`, `first_pull.py`, `notebooks/**`, `docs/DATA.md` | `.claude/rules/data.md` |
+| Data and stats: `update.py`, `daily.py`, `db.py`, `lineups.py`, `metrics.py`, `winprob.py`, `awards.py`, `contracts.py`, `draft_value.py`, `season.py`, `first_pull.py`, `notebooks/**`, `docs/DATA.md` | `.claude/rules/data.md` |
 | The app's pages and look: `app.py`, `ui.py`, `court.py`, `.streamlit/**`, `static/**` | `.claude/rules/app.md` |
 | The question box: `ask.py`, `ask_test.py` | `.claude/rules/ask.md` |
 | Props, predictions, odds and injuries: `projections.py`, `predict.py`, `odds.py`, `injuries.py`, `availability.py`, `fantasy.py` | `.claude/rules/props.md` |
