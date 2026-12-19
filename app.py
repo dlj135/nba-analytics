@@ -19,6 +19,7 @@ import plotly.io as pio
 import streamlit as st
 from plotly.subplots import make_subplots
 
+import ask
 import availability
 import db
 import fantasy
@@ -1027,6 +1028,7 @@ reload_if_updated()
 PAGES = {
     "League": [
         ("home", "Home"),
+        ("ask", "Ask a question"),
         ("pred", "Games & picks"),
         ("props", "Props"),
         ("race", "Playoff race"),
@@ -3863,6 +3865,84 @@ if PAGE == "fantasy":
                         "Matchups = fantasy points these opponents allow vs. the league average. Players often sit "
                         "one half of a back-to-back."
                     )
+
+
+# ---------- Ask a question ----------
+@st.cache_data(show_spinner=False, max_entries=200)
+def answer(question, season, stamp):
+    """Remembers answers until the next update, so asking twice is instant."""
+    return ask.ask(question, season=season)
+
+
+if PAGE == "ask":
+    state = ask.status()
+    st.markdown("### Ask a question")
+    st.caption(
+        f"In your own words. “This season” means {season}. The answer comes from NBA Lab's own data, "
+        "worked out by a free AI model on the home computer."
+    )
+    if state != "ready":
+        st.info(
+            "The question box needs Ollama, a free program that runs the AI model. Install it from ollama.com, then run "
+            f"`ollama pull {ask.MODEL}` once. It's a download of several GB."
+            if state == "off"
+            else f"Ollama is running, but the AI model isn't there yet. Run `ollama pull {ask.MODEL}` once."
+        )
+    else:
+
+        def use_example():
+            """Clicking an example types it in the box."""
+            if st.session_state.ask_example:
+                st.session_state.ask_text = st.session_state.ask_example
+            st.session_state.ask_example = None
+
+        question = st.text_input(
+            "Your question",
+            key="ask_text",
+            max_chars=300,
+            placeholder="Who shoots best from the left corner?",
+            label_visibility="collapsed",
+        )
+        st.pills(
+            "Try one",
+            [
+                "Who leads the league in scoring?",
+                "Best left corner three point shooter",
+                "Celtics record at home",
+                "Which team scores best in transition?",
+                "Most points in a game this season",
+            ],
+            key="ask_example",
+            on_change=use_example,
+        )
+        if question.strip():
+            try:
+                with st.spinner("Looking it up. The first question takes longer while the model loads."):
+                    found = answer(question.strip(), season, db.last_update())
+            except Exception as e:
+                found = None
+                st.error(f"The AI model didn't answer. Try again in a moment. ({type(e).__name__})")
+            if found and not found["ok"]:
+                st.info(
+                    found["meaning"]
+                    if found["sql"]
+                    else "NBA Lab's data can't answer that one. Ask about players, teams, games, shots, play types, "
+                    f"matchups, injuries or upcoming games, from {SEASONS[-1]} on."
+                )
+            elif found:
+                table_, percents_ = ui.ask_columns(found["table"])
+                st.html(ui.hero("Answer", found["answer"] or "Here's what I found.", found["meaning"], [], BLUE))
+                st.dataframe(
+                    table_,
+                    hide_index=True,
+                    width="stretch",
+                    column_config={c: st.column_config.NumberColumn(format="%.1f%%") for c in percents_},
+                )
+                with st.expander("How it looked this up"):
+                    st.code(found["sql"], language="sql", wrap_lines=True)
+                st.caption(
+                    "It got 56 of 64 test questions right, so it can be wrong. Check that the line under the answer says what you meant."
+                )
 
 
 # ---------- Glossary ----------

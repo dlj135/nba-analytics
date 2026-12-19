@@ -48,7 +48,7 @@ status really changes, not for every task.
 | Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading | Tune from live results, better inputs | `area: predictions` |
 | Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading | First honest read vs. the market | `area: props` |
 | Beyond the game | The league around the games | Official injury report, fantasy page | Salaries, draft, transactions, awards | `area: league` |
-| AI | Ask in plain English | Not started | Question box over the project's own data | `area: ai` |
+| AI | Ask in plain English | Question box on a free local model | Follow-up questions, more accuracy | `area: ai` |
 | Video | Positioning and spacing from game footage | Not started | Detect players, map the court, track spacing | `area: video` |
 | Shipping | A real app on desktop and phone | Desktop window + icon on Windows, daily update, iPhone access over Tailscale | Standalone `.exe`, homelab, then maybe public | `area: shipping` |
 
@@ -117,6 +117,8 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `update.py` | Collector: NBA.com → `data/nba.db`. `--season YYYY-YY` for history, `--skip-pbp` for fast. Only adds what's new. |
 | `daily.py` | The unattended daily update: runs `update.main()`, logs to `data/logs/`, exits with an error if a step failed. |
 | `setup_windows.ps1` | Schedules `daily.py` and makes the desktop icon. `-Phone` sets up iPhone access. `-NoDaily`, `-At`, `-Remove`. |
+| `ask.py` | The question box. A local model (Ollama, `qwen3.5:9b`) writes one SQL lookup on simple views; `check()` sends back known silent mistakes, `run()` is read-only, and the sentence is dropped if it has a number or player that isn't in the result. |
+| `ask_test.py` | Scores it on 64 questions with hand-written answers. Run it after touching `ask.py`'s instructions or model. |
 | `phone.py` | The copy of the app the iPhone opens: fixed port 8765, still localhost only, passed to the owner's own devices by `tailscale serve`. `python phone.py link` prints the address. |
 | `desktop.py` | NBA Lab in its own window (pywebview over a hidden Streamlit on a free port). |
 | `db.py` | All database reads, scoped to one team / season / player. |
@@ -147,7 +149,7 @@ servers, so collection runs from a home or work machine, never a cloud host.
 
 - **Data:** 2024-25, 2025-26, 2026-27 (to date) on both machines. Home PC backfill checked 2026-12-19:
   1,230 games per past season, 82 per team, no gaps or duplicates, player points add up to team points.
-- **App:** 17 pages, search, any team, any season, player pages, exports, recaps, glossary,
+- **App:** 18 pages, search, any team, any season, player pages, exports, recaps, glossary,
   win probability (v1), Predictions, Home tab with standings / leaders / upcoming games,
   box scores and player game logs.
 - **Learning from itself (2026-12-18):** every `update.py` run freezes game picks (`predictions_log`),
@@ -165,8 +167,7 @@ servers, so collection runs from a home or work machine, never a cloud host.
   came out garbled; 163/163 rows on a real report). Lines and projections now collect
   every `update.py` run; read the market scoreboard after a few weeks.
 - **Visual overhaul done (phase 1 2026-12-18, phases 2-4 2026-12-19):** dark theme, sidebar, Home, Props rows, Overview cards, tables.
-- **Next up (in order; details in the `priority: next` issues):** confirm iPhone access on the real phone →
-  question box with a free AI model on the home PC (no paid APIs) → more "beyond the game" data (awards, salaries, draft,
+- **Next up (in order; details in the `priority: next` issues):** more "beyond the game" data (awards, salaries, draft,
   transactions) → speed → video tracking. The homelab (Windows) happens whenever there's time for hands-on setup.
   Win probability v2 (possession, timeouts) when there's a reason.
 
@@ -200,6 +201,9 @@ track record (props: vs. the market too).
 - **League pages never depend on a chosen team.** Team data (`T`, `games`, `shots`, `ACCENT`...) only exists on `TEAM_PAGES`. A league page that needs to narrow down uses `team_filter()`.
 - Streamlit forgets a box when its page closes. The chosen team and player live in `st.session_state.team` / `.player`; `team_picker()` copies them into the box. Set those, not the box's own key, and don't give the boxes an `index=`.
 - `PHONE` (from the browser's user agent) handles what CSS can't: chart heights, column order. Test phone layouts with a real phone user agent, not just a narrow window.
+- The question box: new questions go in `ask_test.py` with a hand-written answer *before* tuning. `FRESH` questions are never used for tuning; once you've tuned on them, move them up and write new ones.
+- The views in `ask.py` are what the model sees. A new table needs a view and a line in `TABLES`.
+- The phone copy runs from this same folder, so whatever branch is checked out is what the phone shows.
 - **No paid services.** Anything new has to be free to run (free tiers count).
 - Never change `address = "localhost"` to reach the app from a phone, and never use `tailscale funnel` (that one is public). Streamlit also refuses pages from names it doesn't know: `phone.py` passes the Tailscale name in `server.corsAllowedOrigins`.
 - On a phone the open menu covers the page: the script after the sidebar closes it on every page change.

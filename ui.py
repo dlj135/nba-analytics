@@ -6,6 +6,7 @@ each function returns an HTML string (app.py shows it with st.html) or a table s
 Names that come from data go through esc(), so a stray < can't break the page.
 """
 
+import re
 from html import escape as esc
 
 from matplotlib.colors import LinearSegmentedColormap
@@ -86,6 +87,15 @@ def box_lines(df):
 def friendly(df):
     """Rename NBA.com's column names to plain ones."""
     return df.rename(columns=COLUMN_NAMES)
+
+
+def ask_columns(df):
+    """Question box results: 'three_pct' -> 'Three pct', with 0-to-1 shares shown as percents. Returns (table, percents)."""
+    share = re.compile(r"pct|percent|odds|frequency|true_shooting|_rate")
+    percents = [c for c in df.select_dtypes("number") if share.search(c.lower()) and df[c].abs().max() <= 1.5]
+    out = df.assign(**{c: df[c] * 100 for c in percents})
+    names = {c: c.replace("_", " ").strip().capitalize() for c in df.columns}
+    return out.rename(columns=names), [names[c] for c in percents]
 
 
 # ---------- words and numbers ----------

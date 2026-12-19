@@ -68,6 +68,7 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 | `desktop.py` | Opens NBA Lab in its own window, no browser or terminal. |
 | `fantasy.py` | Fantasy points, projections and category values. `python fantasy.py` prints the test behind them. |
 | `daily.py` | The unattended morning update. Writes logs to `data/logs/`. |
+| `ask.py` | The question box: plain English in, a checked database lookup out. `ask_test.py` scores it. |
 | `phone.py` | Runs the copy of the app your phone opens, over Tailscale. |
 | `setup_windows.ps1` | Windows: adds the desktop icon, schedules the daily update, turns on phone access (`-Phone`). |
 | `predict.py` | Pregame predictions. `python predict.py` prints how often it's been right. |
@@ -126,6 +127,17 @@ Once per computer.
 The first `git push` from a new machine asks for a username and password.
 The password is a **GitHub personal access token**, not an account password
 (GitHub > Settings > Developer settings > Fine-grained tokens, Contents: Read and write).
+
+## Ask a question
+
+The **Ask a question** page answers things like "best left corner three point shooter" in plain English. It's free and
+private: the AI model runs on your own computer. It wants a graphics card with about 8 GB of memory.
+
+1. Install [Ollama](https://ollama.com/download).
+2. Run `ollama pull qwen3.5:9b` once (6.6 GB).
+
+It starts with the computer, so there's nothing to run after that. It can be wrong, so every answer shows its table and
+how it was looked up.
 
 ## On your iPhone
 

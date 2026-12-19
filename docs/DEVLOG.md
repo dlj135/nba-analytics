@@ -5,6 +5,27 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: ask a question in plain English
+
+**Built:** an "Ask a question" page. A free AI model runs on the home PC through Ollama, so it costs nothing and questions
+don't leave the computer. iPhone access also got its real test: it works on the phone.
+
+**How it avoids making things up**
+- The model never answers from memory. It writes a database lookup, and the number comes from the database.
+- It sees simple tables (`views()` in `ask.py`), not NBA.com's raw ones.
+- `check()` catches lookups that run but give a wrong number, like averaging a whole season when asked for the last 10
+  games, and sends the model back to fix them. It also insists on a fair sample for shooting leaders.
+- Its sentence is dropped if it has a number or a player that isn't in the result.
+- The connection can only read.
+
+**Tested:** 64 questions with hand-written answers. `qwen3.5:9b` got 56 right, and 17 of 18 on questions written after the
+instructions were final. Usually 3 seconds. 3 of its 8 misses said "I couldn't find that", 5 were wrong answers.
+`qwen2.5-coder:7b` was close (57, and 16 of 18) and faster, but gave 6 wrong answers. `qwen3.5:4b` was well behind.
+
+**Weak spots:** who guarded whom (it mixes up the two players), attempts vs. makes, and comparing two seasons.
+
+---
+
 ## 2026-12-19: NBA Lab on an iPhone
 
 **Decided:** no paid services. So the phone gets this same app through a home screen icon and Tailscale (free), not a
