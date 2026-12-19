@@ -28,6 +28,7 @@ How it fits together: the **lab** (notebooks, where good questions get found) fe
 - [x] Jupyter Lab installed
 - [x] Home PC set up (clone, venv, `pip install -r requirements.txt`): 2026-12-18
 - [ ] VS Code on both machines
+- [x] ruff formatter + linter (`ruff.toml`), run after every change
 
 ## Phase 1: Explore (the lab)
 - [x] First data pull: Celtics' last 10 games

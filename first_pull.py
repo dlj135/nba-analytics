@@ -1,5 +1,5 @@
-from nba_api.stats.static import teams
 from nba_api.stats.endpoints import leaguegamefinder
+from nba_api.stats.static import teams
 
 # Look up the Celtics' team ID
 celtics = teams.find_team_by_abbreviation("BOS")

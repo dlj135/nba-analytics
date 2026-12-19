@@ -15,6 +15,7 @@ How possessions are counted (the standard estimate analysts use):
 Net rating = (points scored - points allowed) per 100 possessions.
 +5 is very good, +10 is elite, negative means the other team wins those minutes.
 """
+
 import numpy as np
 import pandas as pd
 
@@ -35,10 +36,7 @@ def _with_scores(pbp, team):
     df["T"] = _game_seconds(df)
 
     # Is our team home or away in this game? location 'h' / 'v' on our own plays tells us.
-    side = (
-        df[df["teamTricode"] == team].groupby("gameId")["location"]
-        .agg(lambda s: s.mode().iloc[0])
-    )
+    side = df[df["teamTricode"] == team].groupby("gameId")["location"].agg(lambda s: s.mode().iloc[0])
     df["WE_ARE_HOME"] = df["gameId"].map(side) == "h"
 
     for col in ["scoreHome", "scoreAway"]:
@@ -47,15 +45,16 @@ def _with_scores(pbp, team):
     df["US"] = np.where(df["WE_ARE_HOME"], df["scoreHome"], df["scoreAway"])
     df["THEM"] = np.where(df["WE_ARE_HOME"], df["scoreAway"], df["scoreHome"])
     # score BEFORE this play happened (what the players were facing)
-    df["MARGIN_BEFORE"] = (
-        df.groupby("gameId")["US"].shift(1).fillna(0) - df.groupby("gameId")["THEM"].shift(1).fillna(0)
+    df["MARGIN_BEFORE"] = df.groupby("gameId")["US"].shift(1).fillna(0) - df.groupby("gameId")["THEM"].shift(1).fillna(
+        0
     )
     secs_left = df["clock"].str.extract(r"PT(\d+)M([\d.]+)S").astype(float)
     df["SECS_LEFT"] = secs_left[0] * 60 + secs_left[1]
     df["CLUTCH"] = (df["period"] >= 4) & (df["SECS_LEFT"] <= 300) & (df["MARGIN_BEFORE"].abs() <= 5)
     df["OPP"] = df["gameId"].map(
         df[(df["teamTricode"] != team) & (df["teamTricode"] != "")]
-        .groupby("gameId")["teamTricode"].agg(lambda s: s.mode().iloc[0])
+        .groupby("gameId")["teamTricode"]
+        .agg(lambda s: s.mode().iloc[0])
     )
     return df
 

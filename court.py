@@ -7,6 +7,7 @@ Use from a notebook in notebooks/:
 
 Coordinates are NBA.com's: tenths of a foot, hoop at (0, 0).
 """
+
 import matplotlib.pyplot as plt
 from matplotlib.patches import Arc, Circle, Rectangle
 
@@ -15,17 +16,17 @@ def draw_court(ax=None, color="black", lw=1.5):
     """Draw an NBA half court in shot-chart coordinates."""
     ax = ax or plt.gca()
     parts = [
-        Circle((0, 0), radius=7.5, linewidth=lw, color=color, fill=False),        # hoop
-        Rectangle((-30, -7.5), 60, -1, linewidth=lw, color=color),                # backboard
-        Rectangle((-80, -47.5), 160, 190, linewidth=lw, color=color, fill=False), # paint
-        Rectangle((-60, -47.5), 120, 190, linewidth=lw, color=color, fill=False), # inner paint
+        Circle((0, 0), radius=7.5, linewidth=lw, color=color, fill=False),  # hoop
+        Rectangle((-30, -7.5), 60, -1, linewidth=lw, color=color),  # backboard
+        Rectangle((-80, -47.5), 160, 190, linewidth=lw, color=color, fill=False),  # paint
+        Rectangle((-60, -47.5), 120, 190, linewidth=lw, color=color, fill=False),  # inner paint
         Arc((0, 142.5), 120, 120, theta1=0, theta2=180, linewidth=lw, color=color),  # free throw circle
-        Arc((0, 0), 80, 80, theta1=0, theta2=180, linewidth=lw, color=color),        # restricted area
-        Rectangle((-220, -47.5), 0, 140, linewidth=lw, color=color),              # corner three
-        Rectangle((220, -47.5), 0, 140, linewidth=lw, color=color),               # corner three
+        Arc((0, 0), 80, 80, theta1=0, theta2=180, linewidth=lw, color=color),  # restricted area
+        Rectangle((-220, -47.5), 0, 140, linewidth=lw, color=color),  # corner three
+        Rectangle((220, -47.5), 0, 140, linewidth=lw, color=color),  # corner three
         Arc((0, 0), 475, 475, theta1=22, theta2=158, linewidth=lw, color=color),  # three-point arc
         Arc((0, 422.5), 120, 120, theta1=180, theta2=0, linewidth=lw, color=color),  # center circle
-        Rectangle((-250, -47.5), 500, 470, linewidth=lw, color=color, fill=False),   # boundary
+        Rectangle((-250, -47.5), 500, 470, linewidth=lw, color=color, fill=False),  # boundary
     ]
     for p in parts:
         ax.add_patch(p)

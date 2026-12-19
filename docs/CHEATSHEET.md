@@ -34,6 +34,18 @@ If I commit at work and forget to push, home can't see it. **Push before leaving
 `git status`: `.env` should never show up.
 | `streamlit run app.py` | Open the dashboard |
 
+## Formatting and checking (ruff)
+
+Run both after changing any code, before committing:
+
+| Command | What it does |
+|---|---|
+| `ruff format .` | Tidies every Python file the same way (spacing, quotes, line breaks) |
+| `ruff check .` | Catches real bugs: unused imports, undefined names, risky patterns |
+| `ruff check . --fix` | Fixes the safe ones automatically |
+
+Settings live in `ruff.toml`.
+
 ## If the project folder ever moves
 
 A `.venv` remembers the exact folder it was created in, so after moving or renaming the
@@ -73,11 +85,11 @@ On Mac, outside a venv, it's `python3`. Inside, plain `python` works.
 ## pandas basics
 
 ```python
-games.columns                         # every column I can use
-games.head(10)                        # first 10 rows
-games[["PTS", "WL"]]                  # just these columns
-games[games["WL"] == "W"]             # just the wins
-games.groupby("HOME").agg(avg=("PTS", "mean"))   # split into groups, summarize each
+games.columns  # every column I can use
+games.head(10)  # first 10 rows
+games[["PTS", "WL"]]  # just these columns
+games[games["WL"] == "W"]  # just the wins
+games.groupby("HOME").agg(avg=("PTS", "mean"))  # split into groups, summarize each
 ```
 
 In `.agg(new_name=("COLUMN", "how"))`: the name is my label, COLUMN is which
@@ -87,7 +99,8 @@ data, "how" is what to do (`mean`, `sum`, `size`, `max`...).
 
 ```python
 import sqlite3, pandas as pd
-conn = sqlite3.connect("../data/nba.db")    # from inside notebooks/
+
+conn = sqlite3.connect("../data/nba.db")  # from inside notebooks/
 games = pd.read_sql("SELECT * FROM team_games WHERE TEAM_ABBREVIATION = 'BOS' AND SEASON_ID = '22026'", conn)
 ```
 

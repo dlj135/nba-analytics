@@ -29,6 +29,7 @@ season's rows for fresh ones instead of adding to them.
 
 Best time to run: the morning after games, so nothing is still in progress.
 """
+
 import argparse
 import sqlite3
 import time
@@ -49,8 +50,19 @@ from nba_api.stats.static import teams
 
 CURRENT_SEASON = "2026-27"
 
-PLAY_TYPES = ["Transition", "Isolation", "PRBallHandler", "PRRollman", "Postup",
-              "Spotup", "Handoff", "Cut", "OffScreen", "OffRebound", "Misc"]
+PLAY_TYPES = [
+    "Transition",
+    "Isolation",
+    "PRBallHandler",
+    "PRRollman",
+    "Postup",
+    "Spotup",
+    "Handoff",
+    "Cut",
+    "OffScreen",
+    "OffRebound",
+    "Misc",
+]
 
 PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
@@ -68,6 +80,7 @@ def game_prefix(season):
 
 
 # ---------- Fetching from NBA.com ----------
+
 
 def fetch_team_games(season):
     """One request = every team's box score line for every game that season."""
@@ -139,9 +152,7 @@ def fetch_matchups(season):
     frames = []
     for t in ALL_TEAMS:
         time.sleep(0.6)
-        df = leagueseasonmatchups.LeagueSeasonMatchups(
-            season=season, def_team_id_nullable=t["id"]
-        ).get_data_frames()[0]
+        df = leagueseasonmatchups.LeagueSeasonMatchups(season=season, def_team_id_nullable=t["id"]).get_data_frames()[0]
         df["DEF_TEAM"] = t["abbreviation"]
         frames.append(df)
         print(f"[matchups] {t['abbreviation']}: {len(df)} rows")
@@ -151,6 +162,7 @@ def fetch_matchups(season):
 
 
 # ---------- Saving to the database ----------
+
 
 def _write(conn, df, table):
     """Append rows. If NBA.com added a column we've never seen, widen the table first."""
@@ -192,9 +204,9 @@ def replace_season(conn, df, table, season):
 
 def games_missing_pbp(conn, season):
     """Game IDs from this season that don't have play-by-play saved yet."""
-    all_games = [r[0] for r in conn.execute(
-        "SELECT DISTINCT GAME_ID FROM team_games WHERE SEASON_ID = ?", (season_id(season),)
-    )]
+    all_games = [
+        r[0] for r in conn.execute("SELECT DISTINCT GAME_ID FROM team_games WHERE SEASON_ID = ?", (season_id(season),))
+    ]
     try:
         have = {r[0] for r in conn.execute("SELECT DISTINCT gameId FROM play_by_play")}
     except sqlite3.OperationalError:  # table doesn't exist yet
@@ -224,10 +236,7 @@ def add_indexes(conn):
 
 
 def log_run(conn, table, rows_added, season):
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS update_log "
-        "(ran_at TEXT, season TEXT, rows_added INTEGER, source TEXT)"
-    )
+    conn.execute("CREATE TABLE IF NOT EXISTS update_log (ran_at TEXT, season TEXT, rows_added INTEGER, source TEXT)")
     cols = [row[1] for row in conn.execute("PRAGMA table_info(update_log)")]
     if "source" not in cols:  # older versions of this script made the log without it
         conn.execute("ALTER TABLE update_log ADD COLUMN source TEXT")
@@ -248,12 +257,14 @@ def step(name, func):
 
 # ---------- The run ----------
 
+
 def main(season=CURRENT_SEASON, skip_pbp=False):
     DB_PATH.parent.mkdir(exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     start = time.time()
     print(f"=== Collecting {season} ===")
     try:
+
         def games():
             added = append_new(conn, fetch_team_games(season), "team_games", ["GAME_ID", "TEAM_ID"])
             log_run(conn, "team_games", added, season)
@@ -324,6 +335,7 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
 
         def win_probability():
             import winprob
+
             print("[winprob] Retraining the win probability model...")
             winprob.train_and_save(verbose=False)
             print("[winprob] Done")
@@ -331,8 +343,10 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
         step("winprob", win_probability)
 
         if season == CURRENT_SEASON:
+
             def injury_report():
                 import injuries
+
                 df, url = injuries.fetch_report(season)
                 if df.empty:
                     print("[injuries] no report found (off day, or the league hasn't posted one yet)")
@@ -343,6 +357,7 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
 
             def lines():
                 import odds
+
                 key = odds.api_key()
                 if not key:
                     print("[lines] skipped: no ODDS_API_KEY in .env (optional, see odds.py)")
@@ -351,27 +366,41 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
                 if df.empty:
                     print("[lines] no games on the board")
                     return
-                added = append_new(conn, df, "lines", ["pulled_at", "event_id", "bookmaker", "market", "name", "player"])
+                added = append_new(
+                    conn, df, "lines", ["pulled_at", "event_id", "bookmaker", "market", "name", "player"]
+                )
                 log_run(conn, "lines", added, season)
                 print(f"[lines] {added} prices saved, {left} credits left this month")
 
             def props_model():
                 import projections
+
                 pg = pd.read_sql("SELECT * FROM player_games", conn)
                 tg = pd.read_sql("SELECT * FROM team_games", conn)
                 projections.train(pg, tg)
                 # save today's projections, so they can be graded against lines and results later
                 sched = pd.read_sql("SELECT * FROM schedule WHERE SEASON_ID = ?", conn, params=(season_id(season),))
                 try:
-                    inj = pd.read_sql("SELECT * FROM injuries WHERE report_time = (SELECT MAX(report_time) FROM injuries)", conn)
+                    inj = pd.read_sql(
+                        "SELECT * FROM injuries WHERE report_time = (SELECT MAX(report_time) FROM injuries)", conn
+                    )
                 except Exception:
                     inj = None
                 up = projections.upcoming(pg, tg, projections.next_games(sched), inj)
                 if len(up):
-                    keep = ["GAME_ID", "DATE", "PLAYER_ID", "PLAYER_NAME", "TEAM_ABBREVIATION", "OPP", "PROJ_MIN",
-                            "STATUS"] + [f"PROJ_{s}" for s in projections.STATS]
-                    snap = up[keep].assign(DATE=up["DATE"].astype(str),
-                                           made_at=datetime.now().isoformat(timespec="seconds"))
+                    keep = [
+                        "GAME_ID",
+                        "DATE",
+                        "PLAYER_ID",
+                        "PLAYER_NAME",
+                        "TEAM_ABBREVIATION",
+                        "OPP",
+                        "PROJ_MIN",
+                        "STATUS",
+                    ] + [f"PROJ_{s}" for s in projections.STATS]
+                    snap = up[keep].assign(
+                        DATE=up["DATE"].astype(str), made_at=datetime.now().isoformat(timespec="seconds")
+                    )
                     _write(conn, snap, "projections_log")
                     conn.commit()
                 print(f"[props] Model refreshed, {len(up)} player projections saved for upcoming games")
@@ -381,8 +410,18 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
             step("props", props_model)
 
         print(f"\nDone in {(time.time() - start) / 60:.1f} min. Database now holds:")
-        for table in ["team_games", "player_games", "schedule", "shots", "play_by_play", "play_types", "matchups",
-                      "injuries", "lines", "projections_log"]:
+        for table in [
+            "team_games",
+            "player_games",
+            "schedule",
+            "shots",
+            "play_by_play",
+            "play_types",
+            "matchups",
+            "injuries",
+            "lines",
+            "projections_log",
+        ]:
             try:
                 n = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
             except sqlite3.OperationalError:

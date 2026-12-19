@@ -9,6 +9,7 @@ Seasons are written like "2026-27". NBA.com's IDs encode them too:
     season_id("2026-27")   -> "22026"   (SEASON_ID column)
     game_prefix("2026-27") -> "00226"   (every game ID that season starts with this)
 """
+
 import sqlite3
 from pathlib import Path
 
@@ -56,6 +57,7 @@ def columns(table):
 
 # ---------- what's available ----------
 
+
 def seasons():
     """Seasons in the database, newest first."""
     df = read("SELECT DISTINCT SEASON_ID FROM team_games")
@@ -72,6 +74,7 @@ def teams_in(season):
 
 
 # ---------- one season ----------
+
 
 def all_games(season):
     return read("SELECT * FROM team_games WHERE SEASON_ID = ?", (season_id(season),))
@@ -102,6 +105,7 @@ def matchups(season):
 
 
 # ---------- one team ----------
+
 
 def team_games(team, season):
     return read(
@@ -134,6 +138,7 @@ def team_pbp(team, season):
 
 # ---------- one player ----------
 
+
 def players_in(season):
     """Every player who took a shot that season: name, id, team id, shots."""
     return read(
@@ -145,7 +150,9 @@ def players_in(season):
 
 def player_shots(player_id, season=None):
     if season:
-        return read("SELECT * FROM shots WHERE PLAYER_ID = ? AND GAME_ID LIKE ?", (player_id, game_prefix(season) + "%"))
+        return read(
+            "SELECT * FROM shots WHERE PLAYER_ID = ? AND GAME_ID LIKE ?", (player_id, game_prefix(season) + "%")
+        )
     return read("SELECT * FROM shots WHERE PLAYER_ID = ?", (player_id,))
 
 
@@ -163,6 +170,7 @@ def player_defense(player_id, season):
 
 # ---------- box scores and schedule ----------
 
+
 def player_games(season):
     """Every player's box score line for every game that season (empty if not collected yet)."""
     return read("SELECT * FROM player_games WHERE SEASON_ID = ?", (season_id(season),))
@@ -170,8 +178,10 @@ def player_games(season):
 
 def player_game_log(player_id, season=None):
     if season:
-        return read("SELECT * FROM player_games WHERE PLAYER_ID = ? AND SEASON_ID = ? ORDER BY GAME_DATE DESC",
-                    (player_id, season_id(season)))
+        return read(
+            "SELECT * FROM player_games WHERE PLAYER_ID = ? AND SEASON_ID = ? ORDER BY GAME_DATE DESC",
+            (player_id, season_id(season)),
+        )
     return read("SELECT * FROM player_games WHERE PLAYER_ID = ? ORDER BY GAME_DATE DESC", (player_id,))
 
 

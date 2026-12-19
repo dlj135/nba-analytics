@@ -24,6 +24,7 @@ The app uses data/winprob.json (and trains it automatically if it's missing).
 Not included yet: who has the ball, timeouts left, fouls to give. Those matter most in
 the last minute, so the final-minute numbers are the roughest.
 """
+
 import json
 import sqlite3
 from pathlib import Path
@@ -38,6 +39,7 @@ FEATURES = ["home_edge", "lead", "lead_late", "talent_gap"]
 
 
 # ---------- building the situations ----------
+
 
 def is_home(team_games):
     """Home team rows. Usually 'BOS vs. NYK' = home, but NBA.com sometimes writes the
@@ -66,11 +68,14 @@ def game_states(pbp, team_games):
     tg = tg.merge(strength, on=["GAME_ID", "TEAM_ID"])
     home = tg[tg["HOME"]].set_index("GAME_ID")
     away = tg[~tg["HOME"]].set_index("GAME_ID")
-    info = pd.DataFrame({
-        "HOME_TEAM": home["TEAM_ABBREVIATION"], "AWAY_TEAM": away["TEAM_ABBREVIATION"],
-        "HOME_WON": (home["WL"] == "W").astype(int),
-        "TALENT": home["STRENGTH"] - away["STRENGTH"],
-    }).dropna()
+    info = pd.DataFrame(
+        {
+            "HOME_TEAM": home["TEAM_ABBREVIATION"],
+            "AWAY_TEAM": away["TEAM_ABBREVIATION"],
+            "HOME_WON": (home["WL"] == "W").astype(int),
+            "TALENT": home["STRENGTH"] - away["STRENGTH"],
+        }
+    ).dropna()
 
     df = pbp[pbp["gameId"].isin(info.index)].sort_values(["gameId", "actionId"]).copy()
     for col in ["scoreHome", "scoreAway"]:
@@ -81,21 +86,39 @@ def game_states(pbp, team_games):
     df["SECS_LEFT"] = np.where(df["period"] <= 4, (4 - df["period"]) * 720 + left_in_period, left_in_period)
     df["LEAD"] = df["scoreHome"] - df["scoreAway"]
     df = df.join(info, on="gameId")
-    return df[["gameId", "actionId", "period", "clock", "SECS_LEFT", "scoreHome", "scoreAway", "LEAD",
-               "HOME_TEAM", "AWAY_TEAM", "TALENT", "HOME_WON", "description"]]
+    return df[
+        [
+            "gameId",
+            "actionId",
+            "period",
+            "clock",
+            "SECS_LEFT",
+            "scoreHome",
+            "scoreAway",
+            "LEAD",
+            "HOME_TEAM",
+            "AWAY_TEAM",
+            "TALENT",
+            "HOME_WON",
+            "description",
+        ]
+    ]
 
 
 def features(states):
     share_left = (states["SECS_LEFT"] / 2880).clip(0, 1)
-    return pd.DataFrame({
-        "home_edge": share_left,                                          # home court, fades out
-        "lead": states["LEAD"],                                           # the score
-        "lead_late": states["LEAD"] / np.sqrt(states["SECS_LEFT"] / 60 + 1),  # the score, weighted by urgency
-        "talent_gap": states["TALENT"] * share_left,                      # who's better, fades out
-    })[FEATURES]
+    return pd.DataFrame(
+        {
+            "home_edge": share_left,  # home court, fades out
+            "lead": states["LEAD"],  # the score
+            "lead_late": states["LEAD"] / np.sqrt(states["SECS_LEFT"] / 60 + 1),  # the score, weighted by urgency
+            "talent_gap": states["TALENT"] * share_left,  # who's better, fades out
+        }
+    )[FEATURES]
 
 
 # ---------- fitting and predicting ----------
+
 
 def fit(states, ridge=1.0, iters=25):
     """Logistic regression by Newton's method (what libraries like scikit-learn do under the hood)."""
@@ -139,14 +162,18 @@ def current_strength(team_games, season_id_):
 
 # ---------- checking it ----------
 
+
 def evaluate(states, coef):
     """Brier score (lower is better; always guessing 50% scores 0.25) and a calibration table."""
     p = predict(states, coef)
     y = states["HOME_WON"].to_numpy()
     brier = float(np.mean((p - y) ** 2))
     bins = pd.cut(p, np.linspace(0, 1, 11), include_lowest=True)
-    calib = pd.DataFrame({"predicted": p, "actual": y}).groupby(bins, observed=True).agg(
-        plays=("actual", "size"), predicted=("predicted", "mean"), actual=("actual", "mean"))
+    calib = (
+        pd.DataFrame({"predicted": p, "actual": y})
+        .groupby(bins, observed=True)
+        .agg(plays=("actual", "size"), predicted=("predicted", "mean"), actual=("actual", "mean"))
+    )
     half = states["SECS_LEFT"].between(1430, 1450)
     acc_half = float(((p[half] > 0.5) == (y[half] == 1)).mean()) if half.any() else float("nan")
     return brier, calib, acc_half
@@ -154,7 +181,8 @@ def evaluate(states, coef):
 
 def load_all(conn):
     pbp = pd.read_sql(
-        "SELECT gameId, actionId, period, clock, scoreHome, scoreAway, description FROM play_by_play", conn)
+        "SELECT gameId, actionId, period, clock, scoreHome, scoreAway, description FROM play_by_play", conn
+    )
     tg = pd.read_sql("SELECT * FROM team_games", conn)
     return game_states(pbp, tg)
 
@@ -172,10 +200,18 @@ def train_and_save(verbose=True):
     brier, calib, acc_half = evaluate(states[states["gameId"].isin(test_ids)], coef_test)
 
     coef = fit(states)  # final model uses every game
-    MODEL_PATH.write_text(json.dumps({
-        "coef": coef, "games": len(order), "plays": int(len(states)),
-        "test_brier": brier, "test_halftime_accuracy": acc_half,
-    }, indent=2))
+    MODEL_PATH.write_text(
+        json.dumps(
+            {
+                "coef": coef,
+                "games": len(order),
+                "plays": int(len(states)),
+                "test_brier": brier,
+                "test_halftime_accuracy": acc_half,
+            },
+            indent=2,
+        )
+    )
     if verbose:
         print(f"Trained on {len(order):,} games ({len(states):,} plays).")
         print(f"Test on {len(test_ids)} unseen games: Brier score {brier:.3f} (coin flip = 0.250, lower is better)")

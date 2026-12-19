@@ -1,0 +1,9 @@
+# ruff: formatter + linter for the whole project (https://docs.astral.sh/ruff/)
+#   ruff format .    tidy every file the same way
+#   ruff check .     catch bugs: unused imports, undefined names, risky patterns
+line-length = 120
+
+[lint]
+# E/W = style errors, F = real bugs (undefined names, unused imports), B = common gotchas, I = import order
+select = ["E", "F", "W", "B", "I"]
+ignore = ["E501", "B905"]  # long lines (the formatter handles what it can); zip() without strict= is fine here

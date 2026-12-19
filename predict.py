@@ -23,6 +23,7 @@ Run it:   python predict.py
           Walk-forward test: for each week, train only on games before that week,
           predict the week, and score it. Prints the track record.
 """
+
 import sqlite3
 from pathlib import Path
 
@@ -35,6 +36,7 @@ FEATURES = ["home", "strength_gap", "form_gap", "rest_gap", "home_b2b", "away_b2
 
 
 # ---------- building one row per game ----------
+
 
 def _is_home(tg):
     return tg["MATCHUP"].str.contains("vs.") | (tg["MATCHUP"].str[-3:] == tg["TEAM_ABBREVIATION"])
@@ -52,8 +54,11 @@ def team_history(team_games):
     tg["FORM"] = grp["PLUS_MINUS"].transform(lambda s: s.shift(1).rolling(10, min_periods=3).mean()).fillna(0)
     tg["REST"] = (grp["DATE"].diff().dt.days - 1).clip(0, 3).fillna(3)
     tg["PTS_FOR"] = grp["PTS"].transform(lambda s: s.shift(1).expanding().mean())
-    tg["PTS_AGAINST"] = (tg["PTS"] - tg["PLUS_MINUS"]).groupby([tg["SEASON_ID"], tg["TEAM_ID"]]).transform(
-        lambda s: s.shift(1).expanding().mean())
+    tg["PTS_AGAINST"] = (
+        (tg["PTS"] - tg["PLUS_MINUS"])
+        .groupby([tg["SEASON_ID"], tg["TEAM_ID"]])
+        .transform(lambda s: s.shift(1).expanding().mean())
+    )
     tg["HOME"] = _is_home(tg)
     tg["GP"] = n
     return tg
@@ -64,20 +69,25 @@ def game_rows(team_games):
     tg = team_history(team_games)
     h = tg[tg["HOME"]].set_index("GAME_ID")
     a = tg[~tg["HOME"]].set_index("GAME_ID")
-    df = pd.DataFrame({
-        "DATE": h["DATE"], "SEASON_ID": h["SEASON_ID"],
-        "HOME_TEAM": h["TEAM_ABBREVIATION"], "AWAY_TEAM": a["TEAM_ABBREVIATION"],
-        "home": 1.0,
-        "strength_gap": h["STRENGTH"] - a["STRENGTH"],
-        "form_gap": h["FORM"] - a["FORM"],
-        "rest_gap": h["REST"] - a["REST"],
-        "home_b2b": (h["REST"] == 0).astype(float),
-        "away_b2b": (a["REST"] == 0).astype(float),
-        "HOME_PTS": h["PTS"], "AWAY_PTS": a["PTS"],
-        "HOME_WON": (h["WL"] == "W").astype(int),
-        "MARGIN": h["PLUS_MINUS"],
-        "MIN_GP": np.minimum(h["GP"], a["GP"]),
-    }).dropna(subset=["AWAY_TEAM"])
+    df = pd.DataFrame(
+        {
+            "DATE": h["DATE"],
+            "SEASON_ID": h["SEASON_ID"],
+            "HOME_TEAM": h["TEAM_ABBREVIATION"],
+            "AWAY_TEAM": a["TEAM_ABBREVIATION"],
+            "home": 1.0,
+            "strength_gap": h["STRENGTH"] - a["STRENGTH"],
+            "form_gap": h["FORM"] - a["FORM"],
+            "rest_gap": h["REST"] - a["REST"],
+            "home_b2b": (h["REST"] == 0).astype(float),
+            "away_b2b": (a["REST"] == 0).astype(float),
+            "HOME_PTS": h["PTS"],
+            "AWAY_PTS": a["PTS"],
+            "HOME_WON": (h["WL"] == "W").astype(int),
+            "MARGIN": h["PLUS_MINUS"],
+            "MIN_GP": np.minimum(h["GP"], a["GP"]),
+        }
+    ).dropna(subset=["AWAY_TEAM"])
     return df.sort_values("DATE")
 
 
@@ -88,10 +98,22 @@ def game_rows(team_games):
 # helps"). So each weight starts at a sensible value and the data nudges it from there.
 # The more games in the database, the more the data wins.
 
-WIN_PRIOR = {"home": 0.20, "strength_gap": 0.10, "form_gap": 0.03, "rest_gap": 0.05,
-             "home_b2b": -0.15, "away_b2b": 0.15}          # logit points
-MARGIN_PRIOR = {"home": 2.5, "strength_gap": 0.9, "form_gap": 0.2, "rest_gap": 0.5,
-                "home_b2b": -1.5, "away_b2b": 1.5}           # points
+WIN_PRIOR = {
+    "home": 0.20,
+    "strength_gap": 0.10,
+    "form_gap": 0.03,
+    "rest_gap": 0.05,
+    "home_b2b": -0.15,
+    "away_b2b": 0.15,
+}  # logit points
+MARGIN_PRIOR = {
+    "home": 2.5,
+    "strength_gap": 0.9,
+    "form_gap": 0.2,
+    "rest_gap": 0.5,
+    "home_b2b": -1.5,
+    "away_b2b": 1.5,
+}  # points
 
 
 def fit_win(df, prior_weight=40.0):
@@ -131,9 +153,14 @@ def margin(df, coef):
 
 def explain(row, coef):
     """How much each factor pushed the prediction, in 'logit points' (positive = helps home)."""
-    names = {"home": "Home court", "strength_gap": "Season strength", "form_gap": "Recent form (last 10)",
-             "rest_gap": "Rest advantage", "home_b2b": "Home team on back-to-back",
-             "away_b2b": "Away team on back-to-back"}
+    names = {
+        "home": "Home court",
+        "strength_gap": "Season strength",
+        "form_gap": "Recent form (last 10)",
+        "rest_gap": "Rest advantage",
+        "home_b2b": "Home team on back-to-back",
+        "away_b2b": "Away team on back-to-back",
+    }
     return {names[f]: row[f] * coef[f] for f in FEATURES}
 
 
@@ -144,6 +171,7 @@ def train(team_games):
 
 
 # ---------- track record ----------
+
 
 def backtest(team_games, min_train=150):
     """Walk forward a week at a time: train on everything before, predict the week."""
@@ -178,6 +206,7 @@ def summarize(bt):
 
 # ---------- upcoming games ----------
 
+
 def upcoming_rows(schedule, team_games, season_id):
     """Feature rows for games that haven't been played yet."""
     sch = schedule.copy()
@@ -191,7 +220,6 @@ def upcoming_rows(schedule, team_games, season_id):
         return up
 
     tg = team_history(team_games[team_games["SEASON_ID"] == season_id])
-    last = tg.sort_values("DATE").groupby("TEAM_ABBREVIATION").tail(1).set_index("TEAM_ABBREVIATION")
     # current strength / form INCLUDING each team's most recent game
     g = tg.groupby("TEAM_ABBREVIATION")
     n = g.size()
@@ -202,10 +230,12 @@ def upcoming_rows(schedule, team_games, season_id):
 
     # rest: days since the previous game, using the schedule for games not played yet
     played = tg[["TEAM_ABBREVIATION", "DATE"]].rename(columns={"TEAM_ABBREVIATION": "T"})
-    sched_long = pd.concat([
-        up[["homeTeam_teamTricode", "DATE"]].rename(columns={"homeTeam_teamTricode": "T"}),
-        up[["awayTeam_teamTricode", "DATE"]].rename(columns={"awayTeam_teamTricode": "T"}),
-    ])
+    sched_long = pd.concat(
+        [
+            up[["homeTeam_teamTricode", "DATE"]].rename(columns={"homeTeam_teamTricode": "T"}),
+            up[["awayTeam_teamTricode", "DATE"]].rename(columns={"awayTeam_teamTricode": "T"}),
+        ]
+    )
     all_dates = pd.concat([played, sched_long]).drop_duplicates().sort_values("DATE")
     all_dates["PREV"] = all_dates.groupby("T")["DATE"].shift(1)
     rest = all_dates.set_index(["T", "DATE"])["PREV"]
@@ -218,17 +248,29 @@ def upcoming_rows(schedule, team_games, season_id):
     for r in up.itertuples():
         h, a, d = r.homeTeam_teamTricode, r.awayTeam_teamTricode, r.DATE
         hr, ar = rest_days(h, d), rest_days(a, d)
-        rows.append({
-            "GAME_ID": r.gameId, "DATE": d, "TIP": getattr(r, "gameStatusText", ""),
-            "HOME_TEAM": h, "AWAY_TEAM": a, "home": 1.0,
-            "strength_gap": strength.get(h, 0) - strength.get(a, 0),
-            "form_gap": form.get(h, 0) - form.get(a, 0),
-            "rest_gap": hr - ar, "home_b2b": float(hr == 0), "away_b2b": float(ar == 0),
-            "HOME_REST": hr, "AWAY_REST": ar,
-            "HOME_PPG": ppg.get(h, np.nan), "AWAY_PPG": ppg.get(a, np.nan),
-            "HOME_PAPG": papg.get(h, np.nan), "AWAY_PAPG": papg.get(a, np.nan),
-            "HOME_FORM": form.get(h, 0), "AWAY_FORM": form.get(a, 0),
-        })
+        rows.append(
+            {
+                "GAME_ID": r.gameId,
+                "DATE": d,
+                "TIP": getattr(r, "gameStatusText", ""),
+                "HOME_TEAM": h,
+                "AWAY_TEAM": a,
+                "home": 1.0,
+                "strength_gap": strength.get(h, 0) - strength.get(a, 0),
+                "form_gap": form.get(h, 0) - form.get(a, 0),
+                "rest_gap": hr - ar,
+                "home_b2b": float(hr == 0),
+                "away_b2b": float(ar == 0),
+                "HOME_REST": hr,
+                "AWAY_REST": ar,
+                "HOME_PPG": ppg.get(h, np.nan),
+                "AWAY_PPG": ppg.get(a, np.nan),
+                "HOME_PAPG": papg.get(h, np.nan),
+                "AWAY_PAPG": papg.get(a, np.nan),
+                "HOME_FORM": form.get(h, 0),
+                "AWAY_FORM": form.get(a, 0),
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -249,7 +291,9 @@ if __name__ == "__main__":
         print("Not enough games yet for a fair test.")
     else:
         print(f"Walk-forward test on {s['games']} games (each predicted using only earlier games):")
-        print(f"  Picked the winner:      {s['accuracy']:.1%}  (always picking the home team: {s['home_baseline']:.1%})")
+        print(
+            f"  Picked the winner:      {s['accuracy']:.1%}  (always picking the home team: {s['home_baseline']:.1%})"
+        )
         print(f"  Brier score:            {s['brier']:.3f}  (coin flip = 0.250, lower is better)")
         print(f"  Average margin miss:    {s['margin_error']:.1f} points")
         wc, mc, rows = train(tg)

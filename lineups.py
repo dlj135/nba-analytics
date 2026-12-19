@@ -16,6 +16,7 @@ Use from a notebook in notebooks/:
     import sys; sys.path.append("..")
     from lineups import build_lineups
 """
+
 import re
 import unicodedata
 
@@ -32,6 +33,7 @@ def _plain(name):
 
 class _Names(dict):
     """Last name -> player ID lookup that ignores accents."""
+
     def get(self, name, default=None):
         return super().get(_plain(name), default)
 
@@ -99,14 +101,16 @@ def build_lineups(pbp, team_id):
             on_court = set(_period_starters(plays, team_id, names))
             for _, row in plays.iterrows():
                 ids = tuple(sorted(on_court))
-                out.append({
-                    "gameId": game_id,
-                    "actionId": row["actionId"],
-                    "period": period,
-                    "LINEUP_IDS": ids,
-                    "LINEUP": " / ".join(sorted(id_to_name.get(i, str(i)) for i in ids)),
-                    "complete": len(ids) == 5,
-                })
+                out.append(
+                    {
+                        "gameId": game_id,
+                        "actionId": row["actionId"],
+                        "period": period,
+                        "LINEUP_IDS": ids,
+                        "LINEUP": " / ".join(sorted(id_to_name.get(i, str(i)) for i in ids)),
+                        "complete": len(ids) == 5,
+                    }
+                )
                 # apply the sub AFTER recording, so the sub row shows who was on before it
                 if row["actionType"] == "Substitution" and row["teamId"] == team_id:
                     m = SUB.match(row["description"] or "")

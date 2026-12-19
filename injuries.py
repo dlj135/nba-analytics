@@ -15,6 +15,7 @@ Used by update.py (saves each report it reads into the `injuries` table) and by 
 
 Personal, non-commercial use of a public league document. One request per run, not a crawl.
 """
+
 import io
 import re
 import unicodedata
@@ -29,22 +30,81 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (personal NBA analytics project)"}
 
 STATUSES = ["Out", "Doubtful", "Questionable", "Probable", "Available"]
 TEAM_NAMES = [
-    "Atlanta Hawks", "Boston Celtics", "Brooklyn Nets", "Charlotte Hornets", "Chicago Bulls",
-    "Cleveland Cavaliers", "Dallas Mavericks", "Denver Nuggets", "Detroit Pistons", "Golden State Warriors",
-    "Houston Rockets", "Indiana Pacers", "LA Clippers", "Los Angeles Clippers", "Los Angeles Lakers",
-    "Memphis Grizzlies", "Miami Heat", "Milwaukee Bucks", "Minnesota Timberwolves", "New Orleans Pelicans",
-    "New York Knicks", "Oklahoma City Thunder", "Orlando Magic", "Philadelphia 76ers", "Phoenix Suns",
-    "Portland Trail Blazers", "Sacramento Kings", "San Antonio Spurs", "Toronto Raptors", "Utah Jazz",
+    "Atlanta Hawks",
+    "Boston Celtics",
+    "Brooklyn Nets",
+    "Charlotte Hornets",
+    "Chicago Bulls",
+    "Cleveland Cavaliers",
+    "Dallas Mavericks",
+    "Denver Nuggets",
+    "Detroit Pistons",
+    "Golden State Warriors",
+    "Houston Rockets",
+    "Indiana Pacers",
+    "LA Clippers",
+    "Los Angeles Clippers",
+    "Los Angeles Lakers",
+    "Memphis Grizzlies",
+    "Miami Heat",
+    "Milwaukee Bucks",
+    "Minnesota Timberwolves",
+    "New Orleans Pelicans",
+    "New York Knicks",
+    "Oklahoma City Thunder",
+    "Orlando Magic",
+    "Philadelphia 76ers",
+    "Phoenix Suns",
+    "Portland Trail Blazers",
+    "Sacramento Kings",
+    "San Antonio Spurs",
+    "Toronto Raptors",
+    "Utah Jazz",
     "Washington Wizards",
 ]
 
 # full name (as written in the injury report and by sportsbooks) -> the 3-letter code used everywhere else
-TEAM_CODES = dict(zip(TEAM_NAMES, [
-    "ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAC", "LAL",
-    "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS",
-]))
+TEAM_CODES = dict(
+    zip(
+        TEAM_NAMES,
+        [
+            "ATL",
+            "BOS",
+            "BKN",
+            "CHA",
+            "CHI",
+            "CLE",
+            "DAL",
+            "DEN",
+            "DET",
+            "GSW",
+            "HOU",
+            "IND",
+            "LAC",
+            "LAC",
+            "LAL",
+            "MEM",
+            "MIA",
+            "MIL",
+            "MIN",
+            "NOP",
+            "NYK",
+            "OKC",
+            "ORL",
+            "PHI",
+            "PHX",
+            "POR",
+            "SAC",
+            "SAS",
+            "TOR",
+            "UTA",
+            "WAS",
+        ],
+    )
+)
 
 # ---------- finding the newest report ----------
+
 
 def latest_pdf_url(season="2026-27", now=None):
     """Newest report link from the league's page; if that fails, try recent 15-minute time slots."""
@@ -80,8 +140,18 @@ def _stamp_time(url):
 # ---------- reading it ----------
 
 COLUMNS = ["game_date", "game_time", "matchup", "team", "player", "status", "reason"]
-REASON_STARTS = ("Injury/Illness", "G League", "Not With Team", "Personal", "Trade", "League", "Rest", "Health",
-                 "Concussion", "Suspension")
+REASON_STARTS = (
+    "Injury/Illness",
+    "G League",
+    "Not With Team",
+    "Personal",
+    "Trade",
+    "League",
+    "Rest",
+    "Health",
+    "Concussion",
+    "Suspension",
+)
 HEADER_WORDS = ["Game", "Game", "Matchup", "Team", "Player", "Current", "Reason"]  # first word of each column
 
 
@@ -127,8 +197,10 @@ def parse_pdf(pdf):
             col = max(j for j, x in enumerate(starts) if w["x0"] >= x) if w["x0"] >= starts[0] else 0
             lines.setdefault(key, {}).setdefault(COLUMNS[col], []).append(w)
         tops = sorted(lines)
-        cells = {t: {c: " ".join(w["text"] for w in sorted(ws, key=lambda w: w["x0"])) for c, ws in lines[t].items()}
-                 for t in tops}
+        cells = {
+            t: {c: " ".join(w["text"] for w in sorted(ws, key=lambda w: w["x0"])) for c, ws in lines[t].items()}
+            for t in tops
+        }
 
         anchors = [t for t in tops if cells[t].get("status", "").split(" ")[0] in STATUSES and cells[t].get("player")]
         # wrapped reason lines belong to the nearest player row whose own line has no reason
@@ -154,10 +226,16 @@ def parse_pdf(pdf):
             parts = sorted(extra[t] + ([(t, c["reason"])] if c.get("reason") else []))
             reason = re.sub(r"\s+", " ", " ".join(r for _, r in parts)).replace(" /", "/").replace("/ ", "/").strip()
             last, _, first = c["player"].partition(",")
-            rows.append({**carry, "team": TEAM_CODES.get(carry["team"], carry["team"]),
-                         "game_time": (carry["game_time"] or "").replace(" (ET)", ""),
-                         "player": f"{first.strip()} {last.strip()}".strip(),
-                         "status": c["status"].split(" ")[0], "reason": reason})
+            rows.append(
+                {
+                    **carry,
+                    "team": TEAM_CODES.get(carry["team"], carry["team"]),
+                    "game_time": (carry["game_time"] or "").replace(" (ET)", ""),
+                    "player": f"{first.strip()} {last.strip()}".strip(),
+                    "status": c["status"].split(" ")[0],
+                    "reason": reason,
+                }
+            )
     return pd.DataFrame(rows, columns=COLUMNS)
 
 
@@ -177,6 +255,7 @@ def fetch_report(season="2026-27"):
 
 
 # ---------- matching names to the rest of the database ----------
+
 
 def plain(name):
     """'Nikola Jokić' -> 'nikola jokic'. The report and the stats don't always agree on accents."""

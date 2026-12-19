@@ -47,6 +47,11 @@ it can be is. It's also a learning project: Python, data, SQL, automation, homel
 - **Docs stay current every session:** this file (if scope or architecture changed),
   `ROADMAP.md` (check boxes, add items), `docs/DEVLOG.md` (new entry at the top), and
   `docs/DATA.md` (if a table or column changed). Then commit and push.
+- **Use existing libraries, don't reinvent existing technology.** Before writing something
+  by hand, check whether a well-known package already does it (pandas, nba_api, plotly,
+  pdfplumber...). Add new ones to `requirements.txt`.
+- **Format and check after every change:** `ruff format .` then `ruff check .` (settings in
+  `ruff.toml`). Both must pass before handing code over or committing.
 - **Explain the why, in small steps.** Every change should leave the code and the docs easier
   to understand, not just working.
 - **Test on real data before handing over.** Check numbers against official totals when
@@ -84,6 +89,7 @@ it can be is. It's also a learning project: Python, data, SQL, automation, homel
 | `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
 | `app.py` | Streamlit dashboard "NBA Lab": Home (results, standings, leaders, upcoming games), Predictions (track record, upcoming picks, projected scores, why), Props (player projections, model vs. lines, check a line, injury report),  Season (+comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game), Player (+card, game log), Compare, Glossary. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
+| `ruff.toml` | Formatter + linter settings (`ruff format .`, `ruff check .`). |
 | `notebooks/` | One-question investigations (Celtics case studies). |
 | `docs/` | DEVLOG, DATA (data dictionary), CHEATSHEET. |
 

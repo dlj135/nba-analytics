@@ -5,6 +5,21 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: ruff (formatter + linter) and a library-first rule
+
+**Why:** advice to keep the code consistent and checked after every change, and to use
+existing libraries instead of hand-rolling things. (A Rust rewrite was also suggested and
+skipped: the data stack here is Python-native, and speed isn't the bottleneck.)
+
+**Done**
+- `ruff.toml`: line length 120, checks for real bugs (F), common gotchas (B), import order (I), style (E/W).
+- `ruff format .` reformatted 12 files (no behavior change). `ruff check .` found 16 issues: unused
+  variables/imports, an ambiguous `l` variable name, a `raise` without `from`. All fixed.
+- CLAUDE.md working agreement: "use existing libraries" + "format and check after every change".
+- Re-tested: all 14 tabs load with no errors, `projections.py` and `predict.py` give the same numbers.
+
+---
+
 ## 2026-12-18: First live run of Phase 4.8, injury parser rebuilt
 
 **First real run (PC):** box scores (8,798 lines, all 398 games), schedule, 167 points props

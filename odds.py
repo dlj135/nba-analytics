@@ -20,6 +20,7 @@ Credit budget (free plan = 500 credits/month, resets on the 1st):
 
 Odds are stored, never shown as advice. This is analysis, not betting advice.
 """
+
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,10 +29,10 @@ import pandas as pd
 import requests
 
 BASE = "https://api.the-odds-api.com/v4/sports/basketball_nba"
-PROP_MARKETS = ["player_points"]          # add "player_rebounds", "player_assists", "player_threes" if credits allow
+PROP_MARKETS = ["player_points"]  # add "player_rebounds", "player_assists", "player_threes" if credits allow
 GAME_MARKETS = ["h2h", "spreads", "totals"]
 REGION = "us"
-MIN_CREDITS_LEFT = 25                     # stop pulling props below this, so the month doesn't run dry
+MIN_CREDITS_LEFT = 25  # stop pulling props below this, so the month doesn't run dry
 
 PROJECT_DIR = Path(__file__).parent
 
@@ -61,16 +62,22 @@ def _flatten(event, pulled_at):
     for book in event.get("bookmakers", []):
         for market in book.get("markets", []):
             for o in market.get("outcomes", []):
-                rows.append({
-                    "event_id": event["id"], "commence_time": event["commence_time"],
-                    "home_team": event["home_team"], "away_team": event["away_team"],
-                    "bookmaker": book["key"], "market": market["key"],
-                    "name": o.get("name"),                 # team, or Over/Under for props
-                    "player": o.get("description"),        # player name for props
-                    "price": o.get("price"),               # American odds, e.g. -110
-                    "point": o.get("point"),               # spread / total / prop line
-                    "last_update": market.get("last_update"), "pulled_at": pulled_at,
-                })
+                rows.append(
+                    {
+                        "event_id": event["id"],
+                        "commence_time": event["commence_time"],
+                        "home_team": event["home_team"],
+                        "away_team": event["away_team"],
+                        "bookmaker": book["key"],
+                        "market": market["key"],
+                        "name": o.get("name"),  # team, or Over/Under for props
+                        "player": o.get("description"),  # player name for props
+                        "price": o.get("price"),  # American odds, e.g. -110
+                        "point": o.get("point"),  # spread / total / prop line
+                        "last_update": market.get("last_update"),
+                        "pulled_at": pulled_at,
+                    }
+                )
     return rows
 
 
@@ -84,8 +91,11 @@ def fetch_lines(key, prop_markets=PROP_MARKETS, log=print):
     log(f"[odds] game lines for {len(games)} games, {left} credits left")
 
     # props only for games starting in the next 36 hours (that's when books post them)
-    soon = [ev for ev in games if
-            (pd.Timestamp(ev["commence_time"]) - pd.Timestamp.now(tz="UTC")).total_seconds() < 36 * 3600]
+    soon = [
+        ev
+        for ev in games
+        if (pd.Timestamp(ev["commence_time"]) - pd.Timestamp.now(tz="UTC")).total_seconds() < 36 * 3600
+    ]
     for ev in soon:
         if left is not None and left < MIN_CREDITS_LEFT + len(prop_markets):
             log(f"[odds] stopping props: only {left} credits left this month")
@@ -101,6 +111,7 @@ def fetch_lines(key, prop_markets=PROP_MARKETS, log=print):
 
 # ---------- reading lines ----------
 
+
 def implied_prob(american):
     """-110 -> 52.4%. The book's price turned into a probability (includes the book's cut)."""
     a = pd.to_numeric(american, errors="coerce")
@@ -113,15 +124,27 @@ def latest_props(lines):
     if p.empty:
         return p
     p = p.sort_values("pulled_at").groupby(["event_id", "bookmaker", "market", "player", "name"]).tail(1)
-    wide = p.pivot_table(index=["event_id", "commence_time", "home_team", "away_team", "bookmaker", "market", "player", "point"],
-                         columns="name", values="price", aggfunc="last").reset_index()
+    wide = p.pivot_table(
+        index=["event_id", "commence_time", "home_team", "away_team", "bookmaker", "market", "player", "point"],
+        columns="name",
+        values="price",
+        aggfunc="last",
+    ).reset_index()
     if not {"Over", "Under"} <= set(wide.columns):
         return pd.DataFrame()
     wide = wide.dropna(subset=["Over", "Under"])
     io, iu = implied_prob(wide["Over"]), implied_prob(wide["Under"])
-    wide["fair_over"] = io / (io + iu)          # remove the vig: scale both sides to add to 100%
+    wide["fair_over"] = io / (io + iu)  # remove the vig: scale both sides to add to 100%
     # consensus across books: median line and median fair probability
-    cons = wide.groupby(["event_id", "commence_time", "home_team", "away_team", "market", "player"]).agg(
-        line=("point", "median"), over_price=("Over", "median"), under_price=("Under", "median"),
-        fair_over=("fair_over", "median"), books=("bookmaker", "nunique")).reset_index()
+    cons = (
+        wide.groupby(["event_id", "commence_time", "home_team", "away_team", "market", "player"])
+        .agg(
+            line=("point", "median"),
+            over_price=("Over", "median"),
+            under_price=("Under", "median"),
+            fair_over=("fair_over", "median"),
+            books=("bookmaker", "nunique"),
+        )
+        .reset_index()
+    )
     return cons
