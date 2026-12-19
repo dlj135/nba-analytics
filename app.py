@@ -1171,6 +1171,15 @@ if st.session_state.get("_last_nav") != nav_:
           .querySelectorAll('[data-testid="stMain"], [data-testid="stAppViewContainer"], section.main')
           .forEach((el) => el.scrollTo(0, 0));
         [0, 150, 500].forEach((t) => setTimeout(up, t));
+        // "Add to Home Screen" on an iPhone: our icon and name, and no Safari bars
+        const head = window.parent.document.head;
+        if (!head.querySelector('link[rel="apple-touch-icon"]')) {{
+          const add = (tag, attrs) => head.append(Object.assign(window.parent.document.createElement(tag), attrs));
+          add("link", {{ rel: "apple-touch-icon", href: "/app/static/apple-touch-icon.png" }});
+          add("meta", {{ name: "apple-mobile-web-app-title", content: "NBA Lab" }});
+          add("meta", {{ name: "apple-mobile-web-app-capable", content: "yes" }});
+          add("meta", {{ name: "apple-mobile-web-app-status-bar-style", content: "black" }});
+        }}
         if (window.parent.innerWidth < 768) window.parent.document
           .querySelector('[data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] button')  // only there when open
           ?.click();

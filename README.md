@@ -43,7 +43,7 @@ a **team picker** at the top and take on that team's color. The **season** is in
 
 **Search** at the top of the sidebar jumps to any player or team. Shots, Lineups and Roster have a **clutch switch** (last 5 minutes, within 5 points).
 There's also a **Pull latest games** button to refresh the data without leaving the app.
-Every page also fits a phone screen.
+Every page also fits a phone screen: see [On your iPhone](#on-your-iphone).
 
 **Sharing:** on a computer, every chart has a camera icon that downloads a branded, high-res PNG.
 Player pages have a one-image **player card**, the Scouting tab exports a full report
@@ -68,7 +68,8 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 | `desktop.py` | Opens NBA Lab in its own window, no browser or terminal. |
 | `fantasy.py` | Fantasy points, projections and category values. `python fantasy.py` prints the test behind them. |
 | `daily.py` | The unattended morning update. Writes logs to `data/logs/`. |
-| `setup_windows.ps1` | Windows: adds the desktop icon and schedules the daily update. |
+| `phone.py` | Runs the copy of the app your phone opens, over Tailscale. |
+| `setup_windows.ps1` | Windows: adds the desktop icon, schedules the daily update, turns on phone access (`-Phone`). |
 | `predict.py` | Pregame predictions. `python predict.py` prints how often it's been right. |
 | `availability.py` | Who's missing each game, and how much it matters. |
 | `season.py` | Season outlook. `python season.py` prints projected standings and playoff odds. |
@@ -125,6 +126,22 @@ Once per computer.
 The first `git push` from a new machine asks for a username and password.
 The password is a **GitHub personal access token**, not an account password
 (GitHub > Settings > Developer settings > Fine-grained tokens, Contents: Read and write).
+
+## On your iPhone
+
+Free and private. The app stays on the computer, and only devices signed in to your Tailscale account can open it.
+The computer has to be on, awake and logged in.
+
+1. On the computer: install [Tailscale](https://tailscale.com/download) and sign in (the free Personal plan).
+2. On the iPhone: install **Tailscale** from the App Store, sign in with the **same account**, and allow the VPN.
+3. On the computer: open **Terminal as administrator** (right-click the Start button), go to the project folder, and run
+   ```
+   powershell -ExecutionPolicy Bypass -File setup_windows.ps1 -Phone
+   ```
+   It prints an address and a QR code. If it prints a Tailscale link first, open that and approve it.
+4. On the iPhone: scan the code with the camera so it opens in **Safari**. Then **Share > Add to Home Screen**.
+
+From then on, tap the icon. If it won't load, check that Tailscale is on and the computer is awake.
 
 ## Day to day
 
