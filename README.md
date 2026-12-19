@@ -37,6 +37,7 @@ a **team picker** at the top and take on that team's color. The **season** is in
 | 🛡️ Defense | Every shot opponents took against the team, zone by zone vs. the league |
 | 🏆 Fantasy | Rankings in any scoring format (or your league's own), 9-category values, players on the rise, and who plays most over the next 7 days |
 | 🎓 Draft | Every pick since 1947: who took him, where he came from, and what his career became. Plus what each pick is worth, the biggest steals and misses, and the next class of prospects |
+| 🔁 Transactions | Trades, signings and cuts, and how players did after changing teams |
 | 💰 Salaries | Every team's payroll against the cap, luxury tax and aprons, room under the cap, and every player's contract |
 | 🧑 Roster | Per-game numbers and shooting profiles for everyone on the team, plus games missed and how the team did without each player |
 | 🔎 Player | A page for any player in the league: per-game averages, game log, shot chart, zones vs. league, percentile, trends, play types, who guards him / who he guards, on/off, season-by-season history |
@@ -74,6 +75,7 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 | `daily.py` | The unattended morning update. Writes logs to `data/logs/`. |
 | `awards.py` | The award races and the 65-game rule. |
 | `draft_value.py` | What a draft pick is worth. `python draft_value.py` checks it against a published study. |
+| `moves.py` | Trades, signings and waivers, and how players did after changing teams. |
 | `prospects.py` | The next draft class: ranking from Ultimate Big Board, college stats from CollegeBasketballData. |
 | `contracts.py` | Salaries, contracts and team payrolls, from Basketball-Reference. |
 | `ask.py` | The question box: plain English in, a checked database lookup out. `ask_test.py` scores it. |

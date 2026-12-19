@@ -263,6 +263,19 @@ Nobody from an overseas club is in it.
 | `MIN`, `PTS`, `REB`, `AST`, `STL`, `BLK`, `TOV`, `FGM`, `FGA`, `FG3M`, `FG3A`, `FTM`, `FTA` | Season totals, not per game |
 | `SEASON_ID`, `PULLED_AT` | Same season code as the NBA tables (`22026` = 2026-27), and when it was pulled |
 
+### `transactions`: every trade, signing and waiver since July 2015 (the whole list, swapped each run)
+One row per player that moved. A trade is several rows with the same `DEAL_ID`.
+
+| Column | Meaning |
+|---|---|
+| `SEASON_ID` | The league year, July to June, in the same code as everywhere else (`22026` = July 2026 to June 2027) |
+| `DATE`, `TYPE` | When, and Trade, Signing, Waiver, Claim (off waivers) or Conversion (to another kind of contract) |
+| `DEAL_ID` | Ties the rows of one trade together |
+| `TEAM_ID` | The team that did it. In a trade: the team that received |
+| `FROM_TEAM_ID` | Trades: the team it came from. 0 otherwise |
+| `PLAYER_ID`, `PLAYER_NAME` | Who. Player 0 is draft picks or cash ("draft consideration"); which pick isn't given |
+| `DETAIL` | NBA.com's sentence, with the kind of contract |
+
 ### `contracts`: salaries by season (pulled at most once a week)
 One row per player, team and season, from this season on. Source: Basketball-Reference's 30 team contract pages.
 

@@ -45,6 +45,7 @@ import contracts
 import db
 import draft_value
 import fantasy
+import moves
 import predict
 import projections
 import season as season_sim
@@ -1061,6 +1062,7 @@ PAGES = {
         ("awards", "Awards"),
         ("salaries", "Salaries"),
         ("draft", "Draft"),
+        ("moves", "Transactions"),
         ("fantasy", "Fantasy"),
     ],
     "Teams": [
@@ -4125,6 +4127,122 @@ if PAGE == "salaries":
             "Years left counts this season. A player listed with two teams is still owed money by the old one. "
             "Players on two-way or very short deals may be missing."
         )
+
+
+# ---------- Transactions ----------
+@st.cache_data(show_spinner="Comparing before and after...")
+def load_before_after(season):
+    return moves.before_after(db.transactions(season), db.player_lines())
+
+
+if PAGE == "moves":
+    st.markdown(f"### Transactions, {season}")
+    all_ = db.transactions(season)
+    if all_.empty:
+        st.info("No transactions collected yet. The next `python update.py` grabs them.")
+    else:
+        pulled_ = db.read("SELECT MAX(ran_at) AS T FROM update_log WHERE source = 'transactions'")["T"].iloc[0]
+        st.caption(
+            f"Trades, signings and waivers from July {season[:4]} to June {int(season[:4]) + 1}. "
+            f"From [NBA.com](https://www.nba.com/players/transactions), pulled {short_date(pulled_)}."
+        )
+        view_col, team_col = st.columns([3, 2])
+        with view_col:
+            view_ = st.segmented_control(
+                "View",
+                ["Trades", "Signings and cuts", "Before and after"],
+                default="Trades",
+                required=True,
+                key="moves_view",
+                label_visibility="collapsed",
+            )
+        with team_col:
+            only_ = team_filter("moves_team")
+        short_ = {team_id: abbr for abbr, (team_id, _) in TEAMS.items()}
+        full_ = {team_id: name for team_id, name in TEAMS.values()}
+        if view_ == "Trades":
+            cards_ = []
+            for day_, got_ in moves.trades(all_):
+                teams_in_ = set(got_) | {f for things in got_.values() for _, f in things}
+                if only_ and only_ not in {short_.get(t) for t in teams_in_}:
+                    continue
+                sides_ = [
+                    (
+                        full_[t],
+                        [(w[0].upper() + w[1:], f"from {short_[f]}" if len(teams_in_) > 2 else "") for w, f in things],
+                    )
+                    for t, things in got_.items()
+                ]
+                cards_.append(ui.trade_card(short_date(day_), sides_))
+            if cards_:
+                st.html(ui.grid(cards_))
+                st.caption("NBA.com doesn't say which picks were traded, only “draft consideration”.")
+            else:
+                st.info("No trades.")
+        elif view_ == "Signings and cuts":
+            rest_ = all_[all_["TYPE"] != "Trade"]
+            rest_ = rest_[rest_["TEAM_ID"].map(short_) == only_] if only_ else rest_
+            st.dataframe(
+                pd.DataFrame(
+                    {"Date": pd.to_datetime(rest_["DATE"]), "Move": rest_["TYPE"], "What happened": rest_["DETAIL"]}
+                ),
+                hide_index=True,
+                width="stretch",
+                height=min(38 + 35 * max(len(rest_), 1), 700),
+                column_config={
+                    "Date": st.column_config.DateColumn(format="MMM D", width="small"),
+                    "Move": st.column_config.TextColumn(width="small"),
+                    "What happened": st.column_config.TextColumn(width="large"),
+                },
+            )
+            st.caption("NBA.com leaves out some training camp deals.")
+        else:
+            ba_ = load_before_after(season)
+            if len(ba_) and only_:
+                ba_ = ba_[(ba_["OLD_TEAM"] == only_) | (ba_["NEW_TEAM"] == only_)]
+            if ba_.empty:
+                st.info("Nobody who changed teams has box scores on both sides of the move.")
+            else:
+                ba_ = ba_.sort_values(["SMALL", "CHANGE"], ascending=[True, False])
+                table_ = pd.DataFrame(
+                    {
+                        "Player": ba_["PLAYER_NAME"],
+                        "From": ba_["OLD_TEAM"],
+                        "To": ba_["NEW_TEAM"],
+                        "Date": pd.to_datetime(ba_["DATE"]),
+                        "Change": ba_["CHANGE"],
+                    }
+                )
+                for label_, col_ in {"GP": "GP", "GmSc": "GMSC", "PTS": "PTS", "MIN": "MIN", "TS%": "TS"}.items():
+                    scale_ = 100 if col_ == "TS" else 1
+                    table_[f"{label_} old"] = ba_[f"{col_}_OLD"] * scale_
+                    table_[f"{label_} new"] = ba_[f"{col_}_NEW"] * scale_
+                table_["Sample"] = ba_["SMALL"].map({True: "small", False: ""})
+                st.dataframe(
+                    table_.style.map(
+                        lambda v: f"color: {GREEN if v > 0 else RED}" if abs(v) >= 1 else "", subset=["Change"]
+                    ),
+                    hide_index=True,
+                    width="stretch",
+                    height=min(38 + 35 * len(table_), 700),
+                    placeholder="",
+                    column_config={
+                        "Player": st.column_config.TextColumn(pinned=True),
+                        "Date": st.column_config.DateColumn(format="MMM D"),
+                        "Change": st.column_config.NumberColumn(format="%+.1f"),
+                        **{
+                            c: st.column_config.NumberColumn(format="%d" if c.startswith("GP") else "%.1f")
+                            for c in table_.columns
+                            if c.endswith((" old", " new"))
+                        },
+                    },
+                )
+                st.caption(
+                    f"His last {moves.SPAN} games before the move against his first {moves.SPAN} with the new team, or as many as "
+                    f"there are. GmSc is Game Score, one number for a whole box score (10 is average), and Change is the "
+                    f"difference. Fewer than {moves.FEW} games on either side is marked as a small sample and listed last. "
+                    "A change isn't always because of the move: minutes, role, injuries and plain luck count too."
+                )
 
 
 # ---------- Draft ----------
