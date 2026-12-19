@@ -238,6 +238,19 @@ How the app learns from itself: picks are frozen when they're made, then graded 
 `TEAM`, `Conf`, `W`, `L`, `Proj W`, `Playoffs`, `Top 6`, `Play-in`, `1 seed`, `made_at`, `SEASON_ID`.
 Feeds the "outlook over time" chart.
 
+### `prospects`: the next draft class, ranked (pulled at most every 3 days)
+Source: Ultimate Big Board's CSV download, which combines about 20 public mock drafts and big boards. Every new version is added, so the
+history builds up.
+
+| Column | Meaning |
+|---|---|
+| `DRAFT_YEAR`, `BOARD_DATE` | Which draft, and when the source made this version |
+| `RANK`, `PLAYER_NAME`, `POSITION`, `SCHOOL` | Who, and his school or club. Not linked to a `PLAYER_ID`: they aren't in the NBA yet |
+| `SOURCES` | How many mock drafts and boards went into it |
+| `PULLED_AT` | When it was pulled |
+
+A missing rank means the source listed a player twice under two spellings, and the lower one was dropped.
+
 ### `contracts`: salaries by season (pulled at most once a week)
 One row per player, team and season, from this season on. Source: Basketball-Reference's 30 team contract pages.
 

@@ -5,6 +5,22 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: draft prospects, part one
+
+**Built:** a Prospects view on the Draft page: the top 60 for the next draft, next to what past picks in that spot became. New file
+`prospects.py`, new table `prospects`.
+
+**Picking a source:** most draft sites ban automated collection or block it in robots.txt. Ultimate Big Board offers a CSV download that
+combines 19 mock drafts and boards, and only asks for credit. Checked and rejected: NBADraft.net, The Draft Model, Barttorvik, Tankathon.
+
+**What bit me:** their board lists three players twice under two spellings (7 and 11 are the same Arizona player). My first
+rule (names that look alike at one school) also merged Jalen and Jaylin Williams, two real teammates. Now the first name has to match and the
+last name nearly match, or the last name match and one first name be short for the other.
+
+**Next:** college stats from CollegeBasketballData, which needs a free key (issue 72 stays open for it).
+
+---
+
 ## 2026-12-19: what a draft pick is worth
 
 **Built:** a second view on the Draft page: the value of every pick, how often each range turns into a star or a starter, and the biggest

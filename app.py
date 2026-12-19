@@ -4139,7 +4139,7 @@ if PAGE == "draft":
     picks_ = db.draft()
     view_ = st.segmented_control(
         "View",
-        ["Every pick", "What a pick is worth"],
+        ["Every pick", "What a pick is worth", "Prospects"],
         default="Every pick",
         label_visibility="collapsed",
         key="draft_view",
@@ -4266,6 +4266,50 @@ if PAGE == "draft":
                 "Expected is what the pick is worth on the line above. Got is what he was worth. "
                 "First four seasons only, so injuries hurt and late bloomers look like misses. Value is Game Score above what "
                 "an end-of-bench player would give in the same minutes. It sees little of defense, and pay isn't counted."
+            )
+    elif view_ == "Prospects":
+        board_ = db.prospects()
+        if board_.empty:
+            st.info("No prospects collected yet. The next `python update.py` grabs them.")
+        else:
+            st.caption(
+                f"The {board_['DRAFT_YEAR'].iloc[0]} draft class, ranked by combining {board_['SOURCES'].iloc[0]} public mock "
+                "drafts and big boards. Ranking: [Ultimate Big Board]"
+                f"(https://ultimatebigboard.com/nba/{board_['DRAFT_YEAR'].iloc[0]}/big-board/), "
+                f"board of {short_date(board_['BOARD_DATE'].iloc[0])}."
+            )
+            board_ = board_[board_["RANK"] <= 60]
+            table_ = pd.DataFrame(
+                {
+                    "Rank": board_["RANK"],
+                    "Player": board_["PLAYER_NAME"],
+                    "Position": board_["POSITION"],
+                    "School or club": board_["SCHOOL"],
+                }
+            )
+            judged_ = load_draft_value()
+            if len(judged_):  # what players taken in that spot became
+                worth_ = judged_.groupby("PICK")["EXPECTED"].first()
+                odds_ = draft_value.outcomes(judged_)
+                spot_ = [next(g for g, (a, b) in draft_value.GROUPS.items() if a <= r <= b) for r in board_["RANK"]]
+                table_["Pick worth"] = board_["RANK"].map(worth_)
+                table_["Star"] = odds_["Star"].loc[spot_].to_numpy() * 100
+                table_["Starter or better"] = odds_[["Star", "Starter"]].sum(axis=1).loc[spot_].to_numpy() * 100
+            st.dataframe(
+                table_,
+                hide_index=True,
+                width="stretch",
+                height=min(38 + 35 * len(table_), 700),
+                column_config={
+                    "Pick worth": st.column_config.NumberColumn(format="%.0f"),
+                    "Star": st.column_config.NumberColumn(format="%.0f%%"),
+                    "Starter or better": st.column_config.NumberColumn(format="%.0f%%"),
+                },
+            )
+            st.caption(
+                "The last three columns aren't about the player. They're what past picks in that spot became within four "
+                "seasons, if he's drafted where he's ranked (see “What a pick is worth”). Rankings move a lot before June. "
+                "A missing number means the source listed the same player twice."
             )
     elif picks_.empty:
         st.info("No draft history collected yet. The next `python update.py` grabs it.")

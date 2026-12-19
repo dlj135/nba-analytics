@@ -30,6 +30,7 @@ If I commit at work and forget to push, home can't see it. **Push before leaving
 | `powershell -ExecutionPolicy Bypass -File setup_windows.ps1 -Phone` | iPhone access, once, in an administrator Terminal (needs Tailscale) |
 | `python awards.py` | Print the award races (`python awards.py test` checks them against real votes) |
 | `python draft_value.py` | What each draft pick is worth, next to a published study |
+| `python prospects.py` | The newest draft board |
 | `python ask.py who leads the league in blocks` | Ask a question from the terminal |
 | `python ask_test.py` | Score the question box on 64 questions with known answers (add model names to compare) |
 | `python update_test.py` | Check that a failed save can't lose the rows already saved |
