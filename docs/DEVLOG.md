@@ -5,6 +5,18 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: a failed save no longer wipes the salaries
+
+**Fixed:** the salaries step deleted the old rows, then wrote the new ones. If it failed in between, the next step to save made the
+delete permanent. Now the two happen together or not at all (issue 62).
+
+**Tested:** new `update_test.py` runs the real step on a temporary database with made-up salaries, and breaks it before and during the
+write. The "before" case lost every row with the old code. The "during" case was already safe: pandas undoes a failed write itself.
+
+**Still open:** the schedule, players and season stats steps have the same weakness (issue 67).
+
+---
+
 ## 2026-12-19: reading less, and a helper for GitHub
 
 **Built:** `context_mcp.py`, a small MCP server that Claude and Codex both use. Four read-only tools: outline a file, show one function or

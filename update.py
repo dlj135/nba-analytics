@@ -558,10 +558,10 @@ def collect(season, skip_pbp):
                 df = contracts.match(contracts.collect(), pd.read_sql("SELECT * FROM players", conn))
                 df["PULLED_AT"] = datetime.now().isoformat(timespec="seconds")
                 # the pages list this season and later: swap those out, keep the seasons already over
-                if last:
-                    conn.execute("DELETE FROM contracts WHERE SEASON_ID >= ?", (df["SEASON_ID"].min(),))
-                _write(conn, df, "contracts")
-                conn.commit()
+                with conn:  # both or neither: if the write fails, the delete is undone and the old rows stay
+                    if last:
+                        conn.execute("DELETE FROM contracts WHERE SEASON_ID >= ?", (df["SEASON_ID"].min(),))
+                    _write(conn, df, "contracts")
                 log_run(conn, "contracts", len(df), season)
                 lost = df[df["PLAYER_ID"].isna()]["BREF_ID"].nunique()
                 print(f"[contracts] {df['BREF_ID'].nunique()} players saved, {lost} not matched to an NBA.com player")
