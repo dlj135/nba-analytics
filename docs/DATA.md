@@ -251,6 +251,18 @@ history builds up.
 
 A missing rank means the source listed a player twice under two spellings, and the lower one was dropped.
 
+### `prospect_stats`: how the prospects are playing in college (current season, swapped each run)
+Season totals from CollegeBasketballData.com (free key, one request per run, at most every 12 hours). Only players on the newest board.
+Nobody from an overseas club is in it.
+
+| Column | Meaning |
+|---|---|
+| `PLAYER_NAME`, `SCHOOL` | As on the board in `prospects` (join on both) |
+| `COLLEGE_NAME`, `COLLEGE` | As the stats source spells them |
+| `GP` | Games played |
+| `MIN`, `PTS`, `REB`, `AST`, `STL`, `BLK`, `TOV`, `FGM`, `FGA`, `FG3M`, `FG3A`, `FTM`, `FTA` | Season totals, not per game |
+| `SEASON_ID`, `PULLED_AT` | Same season code as the NBA tables (`22026` = 2026-27), and when it was pulled |
+
 ### `contracts`: salaries by season (pulled at most once a week)
 One row per player, team and season, from this season on. Source: Basketball-Reference's 30 team contract pages.
 

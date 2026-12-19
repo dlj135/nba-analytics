@@ -74,7 +74,7 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 | `daily.py` | The unattended morning update. Writes logs to `data/logs/`. |
 | `awards.py` | The award races and the 65-game rule. |
 | `draft_value.py` | What a draft pick is worth. `python draft_value.py` checks it against a published study. |
-| `prospects.py` | The next draft class, ranked, from Ultimate Big Board. |
+| `prospects.py` | The next draft class: ranking from Ultimate Big Board, college stats from CollegeBasketballData. |
 | `contracts.py` | Salaries, contracts and team payrolls, from Basketball-Reference. |
 | `ask.py` | The question box: plain English in, a checked database lookup out. `ask_test.py` scores it. |
 | `phone.py` | Runs the copy of the app your phone opens, over Tailscale. |
@@ -121,7 +121,8 @@ Once per computer.
 4. Build the database: `python update.py` (around 10 minutes the first time)
 5. Optional, for sportsbook lines: get a free key at [the-odds-api.com](https://the-odds-api.com)
    and put `ODDS_API_KEY=your_key` in a file named `.env` in the project folder. It stays on
-   your computer (`.env` is in `.gitignore`).
+   your computer (`.env` is in `.gitignore`). For prospects' college stats, do the same with
+   `CBBD_API_KEY=your_key` from [collegebasketballdata.com](https://collegebasketballdata.com/key)
 6. Optional, for history: `python update.py --season 2025-26` for each past season you want
    (about 20 minutes each, or add `--skip-pbp` for a 2-minute version without lineups)
 

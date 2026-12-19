@@ -5,6 +5,20 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: draft prospects, part two: college stats
+
+**Built:** the Prospects view now shows each player's college season: points, rebounds, assists, minutes, threes, true shooting. From
+CollegeBasketballData (free key, 1,000 requests a month; we use one per run). New table `prospect_stats`.
+
+**Matching:** the two sources spell names differently. Same school and same name first, then a near-identical name at that school, then a
+two-name nickname list (Jojo is Joseph Tugler, Juni is John Mobley). If it still isn't sure, the row stays blank.
+
+**Honest numbers:** 3P% needs 20 attempts, and the page says college schedules aren't equal. Overseas players have no stats.
+
+**Check:** points add up from made shots for all 10,050 college players in the source, and my true shooting matches theirs.
+
+---
+
 ## 2026-12-19: draft prospects, part one
 
 **Built:** a Prospects view on the Draft page: the top 60 for the next draft, next to what past picks in that spot became. New file

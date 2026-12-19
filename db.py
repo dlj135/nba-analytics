@@ -252,10 +252,16 @@ def season_totals():
 
 
 def prospects():
-    """The newest saved board of draft prospects, best first."""
+    """The newest saved board of draft prospects, best first, with college totals (empty for players overseas)."""
     if not has_table("prospects"):
         return pd.DataFrame()
-    return read("SELECT * FROM prospects WHERE BOARD_DATE = (SELECT MAX(BOARD_DATE) FROM prospects) ORDER BY RANK")
+    board = read("SELECT * FROM prospects WHERE BOARD_DATE = (SELECT MAX(BOARD_DATE) FROM prospects) ORDER BY RANK")
+    if board.empty or not has_table("prospect_stats"):
+        return board
+    year = int(board["DRAFT_YEAR"].iloc[0])
+    stats = read("SELECT * FROM prospect_stats WHERE SEASON_ID = ?", (f"2{year - 1}",))
+    stats = stats.drop(columns="SEASON_ID").rename(columns={"PULLED_AT": "STATS_AT"})
+    return board.merge(stats, on=["PLAYER_NAME", "SCHOOL"], how="left")
 
 
 def contracts():

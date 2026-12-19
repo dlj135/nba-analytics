@@ -32,6 +32,8 @@ Current season only, on top of that:
   lines         sportsbook lines + player points props from The Odds API, only if you've
                 put a free key in .env (see odds.py). About 11 of 500 free credits a day.
   prospects     the next draft class, ranked, from Ultimate Big Board (one request, at most every 3 days)
+  prospect_stats  their college numbers, only if you've put a free CollegeBasketballData key in .env
+                (one of 1,000 free requests a month per run, see prospects.py)
   contracts     player salaries from Basketball-Reference (30 requests, at most once a week)
 
 play_types, matchups and schedule are season snapshots, so each run swaps out that
@@ -663,6 +665,37 @@ def collect(season, skip_pbp):
 
             step("contracts", salaries)
             step("prospects", draft_board)
+
+            def college_stats():
+                import prospects
+                from odds import setting
+
+                if not setting("CBBD_API_KEY"):
+                    print("[college] skipped: no CBBD_API_KEY in .env (optional, see prospects.py)")
+                    return
+                try:
+                    last = conn.execute("SELECT MAX(PULLED_AT) FROM prospect_stats").fetchone()[0]
+                except sqlite3.OperationalError:  # no such table yet
+                    last = None
+                if last and pd.Timestamp.now() - pd.Timestamp(last) < pd.Timedelta(hours=12):
+                    print(f"[college] skipped: already pulled at {last}")
+                    return
+                year = int(season[:4]) + 1
+                board = pd.read_sql(
+                    "SELECT * FROM prospects WHERE BOARD_DATE = (SELECT MAX(BOARD_DATE) FROM prospects WHERE DRAFT_YEAR = ?)",
+                    conn,
+                    params=(year,),
+                )
+                stats = prospects.fetch_stats(year)
+                df = prospects.match(board, stats) if len(stats) else stats
+                if df.empty:
+                    print("[college] no stats yet")  # before the season: keep what we have
+                    return
+                replace_season(conn, df.assign(SEASON_ID=season_id(season)), "prospect_stats", season)
+                log_run(conn, "prospect_stats", len(df), season)
+                print(f"[college] stats for {len(df)} of {len(board)} prospects")
+
+            step("college", college_stats)
             step("injuries", injury_report)
             step("lines", lines)
 
@@ -731,6 +764,7 @@ def collect(season, skip_pbp):
             "lines",
             "contracts",
             "prospects",
+            "prospect_stats",
             "projections_log",
             "predictions_log",
             "season_log",

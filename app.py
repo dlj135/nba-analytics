@@ -4269,6 +4269,7 @@ if PAGE == "draft":
             )
     elif view_ == "Prospects":
         board_ = db.prospects()
+        has_stats_ = "GP" in board_ and board_["GP"].notna().any()
         if board_.empty:
             st.info("No prospects collected yet. The next `python update.py` grabs them.")
         else:
@@ -4277,16 +4278,30 @@ if PAGE == "draft":
                 "drafts and big boards. Ranking: [Ultimate Big Board]"
                 f"(https://ultimatebigboard.com/nba/{board_['DRAFT_YEAR'].iloc[0]}/big-board/), "
                 f"board of {short_date(board_['BOARD_DATE'].iloc[0])}."
+                + (
+                    " College stats: [CollegeBasketballData](https://collegebasketballdata.com), as of "
+                    f"{short_date(board_['STATS_AT'].dropna().iloc[0])}."
+                    if has_stats_
+                    else ""
+                )
             )
             board_ = board_[board_["RANK"] <= 60]
             table_ = pd.DataFrame(
                 {
                     "Rank": board_["RANK"],
                     "Player": board_["PLAYER_NAME"],
-                    "Position": board_["POSITION"],
-                    "School or club": board_["SCHOOL"],
+                    "Pos": board_["POSITION"],
+                    "School": board_["SCHOOL"],
                 }
             )
+            if has_stats_:
+                for label_, col_ in {"PTS": "PTS", "REB": "REB", "AST": "AST", "MIN": "MIN", "3PA": "FG3A"}.items():
+                    table_[label_] = board_[col_] / board_["GP"]
+                table_["3P%"] = (board_["FG3M"] / board_["FG3A"]).where(board_["FG3A"] >= 20) * 100
+                table_["TS%"] = (
+                    board_["PTS"] / (2 * (board_["FGA"] + 0.44 * board_["FTA"])).replace(0, float("nan")) * 100
+                )
+                table_["GP"] = board_["GP"]
             judged_ = load_draft_value()
             if len(judged_):  # what players taken in that spot became
                 worth_ = judged_.groupby("PICK")["EXPECTED"].first()
@@ -4294,22 +4309,36 @@ if PAGE == "draft":
                 spot_ = [next(g for g, (a, b) in draft_value.GROUPS.items() if a <= r <= b) for r in board_["RANK"]]
                 table_["Pick worth"] = board_["RANK"].map(worth_)
                 table_["Star"] = odds_["Star"].loc[spot_].to_numpy() * 100
-                table_["Starter or better"] = odds_[["Star", "Starter"]].sum(axis=1).loc[spot_].to_numpy() * 100
+                table_["Starter+"] = odds_[["Star", "Starter"]].sum(axis=1).loc[spot_].to_numpy() * 100
             st.dataframe(
                 table_,
                 hide_index=True,
                 width="stretch",
                 height=min(38 + 35 * len(table_), 700),
+                placeholder="",
                 column_config={
+                    "Rank": st.column_config.NumberColumn(pinned=True),
+                    "Player": st.column_config.TextColumn(pinned=True),
+                    **{
+                        c: st.column_config.NumberColumn(format="%.1f")
+                        for c in ["PTS", "REB", "AST", "MIN", "3PA", "3P%", "TS%"]
+                    },
+                    "GP": st.column_config.NumberColumn(format="%d"),
                     "Pick worth": st.column_config.NumberColumn(format="%.0f"),
                     "Star": st.column_config.NumberColumn(format="%.0f%%"),
-                    "Starter or better": st.column_config.NumberColumn(format="%.0f%%"),
+                    "Starter+": st.column_config.NumberColumn(format="%.0f%%"),
                 },
             )
+            if has_stats_:
+                st.caption(
+                    "Numbers are per game this college season, against college teams: strong ones and weak ones. A season is only "
+                    "about 35 games, so early numbers jump around. 3P% needs 20 attempts. Blank means no college stats: he plays "
+                    "overseas, or hasn't played yet."
+                )
             st.caption(
-                "The last three columns aren't about the player. They're what past picks in that spot became within four "
+                "The last three columns aren't about the player (Starter+ means starter or better). They're what past picks in that spot became within four "
                 "seasons, if he's drafted where he's ranked (see “What a pick is worth”). Rankings move a lot before June. "
-                "A missing number means the source listed the same player twice."
+                "A missing rank means the source listed the same player twice."
             )
     elif picks_.empty:
         st.info("No draft history collected yet. The next `python update.py` grabs it.")
