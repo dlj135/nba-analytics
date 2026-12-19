@@ -5,6 +5,18 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: the same fix for the schedule, players and season stats
+
+**Fixed:** the other steps that delete old rows before writing new ones (schedule, players, player roles, play types, matchups) now do
+both together or not at all, like the salaries (issue 67).
+
+**What bit me:** the players table was dropped and remade, and undoing a drop doesn't work here: pandas saves right after it makes a
+table, before any rows go in. So the table is emptied instead of dropped.
+
+**Tested:** `update_test.py` now breaks all six tables before and during the write. With the old code, 14 of those checks failed.
+
+---
+
 ## 2026-12-19: a failed save no longer wipes the salaries
 
 **Fixed:** the salaries step deleted the old rows, then wrote the new ones. If it failed in between, the next step to save made the
@@ -13,7 +25,7 @@ delete permanent. Now the two happen together or not at all (issue 62).
 **Tested:** new `update_test.py` runs the real step on a temporary database with made-up salaries, and breaks it before and during the
 write. The "before" case lost every row with the old code. The "during" case was already safe: pandas undoes a failed write itself.
 
-**Still open:** the schedule, players and season stats steps have the same weakness (issue 67).
+**Left for later:** the schedule, players and season stats steps have the same weakness (issue 67).
 
 ---
 
