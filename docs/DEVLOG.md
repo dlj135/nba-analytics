@@ -5,6 +5,25 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: reading less, and a helper for GitHub
+
+**Built:** `context_mcp.py`, a small MCP server that Claude and Codex both use. Four read-only tools: outline a file, show one function or
+page, find text, show what changed. It only serves files git tracks or would track, so never `.env` or `data/`.
+
+**Does it save anything?**
+- Five typical lookups: 97% less text than whole files, but only 17% less than searching and reading a few lines, which is
+  how it was mostly done already.
+- The same Codex review, two runs each way: about half the text read (33,000 characters instead of 64,000). Total tokens barely
+  moved (72,800 instead of 77,500, within the noise), because it took more steps and every step sends the conversation again.
+- Both runs with the tools found the real bug from this morning (issue 62). Neither run without them did. Two runs each is a lead, not proof.
+
+**Codex still gets things wrong:** three of the four runs said the question box could reach salaries through a view. Tested: it can't.
+
+**GitHub helper:** `.claude/agents/github-check.md` does every GitHub lookup on Sonnet at medium effort, read-only. Between issues it looks for
+new ones Claude didn't open. Everything uses one account, so issues Claude opens now carry a `by: claude` label.
+
+---
+
 ## 2026-12-19: a second opinion from Codex
 
 **Built:** `codex_review.py`. Claude does the work and asks OpenAI's Codex to review risky changes, on the free ChatGPT plan. Both
