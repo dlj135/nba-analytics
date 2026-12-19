@@ -38,7 +38,9 @@ LOCK = [
 if os.name == "nt":
     LOCK.append('windows.sandbox="mxc"')  # the Windows sandbox that needs no administrator setup
 BRIEF = """You are reviewing a change to this project for its main developer. You can only read files: don't try to edit,
-install or use the internet. The change is in REVIEW.diff, and the project's files are around it (CLAUDE.md explains it).
+install or use the internet. Use the context tools, they're cheap: changes() lists what changed, changes(path) shows one file's
+diff, outline(path) and show(path, name) give just the part you need, find(text) searches. Don't read whole files or all of
+REVIEW.diff. CLAUDE.md explains the project: look up a section only if you need it.
 Report real problems only, most serious first: what goes wrong, with which input, and the file and line. Say how sure you
 are. If something is fine, don't list it. Skip style. Under 400 words.
 
@@ -105,6 +107,15 @@ def ask(codex, folder, prompt, thread=None):
     args = [codex, "exec", "--json", "--skip-git-repo-check", "--ignore-user-config", *settings()]
     args += ["-c", 'approval_policy="never"', "-c", 'web_search="disabled"']
     args += [x for name in OFF for x in ("--disable", name)]
+    # the context tools run outside the lock, so they're pointed at the copy and can't serve anything else
+    tools = {"command": sys.executable, "args": [str(HERE / "context_mcp.py"), str(folder)]}
+    args += [x for key, value in tools.items() for x in ("-c", f"mcp_servers.context.{key}={json.dumps(value)}")]
+    args += [
+        "-c",
+        'mcp_servers.context.default_tools_approval_mode="approve"',
+        "-c",
+        "mcp_servers.context.required=true",
+    ]
     args += ["resume", thread, "-"] if thread else ["-"]
     result = run(args, folder, prompt, timeout=900)
     answer, problem = "", result.stderr.strip()[-500:]

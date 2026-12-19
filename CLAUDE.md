@@ -72,6 +72,12 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 - **GitHub issues are the roadmap.** Planned work lives there, not in a file. Every issue gets
   one `type:` label and, when one fits, an `area:` label. `priority: next` = up next,
   `status: blocked` = waiting on something (say what in the issue).
+- **GitHub lookups go to the `github-check` helper** (`.claude/agents/`: Sonnet, medium effort), never the main agent: issues, pull requests,
+  comments, checks. If that agent type isn't available, use a general one with `model: sonnet`, `effort: medium`. The main agent still
+  writes: creating issues, comments and pull requests.
+- **Between issues, look for new ones.** Before starting an issue and after opening its pull request, have `github-check` list open issues
+  Claude didn't create since the last check, and tell the owner about any before moving on. Label every issue Claude opens `by: claude`:
+  it's one shared account, so that label is the only way to tell.
 - **Issues are closed by their pull request.** Work on a branch, open a PR into `main`, and put
   `Closes #12` in the PR description (one `Closes` per issue). Merging closes the issue; don't
   close finished work by hand. If a PR only does part of an issue, write `Part of #12` instead.
@@ -82,6 +88,8 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
   pdfplumber...). Add new ones to `requirements.txt`.
 - **Format and check after every change:** `ruff format .` then `ruff check .` (settings in
   `ruff.toml`). Both must pass before handing code over or committing.
+- **Read small.** Use the `context` tools before reading a file: `changes()`, `outline(path)`, `show(path, name)`, `find(text)`. Open a whole file
+  only when most of it matters. When asking Codex something, name the spot (`contracts.py`, `match`) instead of pasting code.
 - **Explain the why, in small steps.** Every change should leave the code and the docs easier
   to understand, not just working.
 - **Test on real data before handing over.** Check numbers against official totals when
@@ -139,6 +147,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow, season Four Factors, luck. |
 | `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
 | `app.py` | Streamlit dashboard "NBA Lab": every page, grouped sidebar menu. What's on each page: `.claude/rules/app.md`. |
+| `context_mcp.py` | Developer tool: an MCP server that gives Claude and Codex one function, page or diff at a time. Read-only, and only files git tracks. Setup is in the file. |
 | `codex_review.py` | Developer tool: asks Codex (free ChatGPT plan) to review a change. It only sees a locked copy without `.env` or `data/`. Chats stay in `data/codex/`. |
 | `ui.py` | The look: HTML cards and rows, table colors for the dark theme, plain column names. No data loading, no Streamlit. |
 | `court.py` | Court drawing for notebooks (matplotlib). |

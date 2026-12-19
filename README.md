@@ -65,6 +65,7 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 | `update.py` | **The collector.** Pulls games, shots, play-by-play, Synergy play types and who-guarded-whom matchups for all 30 teams into `data/nba.db`. Safe to run anytime: it only adds what's new. `--season 2025-26` backfills a past season. |
 | `db.py` | Reads from the database one team / season / player at a time, so the app stays fast as the data grows. |
 | `app.py` | **The dashboard.** NBA Lab, run with `streamlit run app.py`. |
+| `context_mcp.py` | For developing: lets AI tools read one part of the code at a time, which is cheaper. |
 | `codex_review.py` | For developing: gets a second opinion on a change from OpenAI's Codex. |
 | `ui.py` | The look: cards, rows, table colors, column names. |
 | `desktop.py` | Opens NBA Lab in its own window, no browser or terminal. |
