@@ -43,7 +43,7 @@ status really changes, not for every task.
 |---|---|---|---|---|
 | Research | Answer one basketball question at a time | Corner three case studies | Home/road, good vs. bad teams, back-to-backs | `type: research` |
 | Data | Collect and store every team, player and game | Collector, play-by-play, shots, lineups, box scores, daily runs | Faster loads | `area: data` |
-| App | Make it all easy to see and use | Every page, dark theme, Home / Props / Overview from the mockups, exports | Mobile, headline-first pages | `area: app` |
+| App | Make it all easy to see and use | Every page, dark theme, Home / Props / Overview from the mockups, exports | Headline-first pages | `area: app` |
 | Scouting | Prepare for an opponent | Scouting report, lineups, schemes | Opponent lineups, play types by player | `area: scouting` |
 | Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading | Tune from live results, better inputs | `area: predictions` |
 | Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading | First honest read vs. the market | `area: props` |
@@ -124,12 +124,12 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `projections.py` | Player prop projections (PTS/REB/AST/3PM): minutes x rate x opponent x pace x home, over/under chances from the real shape of past misses, walk-forward backtest, grading vs. sportsbook lines. `python projections.py` prints the track record. |
 | `injuries.py` | Reads the NBA's official injury report PDF (pdfplumber). `python injuries.py` prints the newest one. |
 | `odds.py` | Sportsbook lines from The Odds API (free key in `.env`, never committed). Credit-budgeted. |
-| `availability.py` | Who's missing: past absences of regulars + the injury report, valued by Game Score above replacement. Feeds predictions and props. |
+| `availability.py` | Who's missing: past absences of regulars + the injury report, valued by Game Score above replacement. Feeds predictions and props. `games_missed()` = a team's record with and without each player. |
 | `season.py` | Season outlook: simulates the rest of the schedule 10,000x → projected records, playoff and play-in odds. `python season.py` prints it. |
 | `predict.py` | Pregame predictions: win chance (logistic) + projected margin (linear), with common-sense priors; walk-forward backtest. `python predict.py` prints the track record. |
-| `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow. |
+| `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow, season Four Factors, luck. |
 | `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
-| `app.py` | Streamlit dashboard "NBA Lab", soft dark theme with a grouped sidebar menu (Today: Home, Games & picks, Props, Playoff race / My team / Players (+Fantasy) / Learn: Track record, Glossary; only the open page runs): Home (results, standings, leaders, upcoming games), Predictions (track record, upcoming picks with who's out, projected scores, why, season outlook), Props (player projections, model vs. lines, check a line, injury report),  Season (+comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game), Player (+card, game log), Compare, Glossary. |
+| `app.py` | Streamlit dashboard "NBA Lab", soft dark theme with a grouped sidebar menu (League: Home, Games & picks, Props, Playoff race, Fantasy / Teams / Players / Learn: Track record, Glossary; only the open page runs; team pages have their own team picker): Home (game of the night, results, standings, leaders, upcoming games), Predictions (track record, upcoming picks with who's out, projected scores, why, season outlook), Props (player projections, model vs. lines, check a line, injury report),  Overview (+Four Factors, luck, comebacks/collapses), Game (+win probability, recap, box score), Shot Chart, Lineups, Schemes, Scouting (+download), Defense, Roster (+per game, games missed), Player (+card, game log), Compare, Glossary. |
 | `ui.py` | The look: HTML cards and rows, table colors for the dark theme, plain column names. No data loading, no Streamlit. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `ruff.toml` | Formatter + linter settings (`ruff format .`, `ruff check .`). |
@@ -164,8 +164,8 @@ servers, so collection runs from a home or work machine, never a cloud host.
   came out garbled; 163/163 rows on a real report). Lines and projections now collect
   every `update.py` run; read the market scoreboard after a few weeks.
 - **Visual overhaul done (phase 1 2026-12-18, phases 2-4 2026-12-19):** dark theme, sidebar, Home, Props rows, Overview cards, tables.
-- **Next up (in order; details in the `priority: next` issues):** phone (phone-friendly layouts, then a private
-  way to reach the app) → AI question box → more "beyond the game" data (games missed, awards, salaries, draft,
+- **Next up (in order; details in the `priority: next` issues):** a private way to reach the app from a phone
+  (the layouts are done) → AI question box → more "beyond the game" data (awards, salaries, draft,
   transactions) → speed → video tracking. The homelab (Windows) happens whenever there's time for hands-on setup.
   Win probability v2 (possession, timeouts) when there's a reason.
 
@@ -196,7 +196,10 @@ track record (props: vs. the market too).
 - NBA.com lists games while they're in progress (WL empty, partial stats). `update.py` skips them and `repair_unfinished()` cleans any that slipped in; every read filters `WL IS NOT NULL`. Keep it that way.
 - Two programs writing `nba.db` at once can lock or damage it. `update.main()` takes `data/update.lock` and returns False if another run has it: never write around it.
 - `update.py` steps swallow errors and print FAILED: `daily.py` looks for that in the log.
-- The sidebar search sets `team_pick` / `pp_player` in session state, so those boxes must not get an `index=` too.
+- **League pages never depend on a chosen team.** Team data (`T`, `games`, `shots`, `ACCENT`...) only exists on `TEAM_PAGES`. A league page that needs to narrow down uses `team_filter()`.
+- Streamlit forgets a box when its page closes. The chosen team and player live in `st.session_state.team` / `.player`; `team_picker()` copies them into the box. Set those, not the box's own key, and don't give the boxes an `index=`.
+- `PHONE` (from the browser's user agent) handles what CSS can't: chart heights, column order. Test phone layouts with a real phone user agent, not just a narrow window.
+- On a phone the open menu covers the page: the script after the sidebar closes it on every page change.
 - In `desktop.py`, wait for `window.events.shown` before touching `window.native`.
 - Odds API credits are limited (500/month free). Never add a call without checking `odds.daily_budget`; lines skip if pulled <3 hours ago.
 - Secrets (the Odds API key) live in `.env`, which `.gitignore` covers. Never paste a key into code or docs.

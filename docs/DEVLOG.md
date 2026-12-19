@@ -5,6 +5,35 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: League pages, team pages, and phones
+
+**Why:** the sidebar had a team picker right under a team search, and the picked team leaked into pages about the
+whole league (a "Boston Celtics" banner on Props).
+
+**Changed**
+- The menu is now **League / Teams / Players / Learn**. The team picker and the clutch switch sit on the team pages.
+  The app remembers the team while you move around, and a link to a team page opens on that team.
+- **Home is about the league:** it leads with the game of the night (two good teams, close to even).
+- Games & picks and Fantasy can be narrowed to one team. Playoff race has its own picker for the charts.
+- League pages no longer load a team's play-by-play.
+
+**Phones (#6):** stat boxes sit two across, charts use the full width, courts have no empty space around them,
+swiping over a chart scrolls the page, and the menu closes after a tap.
+
+**New**
+- **Overview:** season Four Factors with ranks on both ends, and a luck check (#5).
+- **Roster:** games missed, and the team's record and margin with and without each player (#34). It can't see someone who's
+  been out since opening night.
+
+**What the luck test said:** over 60 half-seasons, luck in the first half had nothing to do with luck in the second
+(correlation 0.02). But expected record didn't predict the second half better than plain record (0.74 vs. 0.76), so the
+app doesn't claim it does.
+
+**What bit me:** the script that closes the phone menu looked for a marker Streamlit doesn't have. A test that
+tapped through the menu on a phone-sized screen caught it.
+
+---
+
 ## 2026-12-19: Desktop window, daily updates, search, fantasy
 
 **Decided:** the homelab box will run Windows, and the Mac doesn't need to share its database. Until the box is

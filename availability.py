@@ -16,6 +16,7 @@ How much a player matters = his Game Score (one-number box score summary, John H
 formula) above what a replacement-level player would give in the same minutes.
 """
 
+import numpy as np
 import pandas as pd
 
 WINDOW = 10  # team games to look back for "regulars"
@@ -120,6 +121,39 @@ def past_absences(player_games, team_games):
     out["PLAYER_NAME"] = out["PLAYER_ID"].map(names)
     out["WEIGHT"] = 1.0
     return out
+
+
+def games_missed(player_games, team_games, team, min_minutes=15, min_games=5):
+    """
+    For one team and season: each rotation player's missed games, and how the team did with and
+    without him. Counts from his first game with the team; if he's since played for someone
+    else, only up to his last one. Why he missed isn't in the box score (injury, rest, coach).
+    """
+    tg = team_games[team_games["TEAM_ABBREVIATION"] == team].sort_values(["GAME_DATE", "GAME_ID"])
+    order = {gid: i for i, gid in enumerate(tg["GAME_ID"])}
+    won, margin = (tg["WL"] == "W").to_numpy(), tg["PLUS_MINUS"].astype(float).to_numpy()
+    last_team = player_games.sort_values("GAME_DATE").groupby("PLAYER_ID")["TEAM_ABBREVIATION"].last()
+    mine = player_games[(player_games["TEAM_ABBREVIATION"] == team) & player_games["GAME_ID"].isin(order)]
+    mine = mine[mine["MIN"].astype(float) > 0]
+    rows = []
+    for pid, p in mine.groupby("PLAYER_ID"):
+        if len(p) < min_games or p["MIN"].astype(float).mean() < min_minutes:
+            continue
+        there = np.zeros(len(tg), dtype=bool)
+        there[p["GAME_ID"].map(order)] = True
+        span = np.flatnonzero(there)
+        end = len(tg) if last_team[pid] == team else span[-1] + 1
+        out = ~there
+        out[: span[0]] = out[end:] = False
+        row = {"PLAYER_ID": pid, "PLAYER_NAME": p["PLAYER_NAME"].iloc[-1], "MIN": p["MIN"].astype(float).mean()}
+        row |= {"PLAYED": int(there.sum()), "MISSED": int(out.sum())}
+        for tag, mask in [("WITH", there), ("WITHOUT", out)]:
+            row[f"W_{tag}"], row[f"L_{tag}"] = int(won[mask].sum()), int((~won[mask]).sum())
+            row[f"MARGIN_{tag}"] = margin[mask].mean() if mask.any() else np.nan
+        row["OUT_NOW"] = bool(end == len(tg) and not there[-1])
+        rows.append(row)
+    out = pd.DataFrame(rows)
+    return out.sort_values(["MISSED", "MIN"], ascending=False, ignore_index=True) if len(out) else out
 
 
 def upcoming_absences(player_games, team_games, injuries):

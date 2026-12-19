@@ -18,8 +18,8 @@ salaries, the draft, fantasy, injuries and more.
 ## What you can do with it
 
 Run `streamlit run app.py` and you get **NBA Lab**: a calm dark dashboard with a
-menu in the sidebar (Today, My team, Players, Learn). Pick any **team** and any
-**season** at the top of the sidebar, and every page follows, tinted in that team's color:
+menu in the sidebar (League, Teams, Players, Learn). League pages cover everyone. Team pages have
+a **team picker** at the top and take on that team's color. The **season** is in the sidebar:
 
 | Tab | What it shows |
 |---|---|
@@ -28,7 +28,7 @@ menu in the sidebar (Today, My team, Players, Learn). Pick any **team** and any
 | 🏆 Playoff race | Projected records and playoff, play-in and 1-seed odds for every team, from 10,000 simulated seasons |
 | ✅ Track record | Where the app grades itself: game picks and props, tested on past games and live, with plain-English explanations |
 | 🎲 Props | Projected points, rebounds, assists and threes for upcoming games, adjusted for injuries, opponent and pace. Check any line (chance of the over, hit rates), compare to sportsbook lines, read the official injury report. Analysis, not betting advice |
-| 📊 Season | Record, home/road, offensive/defensive/net rating, every game's margin with a trend line |
+| 📊 Overview | Record, home/road, offensive/defensive/net rating, the Four Factors with league ranks, a luck check, form, who drives it |
 | 🏀 Game | Any game's **win probability** or lead over all 48 minutes, an auto-written **recap** (scorers, biggest run, comebacks, stat of the night), the **box score**, both teams' shot charts, lineup +/- |
 | 🎯 Shot Chart | Every shot, filterable by player, quarter, 2s/3s, home/road, dates. Hover for details. Zone breakdown vs. the league |
 | 👥 Lineups | Net rating for every five-man group, plus an on/off explorer (who's on, who's off, what happens) |
@@ -36,15 +36,16 @@ menu in the sidebar (Today, My team, Players, Learn). Pick any **team** and any
 | 📋 Scouting | Pick an opponent: ratings and NBA ranks, keys to the game, biggest danger, how they shoot. **Downloadable report** |
 | 🛡️ Defense | Every shot opponents took against the team, zone by zone vs. the league |
 | 🏆 Fantasy | Rankings in any scoring format (or your league's own), 9-category values, players on the rise, and who plays most over the next 7 days |
-| 🧑 Roster | Per-game numbers and shooting profiles for everyone on the team |
+| 🧑 Roster | Per-game numbers and shooting profiles for everyone on the team, plus games missed and how the team did without each player |
 | 🔎 Player | A page for any player in the league: per-game averages, game log, shot chart, zones vs. league, percentile, trends, play types, who guards him / who he guards, on/off, season-by-season history |
 | ⚔️ Compare | Any two players in the league side by side |
 | 📖 Glossary | Plain-English definitions of every stat in the app |
 
-**Search** at the top of the sidebar jumps to any player or team. There's also a **clutch switch** in the sidebar (last 5 minutes, within 5 points)
-and a **Pull latest games** button to refresh the data without leaving the app.
+**Search** at the top of the sidebar jumps to any player or team. Shots, Lineups and Roster have a **clutch switch** (last 5 minutes, within 5 points).
+There's also a **Pull latest games** button to refresh the data without leaving the app.
+Every page also fits a phone screen.
 
-**Sharing:** every chart has a camera icon that downloads a branded, high-res PNG.
+**Sharing:** on a computer, every chart has a camera icon that downloads a branded, high-res PNG.
 Player pages have a one-image **player card**, the Scouting tab exports a full report
 (HTML, works offline, print to PDF from the browser), and game recaps export as text.
 
