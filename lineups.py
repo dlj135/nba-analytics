@@ -44,11 +44,41 @@ class _Names(dict):
         return super().__getitem__(_plain(name))
 
 
-def _name_to_id(pbp, team_id):
-    """Last name (as NBA.com writes it) -> player ID, from every play we have."""
+def _team_names(pbp, team_id):
+    """
+    How to read and write this team's names: (last name -> ID, game -> {name: ID}, ID -> name to show).
+
+    Plays give last names only, unless two teammates in that game share one. Then it's "J. Williams", or
+    "Jal. Williams" if the initials match too. Which one it is changes from game to game, so for shared names
+    we learn it per game, from the plays where NBA.com also gives the player's ID.
+    """
     rows = pbp[(pbp["teamId"] == team_id) & (pbp["personId"] > 0)]
-    rows = rows.drop_duplicates("personId")
-    return _Names({_plain(n): pid for n, pid in zip(rows["playerName"], rows["personId"])})
+    people = rows.drop_duplicates("personId")
+    last = people["playerName"].map(_plain)
+    names = _Names(zip(last, people["personId"]))
+    show = dict(zip(people["personId"], last))
+
+    twice = people[last.duplicated(keep=False)]
+    mine = rows[rows["personId"].isin(twice["personId"]) & (rows["actionType"] != "Jump Ball")]
+    seen = []
+    for game_id, pid, name, text in mine[["gameId", "personId", "playerName", "description"]].itertuples(index=False):
+        text = _plain(text or "").split(" FOR ")[-1]  # in a sub, the ID is the player going out
+        m = re.search(r"((?:[A-Z][\w'-]*\. )?" + re.escape(_plain(name)) + r")(?![\w-])", text)
+        if m:
+            seen.append((game_id, m.group(1), pid))
+    by_game = {}
+    if seen:
+        seen = pd.DataFrame(seen, columns=["game", "name", "pid"])
+        for (game_id, name), pid in seen.groupby(["game", "name"])["pid"].agg(lambda s: s.mode()[0]).items():
+            by_game.setdefault(game_id, _Names(names))[name] = pid
+        # show the shortest name nobody else on the team has been called
+        own = seen.groupby("name")["pid"].nunique()
+        own = seen[seen["name"].map(own).eq(1) & seen["name"].str.contains(". ", regex=False)]
+        show.update(own.groupby("pid")["name"].agg(lambda s: s.mode()[0]).to_dict())
+    for pid, initial in zip(twice["personId"], twice["playerNameI"]):
+        if "." not in show[pid]:
+            show[pid] = _plain(initial)
+    return names, by_game, show
 
 
 def _players_in_play(play, team_id, names):
@@ -91,8 +121,7 @@ def build_lineups(pbp, team_id):
     Columns: gameId, actionId, period, LINEUP_IDS (tuple, sorted),
              LINEUP (names joined with " / "), complete (True if 5 players)
     """
-    names = _name_to_id(pbp, team_id)
-    id_to_name = {v: k for k, v in dict.items(names)}
+    last_names, by_game, id_to_name = _team_names(pbp, team_id)
 
     out = []
     # only the columns we read, as plain tuples: iterrows() builds a whole table row per play and is far slower
@@ -100,6 +129,7 @@ def build_lineups(pbp, team_id):
     plays_in_order = pbp[cols].sort_values(["gameId", "period", "actionId"])  # actionId = order of plays
     for (game_id, period), group in plays_in_order.groupby(["gameId", "period"]):
         plays = list(group.itertuples(index=False))
+        names = by_game.get(game_id, last_names)
         on_court = set(_period_starters(plays, team_id, names))
         five = None  # worked out again only after a sub
         for play in plays:

@@ -5,6 +5,26 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: lineups no longer mix up teammates with the same last name
+
+**The bug:** lineups looked players up by last name. With three Williamses in Oklahoma City, subs went to the wrong one, and lineups came
+out with a number for a name, or with four or six players. The Lineups page, on/off numbers and recaps all had it.
+
+**Why it was tricky:** NBA.com writes "Williams", "J. Williams" or "Jal. Williams" depending on who else is in that game. So the names are
+now learned game by game, from the plays that also give the player's ID.
+
+**Checked against official minutes,** every player in every game:
+
+| Season | Plays without exactly five players | Player-games off by 3+ minutes |
+|---|---|---|
+| 2024-25 | 73,289 to 8,989 | 1,265 to 108 |
+| 2025-26 | 48,141 to 3,310 | 833 to 54 |
+| 2026-27 | 5,790 to 1,224 | 94 to 26 |
+
+What's left is mostly the known blind spot: a player who does nothing for a whole quarter.
+
+---
+
 ## 2026-12-19: scouting report: lineups and what each player does
 
 **Built:** the scouting report shows the opponent's most used lineups and the three plays each main player finishes most. The downloadable
