@@ -5,6 +5,15 @@ Newest at the top.
 
 ---
 
+## 2026-12-18: Props open on your team's game
+
+The sidebar team now drives Props: it opens on that team's next game (their players plus the
+opponent's), with "All games" one click away for the whole slate. No game in the next couple
+of days: shows every game and says why. The model-vs-books table and the injury report follow
+the game you pick. Games & picks pins your team's game to the top of the table.
+
+---
+
 ## 2026-12-18: Games & picks in plain words; app goal on the roadmap
 
 **Feedback:** "61% picked the winner?" was confusing at the top of the page.

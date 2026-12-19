@@ -1031,6 +1031,9 @@ if PAGE == "pred":
             }
 
         st.markdown("#### Upcoming games")
+        # the selected team's game goes first, then the rest of the league
+        view_ = view_.assign(_mine=(view_["HOME_TEAM"] == team) | (view_["AWAY_TEAM"] == team))
+        view_ = view_.sort_values(["_mine", "DATE"], ascending=[False, True], kind="stable")
         tbl = pd.DataFrame([row_(r) for _, r in view_.iterrows()])
         st.dataframe(
             tbl.style.format({"Win chance": "{:.0%}"}).background_gradient(
@@ -1412,11 +1415,18 @@ if PAGE == "props":
         if len(games_) == 0 or len(up_) == 0:
             st.info("No upcoming games found. Run `python update.py` to pull the latest schedule.")
         else:
-            labels_ = {"All upcoming games": None}
-            for g in games_.itertuples():
+            # open on the selected team's game (their players + tonight's opponent); whole slate one click away
+            mine_ = (games_["HOME_TEAM"] == team) | (games_["AWAY_TEAM"] == team)
+            labels_ = {}
+            for g in games_[mine_].itertuples():
+                labels_[f"{g.DATE:%a %b %d}: {g.AWAY_TEAM} @ {g.HOME_TEAM} (your team)"] = g.GAME_ID
+            labels_["All games"] = None
+            for g in games_[~mine_].itertuples():
                 labels_[f"{g.DATE:%a %b %d}: {g.AWAY_TEAM} @ {g.HOME_TEAM}"] = g.GAME_ID
+            if not mine_.any():
+                st.caption(f"{team_name} don't play in the next couple of days, so here's every game.")
             c1, c2, c3 = st.columns([2, 1, 1])
-            gpick = c1.selectbox("Game", list(labels_), key="props_game")
+            gpick = c1.selectbox("Game", list(labels_), key=f"props_game_{team}")
             stat_ = c2.selectbox("Stat", list(STAT_LABEL), format_func=STAT_LABEL.get, key="props_stat")
             min_min = c3.slider("Min. projected minutes", 8, 30, 18, key="props_min")
             view = up_ if labels_[gpick] is None else up_[up_["GAME_ID"] == labels_[gpick]]
@@ -1458,6 +1468,8 @@ if PAGE == "props":
 
             # ---- model vs. the market ----
             cmp_ = PR["compare"]
+            if len(cmp_) and labels_[gpick] is not None:
+                cmp_ = cmp_[cmp_["GAME_ID"] == labels_[gpick]]
             st.markdown("#### Model vs. sportsbook lines")
             if len(PR["lines"]) == 0:
                 st.info(
@@ -1579,7 +1591,13 @@ if PAGE == "props":
         else:
             show_inj = inj_[inj_["status"] != "Available"]
             teams_up = set(games_["HOME_TEAM"]) | set(games_["AWAY_TEAM"]) if len(games_) else set()
-            only = st.toggle("Only teams playing next", value=bool(teams_up), key="inj_only")
+            label_inj = "Only teams playing next"
+            picked_game = labels_.get(gpick) if len(games_) and len(up_) else None
+            if picked_game is not None:  # one game picked above: just those two teams
+                g_ = games_[games_["GAME_ID"] == picked_game].iloc[0]
+                teams_up = {g_["HOME_TEAM"], g_["AWAY_TEAM"]}
+                label_inj = f"Only {g_['AWAY_TEAM']} and {g_['HOME_TEAM']}"
+            only = st.toggle(label_inj, value=bool(teams_up), key="inj_only")
             if only and teams_up:
                 show_inj = show_inj[show_inj["team"].isin(teams_up)]
             st.caption(f"Official NBA report from {pd.to_datetime(inj_['report_time'].iloc[0]):%b %d, %I:%M %p} ET.")
