@@ -5,6 +5,18 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: league ranks on more numbers
+
+**Built:** player pages show where each per-game and shooting number ranks in the league, and Defense shows where the team ranks at
+limiting opponents' shooting. This replaces the single eFG% percentile on player pages.
+
+**Who gets ranked:** players in 70% of their team's games, the NBA's own rule. My first cutoff (half the games) put two players in the
+top 10 that NBA.com leaves out. Shooting ranks also need 5 shots a game, or 2 threes a game for 3P%.
+
+**Check:** scoring ranks match NBA.com's leaders for every player in all three seasons (737 of 737). Defense numbers match the shot log.
+
+---
+
 ## 2026-12-19: faster pages
 
 **Fixed:** every page opens two to four times faster after a fresh start or an update. Same numbers. (Going back to a page was already quick.)

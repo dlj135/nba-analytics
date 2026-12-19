@@ -200,6 +200,39 @@ def season_factors(all_games):
     return factors("", "OPP_"), factors("OPP_", "")
 
 
+def player_ranks(player_games):
+    """
+    Where every player ranks in the league, 1 = highest. One row per player who qualifies, empty
+    where he hasn't shot enough.
+
+    To be ranked he has to have played 70% of his team's games, the NBA's own rule. Shooting numbers also need
+    5 shots a game (2 threes a game for 3P%), so two lucky makes can't lead the league.
+    """
+    cols = ["MIN", "PTS", "REB", "AST", "STL", "BLK", "FGM", "FGA", "FG3M", "FG3A", "FTA"]
+    tot = player_games.groupby("PLAYER_ID")[cols].sum().astype(float)
+    games = player_games.groupby("PLAYER_ID")["GAME_ID"].nunique()
+    team = player_games.sort_values("GAME_DATE").groupby("PLAYER_ID")["TEAM_ID"].last()
+    team_games = team.map(player_games.groupby("TEAM_ID")["GAME_ID"].nunique())
+    shoots, shoots3 = tot["FGA"] / games >= 5, tot["FG3A"] / games >= 2
+    values = pd.DataFrame({c: tot[c] / games for c in ["MIN", "PTS", "REB", "AST"]})
+    values["STOCKS"] = (tot["STL"] + tot["BLK"]) / games
+    values["TS"] = (tot["PTS"] / (2 * (tot["FGA"] + 0.44 * tot["FTA"]))).where(shoots)
+    values["FG"] = (tot["FGM"] / tot["FGA"]).where(shoots)
+    values["EFG"] = ((tot["FGM"] + 0.5 * tot["FG3M"]) / tot["FGA"]).where(shoots)
+    values["FG3"] = (tot["FG3M"] / tot["FG3A"]).where(shoots3)
+    return values[games >= 0.7 * team_games].rank(ascending=False, method="min")
+
+
+def shot_defense(all_games):
+    """How opponents shoot against each team: FG% and points per shot, on all shots, 2s and 3s."""
+    t = _with_opponent(all_games, ["FGM", "FGA", "FG3M", "FG3A"])
+    t = t.groupby("TEAM_ABBREVIATION")[["OPP_FGM", "OPP_FGA", "OPP_FG3M", "OPP_FG3A"]].sum().astype(float)
+    two, two_a = t["OPP_FGM"] - t["OPP_FG3M"], t["OPP_FGA"] - t["OPP_FG3A"]
+    fg = {"All": t["OPP_FGM"] / t["OPP_FGA"], "2s": two / two_a, "3s": t["OPP_FG3M"] / t["OPP_FG3A"]}
+    pps = {"All": (2 * two + 3 * t["OPP_FG3M"]) / t["OPP_FGA"], "2s": 2 * fg["2s"], "3s": 3 * fg["3s"]}
+    return pd.DataFrame(fg), pd.DataFrame(pps)
+
+
 def luck(all_games):
     """
     Record vs. the record their points say they should have. Columns: W, L, XW (expected wins),
