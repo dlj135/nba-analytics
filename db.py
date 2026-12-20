@@ -251,6 +251,16 @@ def draft():
     """)
 
 
+def careers():
+    """Career totals for everyone who ever played (regular season), with first and last season."""
+    if not has_table("career_totals"):
+        return pd.DataFrame()
+    return read("""
+        SELECT c.*, CAST(p.FROM_YEAR AS INTEGER) AS FROM_YEAR, CAST(p.TO_YEAR AS INTEGER) AS TO_YEAR
+        FROM career_totals c LEFT JOIN players p ON p.PERSON_ID = c.PLAYER_ID
+    """)
+
+
 def season_totals():
     """Every player's totals for every season since 1996-97."""
     return read("SELECT * FROM season_totals") if has_table("season_totals") else pd.DataFrame()
