@@ -134,6 +134,26 @@ Possessions, Drives) so each row is one game. Counts only: rates and shares can 
 tracking, or a week has passed (DEN @ IND, 2026-11-07, has none). **Keep:** this season and last; older games are only
 kept as summaries (owner's decision).
 
+### `game_matchups`: who guarded whom, one row per scorer and defender per game
+From the NBA's arena cameras via NBA.com (`boxscorematchupsv3`, one request per game, read raw: see `update.fetch_game_matchups`).
+Unlike `matchups` (season totals), each row is one game, so backtests can use only earlier games.
+
+| Column | Meaning |
+|---|---|
+| `GAME_ID`, `GAME_DATE` | Which game |
+| `OFF_PLAYER_ID`, `OFF_TEAM_ID` | The scorer (offense) |
+| `DEF_PLAYER_ID`, `DEF_TEAM_ID` | The player guarding him |
+| `matchupMinutesSort` | **Seconds** the defender guarded him |
+| `partialPossessions` | Possessions he guarded him ("partial": switches split one possession) |
+| `playerPoints`, `teamPoints` | Points the scorer made against him, and his team's points in that time |
+| `matchupFieldGoalsMade`/`Attempted`, `matchupThreePointersMade`/`Attempted`, `matchupFreeThrowsMade`/`Attempted`, `shootingFouls` | The scorer's shooting against him, and fouls drawn |
+| `matchupAssists`, `matchupPotentialAssists`, `matchupTurnovers`, `matchupBlocks` | What else happened in the matchup |
+| `helpBlocks`, `helpFieldGoalsMade`/`Attempted` | When this defender came over to help on someone else |
+| `switchesOn` | Times the defense switched onto him |
+
+**Unique key:** `GAME_ID` + `OFF_PLAYER_ID` + `DEF_PLAYER_ID`. **Updates:** new games added (not with `--skip-pbp`); a game
+NBA.com hasn't published yet (usually last night's) is tried again next run. **Keep:** this season and last.
+
 ### `schedule`: the season schedule (snapshot)
 Every game, played and upcoming. Replaced each run.
 

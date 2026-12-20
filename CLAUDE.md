@@ -42,7 +42,7 @@ status really changes, not for every task.
 | Area | What it's for | Built so far | Where it's headed | Issues |
 |---|---|---|---|---|
 | Research | Answer one basketball question at a time | Corner three case studies, threes at home and on the road, good vs. bad teams, back-to-backs, the starters' right corner, lost leads | New questions as they come up | `type: research` |
-| Data | Collect and store every team, player and game | Collector, play-by-play, shots, lineups, box scores, camera-tracking stats (passes, touches, drives), daily runs, fast loads | More history | `area: data` |
+| Data | Collect and store every team, player and game | Collector, play-by-play, shots, lineups, box scores, camera-tracking stats (passes, touches, drives), who guarded whom each game, daily runs, fast loads | More history | `area: data` |
 | App | Make it all easy to see and use | Every page, dark theme, Home / Props / Overview from the mockups, exports | Headline-first pages | `area: app` |
 | Scouting | Prepare for an opponent | Scouting report, lineups, schemes | Opponent lineups, play types by player | `area: scouting` |
 | Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading | Tune from live results, better inputs | `area: predictions` |

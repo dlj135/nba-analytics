@@ -5,6 +5,25 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Who guarded whom, every game
+
+**Added:** a `game_matchups` table: for every game, each scorer against each player who guarded him, for how many possessions,
+and what he did (points, shots, assists, turnovers, fouls drawn, switches). From the NBA's arena cameras. The old `matchups` table
+only had season totals; this one is per game, so the matchup model (#113) can use only games before the one it predicts, and the app
+can answer "how did X do against Y last time".
+
+**Direction (owner):** video stays behind the scenes. Its job is better models and data, mostly this season and team vs. team / player
+vs. player. Until there's footage, the NBA's own camera data (this table and `tracking`) is that data.
+
+**Checked:** matchup points line up with box score points (correlation 0.995 this season, 0.996 last), and 98% of all points are
+charged to a defender (the rest: points no one was guarding). Last season 1,230 of 1,230 games; this season 396 of 414, the rest are
+Dec 18-19 (not published yet) plus two games NBA.com may never publish.
+
+**What bit me:** `nba_api`'s parser for this endpoint crashes on games that aren't published yet, and its offense / defense labels
+contradict its own data. Read the raw reply instead, and settled which side is the offense against the box score.
+
+---
+
 ## 2026-12-20: Tracking stats (passes, touches, drives)
 
 **Added:** a `tracking` table with the NBA's own camera-tracking numbers for every player in every game: passes made and caught,
