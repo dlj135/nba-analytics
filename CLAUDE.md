@@ -148,6 +148,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `availability.py` | Who's missing: past absences of regulars + the injury report, valued by Game Score above replacement. Feeds predictions and props. `games_missed()` = a team's record with and without each player. |
 | `season.py` | Season outlook: simulates the rest of the schedule 10,000x → projected records, playoff and play-in odds with the real tiebreakers, draft lottery odds. `python season.py` prints it. |
 | `predict.py` | Pregame predictions: win chance (logistic) + projected margin (linear), with common-sense priors; walk-forward backtest. `python predict.py` prints the track record. |
+| `matchup.py` | The matchup model (#113): each team's tracking profile going into every game (drives, near-assists, paint touches, passes; what its defense allows) and team-vs-team style edges. `python matchup.py` tests them against the game picks. |
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow, season Four Factors, luck. |
 | `winprob.py` | Win probability model (logistic regression on every play: score, clock, who has the ball, home court, strength). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
 | `app.py` | Streamlit dashboard "NBA Lab": every page, grouped sidebar menu. What's on each page: `.claude/rules/app.md`. |

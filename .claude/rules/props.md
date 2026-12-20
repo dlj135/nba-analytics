@@ -20,6 +20,12 @@ paths:
 
 ## How the models were built and tested
 
+- **Tracking style edges don't help pick winners (2026-12-20, `matchup.py`):** drives, near-assists, the pass before the
+  assist, paint touches, passes and points per drive, as home-vs-away edges, on 1,397 games: none beat the current picks
+  (all |t| < 1; all together 67.4% vs. 67.9%). They do lean toward the winner, but they mostly describe good teams (r ~0.5
+  with the season-strength gap), which point margins already capture. Not in the picks. Try them for props and for
+  "why" text instead.
+
 - **Learning from itself (2026-12-18):** every `update.py` run freezes game picks (`predictions_log`),
   props projections and the season outlook; the Predictions tab grades live picks. Fine-tuning waits
   for ~200+ graded games. Odds credits tracked in `api_usage` (sidebar).

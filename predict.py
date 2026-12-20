@@ -131,11 +131,11 @@ MARGIN_PRIOR = {
 }  # points
 
 
-def fit_win(df, prior_weight=40.0):
-    """Logistic regression (Newton's method, like winprob.py), pulled toward WIN_PRIOR."""
-    X = df[FEATURES].to_numpy(float)
+def fit_win(df, prior_weight=40.0, features=FEATURES):
+    """Logistic regression (Newton's method, like winprob.py), pulled toward WIN_PRIOR (0 for an input it doesn't list)."""
+    X = df[features].to_numpy(float)
     y = df["HOME_WON"].to_numpy(float)
-    w0 = np.array([WIN_PRIOR[f] for f in FEATURES])
+    w0 = np.array([WIN_PRIOR.get(f, 0.0) for f in features])
     w = w0.copy()
     for _ in range(30):
         p = 1 / (1 + np.exp(-(X @ w)))
@@ -145,25 +145,24 @@ def fit_win(df, prior_weight=40.0):
         w -= step
         if np.abs(step).max() < 1e-8:
             break
-    return dict(zip(FEATURES, w.tolist()))
+    return dict(zip(features, w.tolist()))
 
 
-def fit_margin(df, prior_weight=400.0):
-    """Linear regression for the point margin, pulled toward MARGIN_PRIOR."""
-    X = df[FEATURES].to_numpy(float)
+def fit_margin(df, prior_weight=400.0, features=FEATURES):
+    """Linear regression for the point margin, pulled toward MARGIN_PRIOR (0 for an input it doesn't list)."""
+    X = df[features].to_numpy(float)
     y = df["MARGIN"].to_numpy(float)
-    w0 = np.array([MARGIN_PRIOR[f] for f in FEATURES])
+    w0 = np.array([MARGIN_PRIOR.get(f, 0.0) for f in features])
     w = np.linalg.solve(X.T @ X + prior_weight * np.eye(X.shape[1]), X.T @ y + prior_weight * w0)
-    return dict(zip(FEATURES, w.tolist()))
+    return dict(zip(features, w.tolist()))
 
 
-def win_chance(df, coef):
-    X = df[FEATURES].to_numpy(float)
-    return 1 / (1 + np.exp(-(X @ np.array([coef[f] for f in FEATURES]))))
+def win_chance(df, coef):  # coef from fit_win: its keys are the inputs used
+    return 1 / (1 + np.exp(-(df[list(coef)].to_numpy(float) @ np.array(list(coef.values())))))
 
 
 def margin(df, coef):
-    return df[FEATURES].to_numpy(float) @ np.array([coef[f] for f in FEATURES])
+    return df[list(coef)].to_numpy(float) @ np.array(list(coef.values()))
 
 
 def explain(row, coef):
@@ -189,9 +188,14 @@ def train(team_games, missing=None):
 # ---------- track record ----------
 
 
-def backtest(team_games, min_train=150, missing=None):
-    """Walk forward a week at a time: train on everything before, predict the week."""
+def backtest(team_games, min_train=150, missing=None, extra=None, features=FEATURES):
+    """
+    Walk forward a week at a time: train on everything before, predict the week.
+    extra: more inputs to try (a table indexed by GAME_ID, built from earlier games only), used when `features` names them.
+    """
     rows = game_rows(team_games, missing)
+    if extra is not None:
+        rows = rows.join(extra).fillna({c: 0.0 for c in extra.columns})  # 0 = nothing known yet
     rows = rows[rows["MIN_GP"] >= 3]
     rows["WEEK"] = rows["DATE"].dt.to_period("W").dt.start_time
     out = []
@@ -199,7 +203,7 @@ def backtest(team_games, min_train=150, missing=None):
         past = rows[rows["DATE"] < week]
         if len(past) < min_train:
             continue
-        wc, mc = fit_win(past), fit_margin(past)
+        wc, mc = fit_win(past, features=features), fit_margin(past, features=features)
         wk = wk.copy()
         wk["P_HOME"] = win_chance(wk, wc)
         wk["PRED_MARGIN"] = margin(wk, mc)
