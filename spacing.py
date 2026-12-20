@@ -10,6 +10,7 @@ Half-court play only: frames where everyone seen is in the same half. The offens
 further from the hoop.
 """
 
+import json
 import sys
 
 import numpy as np
@@ -196,6 +197,8 @@ def main(step="", *names):
         f"Measured {np.mean([r['ours']['share of clip'] for r in report]):.0%} of a clip, by hand "
         f"{np.mean([r['by hand']['share of clip'] for r in report]):.0%}."
     )
+    # for the app's Video lab page, which only reads finished files (it has no video setup)
+    (OUT / "spacing.json").write_text(json.dumps(dict(zip(nba, report)), indent=1, default=lambda v: v.tolist()))
 
 
 if __name__ == "__main__":

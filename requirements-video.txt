@@ -7,5 +7,6 @@ rfdetr
 supervision
 trackers
 opencv-python
+av
 motmetrics
 scipy

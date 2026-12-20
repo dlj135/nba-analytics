@@ -8,6 +8,7 @@ Run it:   streamlit run app.py
 Stop it:  Ctrl+C in Terminal
 """
 
+import json
 import math
 import re
 import sys
@@ -67,6 +68,8 @@ from metrics import (
     season_factors,
     shot_defense,
 )
+from video import NBA_CLIPS
+from video import OUT as VIDEO_OUT
 
 for _name, _time in FILE_TIMES.items():  # remember which version of each file is loaded
     if _name in sys.modules:
@@ -1268,7 +1271,7 @@ PAGES = {
         ("roster", "Roster"),
     ],
     "Players": [("player", "Player pages"), ("compare", "Compare"), ("alltime", "All-time")],
-    "Learn": [("record", "Track record"), ("glossary", "Glossary")],
+    "Learn": [("record", "Track record"), ("video", "Video lab"), ("glossary", "Glossary")],
 }
 TEAM_PAGES = [k for k, _ in PAGES["Teams"]]  # the only pages with a team picker
 CLUTCH_PAGES = ["shots", "lineups", "roster"]
@@ -5212,3 +5215,89 @@ Not in the model yet: who has the ball, timeouts and fouls. Those matter most in
 
 Data: NBA.com stats via `nba_api`. Regular season only. Salaries: Basketball-Reference.
 """)
+
+# ---------- Video lab: what the video experiment found (reads finished files only, no video setup needed) ----------
+if PAGE == "video":
+    st.markdown("### Video lab")
+    st.caption(
+        "An experiment: finding players in real broadcast clips, putting them on a 2D court, and measuring spacing "
+        "and speed from those spots. Two NBA games so far, from a research dataset. Past clips only, not live, and "
+        "not yet reliable enough to draw conclusions from."
+    )
+    files_ = [VIDEO_OUT / "score.json", VIDEO_OUT / "spacing.json"]
+    if not all(f.exists() for f in files_):
+        st.info(
+            "No video results on this computer. They're made on the home PC with the video setup: "
+            "see the top of `video.py`."
+        )
+    else:
+        score_, space_ = (json.loads(f.read_text()) for f in files_)
+        nba_ = sorted(space_)
+        marked_ = sum(score_[c]["marked"] for c in nba_)
+        found_ = sum(score_[c]["hits"] for c in nba_) / marked_
+        same_ = np.mean([score_[c]["court_idf1"] for c in nba_ if "court_idf1" in score_[c]])
+        st.html(
+            ui.grid(
+                [
+                    ui.stat_card("Players found", f"{found_:.0%}", f"of {marked_:,} players marked by hand"),
+                    ui.stat_card("Spot on the court", "~0.3 ft off", "in a typical frame; the worst tenth 1.6 ft+"),
+                    ui.stat_card(
+                        "Right player all along", f"{same_:.0%}", "of the time: teammates swap after crossing"
+                    ),
+                ]
+            )
+        )
+        labels_ = {}
+        for game_, name_ in NBA_CLIPS.items():
+            for i_, c_ in enumerate([c for c in nba_ if c.startswith(game_)], start=1):
+                labels_[f"{name_}, play {i_}"] = c_
+        clip_ = labels_[st.selectbox("Clip", list(labels_), key="video_clip")]
+        film_ = VIDEO_OUT / clip_ / f"{clip_}.mp4"
+        left_, right_ = st.columns([3, 2])
+        with left_:
+            if film_.exists():
+                st.video(str(film_))
+                st.caption(
+                    "Top: the broadcast, with a box and number on each player the tracker found. Bottom: the same "
+                    "moment on a 2D court. The shaded shape is the offense when all five are seen in the half court."
+                )
+            else:
+                st.info(f"No replay drawn for this clip yet: `spacing.py draw {clip_}` with the video setup.")
+        with right_:
+            r_ = space_[clip_]
+            rows_ = [
+                ("Average speed", "mph", "{:.1f} mph"),
+                ("Top speed (held half a second)", "top mph", "{:.1f} mph"),
+                ("Floor the offense covers", "floor", "{:.0f} sq ft"),
+                ("Distance to the nearest teammate", "nearest", "{:.1f} ft"),
+                ("Players behind the 3-point line", "behind line", "{:.1f}"),
+                ("Share of the clip measured", "share of clip", "{:.0%}"),
+            ]
+
+            def show_(v, fmt):
+                return "–" if v is None or v != v else fmt.format(v)  # v != v: not a number
+
+            st.dataframe(
+                pd.DataFrame(
+                    {
+                        who: [show_(r_[key].get(k), f) for _, k, f in rows_]
+                        for who, key in (("Tracker", "ours"), ("By hand", "by hand"))
+                    },
+                    index=[name for name, _, _ in rows_],
+                ),
+                width="stretch",
+            )
+            off_ = r_["off by"]
+            if r_["both"]:
+                st.caption(
+                    f"**How close:** in the {r_['both']} moments both could measure, the tracker was off by "
+                    f"{off_[0]:.0f} sq ft of floor, {off_[1]:.1f} ft to the nearest teammate and {off_[2]:.1f} players "
+                    f"behind the line, and picked the right team as the offense {r_['same offense']:.0%} of the time."
+                )
+            else:
+                st.caption("**How close:** no moment where both the tracker and the hand marks saw the whole offense.")
+        st.caption(
+            "Clips and hand-made marks: SportsMOT (CC BY-NC 4.0, private non-commercial use). Player finder: E-BARD, "
+            "Gabriele Giudici (CC BY 4.0). Court markings: basketball keypoint labels on Roboflow (CC BY 4.0). "
+            "Spacing is measured in the half court only."
+        )
