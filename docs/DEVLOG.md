@@ -5,6 +5,24 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: Players on a 2D court
+
+**Added:** `video.py` now works out where each player stands, in feet, and draws it on a 2D court under the clip. A small network (`court_net.py`,
+taught on 850 labeled NBA frames) finds the court's fixed markings, and those pin down the whole floor.
+
+**How good**
+- On two matchups it never saw (206 frames): typically 0.33 ft off. The worst tenth of frames are off by 1.6 ft or more.
+- On our 11 NBA clips, camera moving: couldn't read 0% to 10% of frames, depending on the clip.
+- Right player number 51.9% of the time (40.4% in the picture alone), 69 mix-ups a clip (77), 11 numbers for 10 players. Team right 92%.
+- With the hand-marked players, they average 4.4 mph and top out at 10 to 18 mph, in line with real NBA tracking.
+
+**What didn't work:** following players only by their spot on the court, frame by frame (34%, 551 mix-ups). Short stretches from the picture,
+joined up on the court, did.
+
+**Still shaky:** telling teammates apart after they cross. Same jersey, so that needs the numbers on it. NBA courts only: FIBA and college lines differ.
+
+---
+
 ## 2026-12-19: Did the last change help?
 
 **Added:** `versions.py` grades each model against the version before it, on the same games, learning only from earlier ones. The Track record page

@@ -249,62 +249,10 @@ def teams(clip, boxes):
     return np.where(known, away.argmin(1), -1), np.nan_to_num(clear)
 
 
-# ---------- step 5: follow players on the court instead of in the picture ----------
-
-
-def follow_on_court(boxes, spots, team, clear, reach=2.5, memory=75, color=5.0, smooth=0.5):
-    """
-    Same job as follow(), but in feet, so a moving camera doesn't matter, and knowing it's five a side.
-
-    boxes  frame, x1, y1, x2, y2, score, kind      spots  where each one stands, in feet (nan = unknown)
-    team   0 or 1 by jersey color                  clear  how sure the color is, 0 to 1
-    Each frame, players and boxes are paired up the cheapest way: feet apart, plus up to `color` feet for the
-    wrong jersey. A player nobody saw for a while can be further off. Returns frame, id, x1, y1, x2, y2, x, y, team.
-    """
-    from scipy.optimize import linear_sum_assignment
-
-    players, rows = [], []
-    for n in range(1, int(boxes[:, 0].max()) + 1):
-        here = np.flatnonzero((boxes[:, 0] == n) & ~np.isnan(spots[:, 0]))
-        lean = np.where(team[here] == 1, 1.0, -1.0) * clear[here] * (team[here] >= 0)  # -1 = team 0, 1 = team 1
-        players = [p for p in players if n - p["seen"] <= memory]
-        if players and len(here):
-            gone = np.array([n - p["seen"] for p in players])
-            guess = np.array([p["at"] + p["speed"] * min(g, 12) for p, g in zip(players, gone)])
-            vote = np.array([np.clip(p["vote"], -1, 1) for p in players])
-            feet = np.linalg.norm(guess[:, None] - spots[here][None], axis=2)
-            cost = feet + color * np.clip(-vote[:, None] * lean[None], 0, 1)
-            limit = np.minimum(reach + 0.35 * gone, 15)[:, None]
-            cost = np.where(cost <= limit, cost / limit, 1e6)
-            a, b = linear_sum_assignment(cost)
-            paired = [(i, j) for i, j in zip(a, b) if cost[i, j] < 1e6]
-        else:
-            paired = []
-        for i, j in paired:
-            p, k = players[i], here[j]
-            moved = (spots[k] - p["at"]) / (n - p["seen"])
-            p["speed"] = np.clip(0.8 * p["speed"] + 0.2 * moved, -1, 1)  # 1 foot a frame is already a dead sprint
-            p["at"] = p["at"] + (spots[k] - p["at"]) * (smooth if n - p["seen"] == 1 else 1)
-            p["vote"] = np.clip(p["vote"] + 0.1 * lean[j], -2, 2)
-            p["seen"], p["times"] = n, p["times"] + 1
-            rows.append([n, p["id"], *boxes[k, 1:5], *spots[k], p["vote"] > 0])
-        for j in set(range(len(here))) - {j for _, j in paired}:
-            k = here[j]
-            if boxes[k, 5] < 0.5:
-                continue
-            mates = [p for p in players if p["vote"] * lean[j] > 0 and p["times"] > 10]
-            lost = [p for p in mates if p["seen"] < n]
-            if len(mates) >= 5 and lost:  # his team is complete, so he's one of the players we lost
-                p = min(lost, key=lambda p: np.linalg.norm(p["at"] - spots[k]))
-                p["at"], p["speed"], p["seen"] = spots[k], np.zeros(2), n
-            elif len(mates) >= 5:
-                continue
-            else:
-                new = 1 + max((q["id"] for q in players), default=0) if not rows else int(max(x[1] for x in rows)) + 1
-                p = {"id": new, "at": spots[k], "speed": np.zeros(2), "vote": 0.3 * lean[j], "seen": n, "times": 1}
-                players.append(p)
-            rows.append([n, p["id"], *boxes[k, 1:5], *spots[k], p["vote"] > 0])
-    return np.array(rows, dtype=np.float32).reshape(-1, 9)
+# ---------- step 5: follow players on the court ----------
+# In the picture, players cross and the camera moves, so follow() loses people. But it's good over short stretches.
+# So: take its short stretches, cut them where the jersey color changes, and join them up using where they start and
+# end on the court.
 
 
 def standing(boxes, floor):
@@ -320,12 +268,83 @@ def standing(boxes, floor):
     return spots
 
 
-def place(clip, **settings):
-    """Every player in the clip, on the court: saved to out/<clip>/players.npz (see follow_on_court)."""
-    boxes = load_boxes(clip)
-    boxes = boxes[(boxes[:, 6] == PLAYER) & (boxes[:, 5] >= 0.3)]
+def cut_by_color(lean, least=12, clear=1.7):
+    """
+    Where a stretch should be cut because the jersey color changes for good: it jumped from one player to another.
+    lean: one number a frame, -1 (surely one team) to 1 (surely the other). Returns the first frame of each part.
+    """
+    total, cuts = np.r_[0, np.cumsum(lean)], [0]
+    while True:
+        best, where = clear, None
+        for a, z in zip(cuts, cuts[1:] + [len(lean)]):
+            x = np.arange(a + least, z - least + 1)
+            if len(x):
+                before, after = (total[x] - total[a]) / (x - a), (total[z] - total[x]) / (z - x)
+                change = np.where(before * after < 0, np.minimum(abs(before), abs(after)), 0)
+                change = change * np.sqrt(np.minimum(x - a, z - x))
+                if change.max() > best:
+                    best, where = change.max(), int(x[change.argmax()])
+        if where is None:
+            return cuts
+        cuts = sorted([*cuts, where])
+
+
+def join(stretches, spots, frame, lean, longest=200, speed=0.6, slack=6, alone=30):
+    """
+    Which stretches are the same player? The cheapest set of joins over the whole clip, in feet: how far apart the end
+    of one and the start of the next are (less the longer he was gone), plus up to 15 for the other team's jersey.
+    longest: frames gone    speed: feet a frame he could have run    alone: what it costs to leave one unjoined
+    """
+    from scipy.optimize import linear_sum_assignment
+
+    n, never = len(stretches), 1e6
+    cost = np.full((2 * n, 2 * n), never)
+    cost[n:, n:] = 0
+    cost[np.arange(n), n + np.arange(n)] = cost[n + np.arange(n), np.arange(n)] = alone
+    color = [lean[k].mean() for k in stretches]
+    for i, a in enumerate(stretches):
+        for j, b in enumerate(stretches):
+            gone = frame[b[0]] - frame[a[-1]]
+            feet = np.linalg.norm(np.median(spots[a[-5:]], axis=0) - np.median(spots[b[:5]], axis=0))
+            if 0 < gone <= longest and feet <= slack + speed * gone:
+                clash = min(abs(color[i]), abs(color[j])) if color[i] * color[j] < 0 else 0
+                cost[i, j] = feet / (1 + gone / FPS) + 0.05 * gone + 15 * clash
+    after = {i: j for i, j in zip(*linear_sum_assignment(cost)) if i < n and j < n}
+    out = []
+    for i in set(range(n)) - set(after.values()):
+        chain = [i]
+        while chain[-1] in after:
+            chain.append(after[chain[-1]])
+        out.append(np.concatenate([stretches[k] for k in chain]))
+    return out
+
+
+def place(clip):
+    """Every player on the court, saved to out/<clip>/players.npz: frame, id, x1, y1, x2, y2, x, y (feet), team."""
+    found = follow(clip, min_score=0.3, lost_track_buffer=3)
+    found = found[np.argsort(found[:, 0], kind="stable")]
+    boxes = np.c_[found[:, 0], found[:, 2:]]
     spots = standing(boxes, floors(np.load(OUT / clip / "marks.npz")["marks"]))
-    players = follow_on_court(boxes, spots, *teams(clip, boxes), **settings)
+    team, clear = teams(clip, boxes)
+    lean = np.where(team == 1, 1.0, -1.0) * clear * (team >= 0)
+
+    stretches, side = [], np.zeros(len(found))
+    for who in np.unique(found[:, 1]):
+        k = np.flatnonzero(found[:, 1] == who)
+        cuts = cut_by_color(lean[k])
+        for part in np.split(k, cuts[1:]):
+            known = ~np.isnan(spots[part, 0])
+            if len(part) < 8 or not known.any():  # a blink, or never on the court
+                continue
+            for x in (0, 1):  # frames where the court couldn't be read: straight line between the ones where it could
+                spots[part[~known], x] = np.interp(boxes[part[~known], 0], boxes[part[known], 0], spots[part[known], x])
+            stretches.append(part)
+            side[part] = lean[part].sum() > 0
+
+    rows = []
+    for number, k in enumerate(join(stretches, spots, boxes[:, 0], lean), start=1):
+        rows.append(np.c_[boxes[k, 0], np.full(len(k), number), boxes[k, 1:5], spots[k], side[k]])
+    players = np.concatenate(rows).astype(np.float32)
     np.savez_compressed(OUT / clip / "players.npz", players=players)
     return players
 
@@ -426,7 +445,7 @@ def score_following(clip, tracks):
     real, book = truth(clip), mm.MOTAccumulator(auto_id=True)
     for n in range(1, len(frames(clip)) + 1):
         r, t = real[real[:, 0] == n], tracks[tracks[:, 0] == n]
-        far = 1 - overlap(r[:, 2:], t[:, 2:]) if len(r) and len(t) else np.empty((len(r), len(t)))
+        far = 1 - overlap(r[:, 2:6], t[:, 2:6]) if len(r) and len(t) else np.empty((len(r), len(t)))
         book.update(r[:, 1].astype(int), t[:, 1].astype(int), np.where(far <= 0.5, far, np.nan))
     s = mm.metrics.create().compute(book, metrics=["idf1", "mota", "num_switches", "num_unique_objects"])
     return s.iloc[0].to_dict() | {"numbers_used": len(np.unique(tracks[:, 1]))}
@@ -435,7 +454,11 @@ def score_following(clip, tracks):
 def score(clip):
     tracks = follow(clip)
     np.savez_compressed(OUT / clip / "tracks.npz", tracks=tracks)
-    return score_finding(clip) | score_following(clip, tracks)
+    report = score_finding(clip) | score_following(clip, tracks)
+    if (OUT / clip / "marks.npz").exists():  # the court was read, so players can be followed on it too
+        on_court = score_following(clip, place(clip))
+        report |= {"court_idf1": on_court["idf1"], "court_switches": on_court["num_switches"]}
+    return report
 
 
 def main(step, *names):
@@ -485,6 +508,12 @@ def main(step, *names):
                 f"{label}, {len(rows)} clips: found {total['hits'] / total['marked']:.1%}, "
                 f"real {total['hits'] / total['boxes']:.1%}, right number {np.mean([r['idf1'] for r in rows]):.1%}, "
                 f"{np.mean([r['num_switches'] for r in rows]):.0f} mix-ups a clip"
+            )
+        rows = [r for r in report.values() if "court_idf1" in r]
+        if rows:
+            print(
+                f"Followed on the court, {len(rows)} clips: right number {np.mean([r['court_idf1'] for r in rows]):.1%}, "
+                f"{np.mean([r['court_switches'] for r in rows]):.0f} mix-ups a clip"
             )
         (OUT / "score.json").write_text(json.dumps(report, indent=1, default=float))
     else:
