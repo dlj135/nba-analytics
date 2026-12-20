@@ -5,6 +5,26 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Matchup model, step 1: do team styles help pick winners? No
+
+**Added:** `matchup.py` builds each team's tracking profile going into every game, from earlier games this season only: drives,
+near-assists, the pass before the assist, paint touches and passes per 100 possessions, points per drive, and the same numbers
+allowed on defense. For a game, each style becomes an edge: home offense against away defense, minus the reverse.
+`predict.backtest` can now take extra inputs (`extra`, `features`); with the defaults nothing changes (track record identical).
+
+**Tested:** the current picks against the picks plus each edge, walk-forward on the same 1,397 games (the two seasons with
+tracking). None helped: every difference is noise (paired t under 1), and all of them together did slightly worse (67.4% right
+vs. 67.9%).
+
+**Why:** the edges do lean toward the winner (paint touches r = 0.27 with the margin, points per drive 0.22), but they're mostly a
+picture of good teams: r ~0.5 with the season-strength gap the picks already use. Good teams get to the paint; the point margin
+already says they're good.
+
+**So:** team style averages stay out of the picks. Tracking's value is more likely in props (who gets the ball when someone's
+out, #107), player-vs-player (`game_matchups`) and plain-English "why" for a game, which is where the matchup model goes next.
+
+---
+
 ## 2026-12-20: Video lab off the menu
 
 **Changed:** Video lab is no longer in the sidebar. Broadcast clips stay behind the scenes (owner's call): video tracking is for better
