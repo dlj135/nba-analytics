@@ -149,7 +149,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `season.py` | Season outlook: simulates the rest of the schedule 10,000x → projected records, playoff and play-in odds with the real tiebreakers, draft lottery odds. `python season.py` prints it. |
 | `predict.py` | Pregame predictions: win chance (logistic) + projected margin (linear), with common-sense priors; walk-forward backtest. `python predict.py` prints the track record. |
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow, season Four Factors, luck. |
-| `winprob.py` | Win probability model (logistic regression on every play). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
+| `winprob.py` | Win probability model (logistic regression on every play: score, clock, who has the ball, home court, strength). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
 | `app.py` | Streamlit dashboard "NBA Lab": every page, grouped sidebar menu. What's on each page: `.claude/rules/app.md`. |
 | `context_mcp.py` | Developer tool: an MCP server that gives Claude and Codex one function, page or diff at a time. Read-only, and only files git tracks. Setup is in the file. |
 | `codex_review.py` | Developer tool: asks Codex (free ChatGPT plan) to review a change. It only sees a locked copy without `.env` or `data/`. Chats stay in `data/codex/`. |
@@ -171,14 +171,13 @@ servers, so collection runs from a home or work machine, never a cloud host.
 - **Data:** 2024-25, 2025-26, 2026-27 (to date) on both machines. Home PC backfill checked 2026-12-19:
   1,230 games per past season, 82 per team, no gaps or duplicates, player points add up to team points.
 - **App:** 22 pages, search, any team, any season, player pages, exports, recaps, glossary,
-  win probability (v1), Predictions, Home tab with standings / leaders / upcoming games,
+  win probability (v2), Predictions, Home tab with standings / leaders / upcoming games,
   box scores and player game logs.
 - **Models:** game picks got 67.4% of winners on 2,571 past games (always picking home: 54.0%). Props are about as accurate as a
   season average, with honest over/under chances. How each was tested: `.claude/rules/props.md`.
 - **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines and the season outlook. The app
   grades the picks. Fine-tuning waits for ~200+ graded games; read the market scoreboard after a few weeks.
 - **Next up (in order; details in the `priority: next` issues):** video tracking. The homelab (Windows) happens whenever there's time for hands-on setup.
-  Win probability v2 (possession, timeouts) when there's a reason.
 
 ## Audiences (who it's for)
 

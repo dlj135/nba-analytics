@@ -4963,7 +4963,7 @@ if PAGE == "glossary":
 
 | Term | Meaning |
 |---|---|
-| **Win probability** | The chance a team wins from this exact spot: score, time left, home court and how good both teams were coming in. Learned from every play in the database (`winprob.py`). |
+| **Win probability** | The chance a team wins from this exact spot: score, time left, who has the ball, home court and how good both teams were coming in. Learned from every play in the database (`winprob.py`). |
 | **Swing** | How much one play moved the win probability. Late, close games have the biggest swings. |
 | **Drama** | All the swings in a game added up. High = lots of back-and-forth. |
 | **Brier score** | How accurate the predictions are: 0 is perfect, 0.25 is a coin flip. Shown when you run `python winprob.py`. |

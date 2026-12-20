@@ -5,6 +5,7 @@ How it works (a logistic regression, trained on every play in the database):
   1. For every play in every game, record the situation:
        - home team's lead (negative if trailing)
        - seconds left in the game
+       - who has the ball (worked out from the play-by-play: possession())
        - how good each team was coming in (average point margin in their earlier games)
      ...and whether the home team ended up winning.
   2. Fit a model that turns a situation into a probability between 0 and 1.
@@ -12,7 +13,9 @@ How it works (a logistic regression, trained on every play in the database):
      through an S-curve:  probability = 1 / (1 + e^-(total)).
   3. The features are built so the model can learn basketball sense:
        - a 10-point lead means a lot more with 2 minutes left than with 40
-         (lead / sqrt(minutes left + 1) grows as time runs out)
+         (lead / sqrt(minutes left + 1) grows as time runs out; a second version with
+         0.1 in place of 1 keeps growing through the last minute)
+       - having the ball is worth about a point, so it gets the same two clocks
        - home court and the pregame talent gap matter early, fade late
          (both are multiplied by the share of the game still left)
 
@@ -21,8 +24,8 @@ Run it:   python winprob.py
           it didn't train on, prints how accurate it is, saves data/winprob.json.
 The app uses data/winprob.json (and trains it automatically if it's missing).
 
-Not included yet: who has the ball, timeouts left, fouls to give. Those matter most in
-the last minute, so the final-minute numbers are the roughest.
+Tested and left out (2026-12-19): timeouts left, team fouls and free throws still to come.
+On 5 blocks of unseen games none of them beat luck once the model knew who had the ball.
 """
 
 import json
@@ -35,7 +38,10 @@ import pandas as pd
 PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
 MODEL_PATH = PROJECT_DIR / "data" / "winprob.json"
-FEATURES = ["home_edge", "lead", "lead_late", "talent_gap"]
+FEATURES = ["home_edge", "lead", "lead_late", "lead_end", "ball", "ball_end", "talent_gap"]
+PBP_COLUMNS = (  # what game_states() needs from play_by_play
+    "gameId, actionId, period, clock, scoreHome, scoreAway, description, actionType, subType, teamTricode, location"
+)
 
 
 # ---------- building the situations ----------
@@ -58,6 +64,35 @@ def pregame_strength(team_games):
     avg = (prior_sum / prior_n.replace(0, np.nan)).fillna(0)
     tg["STRENGTH"] = avg * prior_n / (prior_n + 5)  # few games played = trust it less
     return tg[["GAME_ID", "TEAM_ID", "STRENGTH"]]
+
+
+def possession(df):
+    """
+    Who has the ball after each play: 1 home, -1 away, 0 nobody yet (a live rebound, a jump ball, the start of a
+    quarter). Needs plays in order. Plays that don't change it (subs, timeouts, replays) keep the last answer.
+    """
+    side = df["location"].map({"h": 1.0, "v": -1.0}).fillna(0.0)
+    kind, sub = df["actionType"], df["subType"].fillna("")
+    shot = sub.str.extract(r"(\d) of (\d)").astype(float)
+    last_shot = (shot[0] == shot[1]) & ~sub.str.contains("Flagrant")  # after a flagrant the same team keeps the ball
+    missed = df["description"].fillna("").str.startswith("MISS")
+    technical = sub.str.contains("Technical")
+    free_throw = (kind == "Free Throw") & ~technical
+    ball = pd.Series(
+        np.select(
+            [
+                kind.isin(["Missed Shot", "period", "Jump Ball"]) | (free_throw & last_shot & missed),
+                kind.isin(["Made Shot", "Turnover"])
+                | ((kind == "Foul") & ~technical)  # offensive or defensive, the other team has it next
+                | (free_throw & last_shot),
+                (kind == "Rebound") | free_throw,
+            ],
+            [0.0, -side, side],
+            default=np.nan,
+        ),
+        index=df.index,
+    )
+    return ball.groupby(df["gameId"]).ffill().fillna(0.0)
 
 
 def game_states(pbp, team_games):
@@ -85,6 +120,7 @@ def game_states(pbp, team_games):
     left_in_period = clock[0] * 60 + clock[1]
     df["SECS_LEFT"] = np.where(df["period"] <= 4, (4 - df["period"]) * 720 + left_in_period, left_in_period)
     df["LEAD"] = df["scoreHome"] - df["scoreAway"]
+    df["BALL"] = possession(df)
     df = df.join(info, on="gameId")
     return df[
         [
@@ -96,6 +132,7 @@ def game_states(pbp, team_games):
             "scoreHome",
             "scoreAway",
             "LEAD",
+            "BALL",
             "HOME_TEAM",
             "AWAY_TEAM",
             "TALENT",
@@ -107,11 +144,16 @@ def game_states(pbp, team_games):
 
 def features(states):
     share_left = (states["SECS_LEFT"] / 2880).clip(0, 1)
+    late = 1 / np.sqrt(states["SECS_LEFT"] / 60 + 1)
+    end = 1 / np.sqrt(states["SECS_LEFT"] / 60 + 0.1)
     return pd.DataFrame(
         {
             "home_edge": share_left,  # home court, fades out
             "lead": states["LEAD"],  # the score
-            "lead_late": states["LEAD"] / np.sqrt(states["SECS_LEFT"] / 60 + 1),  # the score, weighted by urgency
+            "lead_late": states["LEAD"] * late,  # the score, weighted by urgency
+            "lead_end": states["LEAD"] * end,  # the same, for the last minute
+            "ball": states["BALL"] * late,  # who has the ball
+            "ball_end": states["BALL"] * end,
             "talent_gap": states["TALENT"] * share_left,  # who's better, fades out
         }
     )[FEATURES]
@@ -149,7 +191,7 @@ def predict(states, coef):
 
 def pregame(home_strength, away_strength, coef):
     """Home team's chance to win before tip-off: tied game, 48 minutes left."""
-    one = pd.DataFrame({"SECS_LEFT": [2880.0], "LEAD": [0.0], "TALENT": [home_strength - away_strength]})
+    one = pd.DataFrame({"SECS_LEFT": [2880.0], "LEAD": [0.0], "BALL": [0.0], "TALENT": [home_strength - away_strength]})
     return float(predict(one, coef)[0])
 
 
@@ -180,9 +222,7 @@ def evaluate(states, coef):
 
 
 def load_all(conn):
-    pbp = pd.read_sql(
-        "SELECT gameId, actionId, period, clock, scoreHome, scoreAway, description FROM play_by_play", conn
-    )
+    pbp = pd.read_sql(f"SELECT {PBP_COLUMNS} FROM play_by_play", conn)
     tg = pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn)
     return game_states(pbp, tg)
 
@@ -223,8 +263,8 @@ def train_and_save(verbose=True):
 
 
 def load_model():
-    """Model coefficients, training them first if needed."""
-    if not MODEL_PATH.exists():
+    """Model coefficients, training them first if they're missing or from a version with other features."""
+    if not MODEL_PATH.exists() or set(json.loads(MODEL_PATH.read_text())["coef"]) != set(FEATURES):
         train_and_save(verbose=False)
     return json.loads(MODEL_PATH.read_text())
 

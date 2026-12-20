@@ -323,4 +323,4 @@ total or nothing is saved. **Not in it:** most two-way and very short deals, cap
 | What a draft pick is worth | `draft_value.py` | Game Score above replacement over his first four seasons, scaled so the typical first pick = 100 |
 | Payroll, room under the cap | `contracts.py` | This season's salaries added up per team; cap minus payroll |
 | Fantasy points, 9-category values | `fantasy.py` | Box scores x a scoring format. Standard matches NBA.com's own `FANTASY_PTS`. |
-| Win probability | `winprob.py` | Logistic regression on lead, time left, home court, pregame strength. Saved to `data/winprob.json` (rebuildable) |
+| Win probability | `winprob.py` | Logistic regression on lead, time left, who has the ball, home court, pregame strength. Saved to `data/winprob.json` (rebuildable) |
