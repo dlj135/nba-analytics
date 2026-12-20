@@ -5,6 +5,16 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: All-time page
+
+**Added:** an All-time page (under Players): the career list for seven stats, which active players are about to pass someone and in about how many
+games, and up to four careers side by side from any era. Player pages get a section with the same places. No new data: it uses `career_totals`.
+
+**Checked:** totals match the known records (Abdul-Jabbar 38,387 points, Stockton 15,806 assists, Chamberlain 23,924 rebounds), and the place and
+"needs this many to pass" were recounted the slow way for every active player in all seven stats: no differences.
+
+---
+
 ## 2026-12-19: video, first test run: finding and following players
 
 **Built:** `video.py`, separate from the app, with its own Python folder (`data/video/venv`). It finds every player in broadcast clips, then
