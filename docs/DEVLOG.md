@@ -5,6 +5,27 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: video, first test run: finding and following players
+
+**Built:** `video.py`, separate from the app, with its own Python folder (`data/video/venv`). It finds every player in broadcast clips, then
+follows each one from frame to frame. The player finder is ready-made (E-BARD's RF-DETR) and also knows referees, the ball and the hoop.
+
+**Tested** on 30 real possessions where people had marked every player by hand (SportsMOT), 11 of them from two NBA games:
+
+| | NBA | FIBA and college |
+|---|---|---|
+| Players found | 86% | 91% |
+| Boxes that really were players | 95% | 96% |
+| Time each player keeps the right number | 40% | 53% |
+| Number mix-ups per clip | 77 | 47 |
+
+**Reading it:** finding players works today, at 50+ frames a second on the home PC (live video is 25 to 30). Following them doesn't yet: when two
+players cross, the numbers swap. Next: court positions (#39) and jersey colors, which a plain tracker doesn't use.
+
+**Footage:** the clips are for non-commercial use and stay in `data/video/`. No frames go in the repo.
+
+---
+
 ## 2026-12-19: win probability v2: who has the ball
 
 **Added:** the model now knows who has the ball, worked out from the play-by-play (`winprob.possession`), and has a second clock that keeps
