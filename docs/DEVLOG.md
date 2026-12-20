@@ -5,6 +5,24 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Video lab page
+
+**Added:** the video work is in the app now: Learn > Video lab. Pick one of the 11 NBA clips and watch the broadcast with the 2D court under it,
+next to its speed and spacing numbers from the tracker and from the hand-marked players. Three cards up top say how far to trust it:
+players found 86%, spot on the court ~0.3 ft off, right player all along 52%.
+
+**How:** the app never runs the video code. It reads finished files from `data/video/out/`: `score.json` (from `video.py score`),
+`spacing.json` (new, saved by `spacing.py`) and each clip's `.mp4` (from `spacing.py draw`). Without them (the Mac), the page says so.
+
+**What bit me:** `draw` wrote video with OpenCV's `mp4v` codec, which browsers won't play. It now writes H.264 through PyAV (already in the
+video setup): plays in the app and on the iPhone, and the files went from 48-87 MB to 12-38 MB.
+
+**More footage (#109):** NBA.com's per-play clips are out. Its terms only allow downloading "where the function is available" (no
+button there) and its robots.txt tells automated tools to stay off `/stats/events`, the play video page. Live video is out too: broadcasts are
+copy-protected. The live piece will come from the data feed instead (shot locations, #103).
+
+---
+
 ## 2026-12-19: Spacing and movement from video
 
 **Added:** `spacing.py` turns players' spots on the court into basketball: how much floor the offense covers, how far each player is from his nearest

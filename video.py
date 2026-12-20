@@ -34,7 +34,10 @@ COURT = VIDEO / "court"
 COURT_MODEL = VIDEO / "models" / "court.pth"
 KINDS = ["ball", "hoop", "player", "referee"]  # the finder's classes, in its order
 PLAYER = KINDS.index("player")
-NBA_CLIPS = ("v_2j7kLB-vEEk", "v_4LXTUim5anY")  # Heat at Warriors, Lakers at Pelicans; the others are FIBA and college
+NBA_CLIPS = {
+    "v_2j7kLB-vEEk": "Heat at Warriors",
+    "v_4LXTUim5anY": "Lakers at Pelicans",
+}  # the others are FIBA and college
 FPS = 25
 
 
@@ -87,7 +90,7 @@ def frames(clip):
 
 def clips(only_nba=False):
     names = sorted(p.name for p in CLIPS.iterdir() if (p / "gt" / "gt.txt").exists())
-    return [c for c in names if c.startswith(NBA_CLIPS)] if only_nba else names
+    return [c for c in names if c.startswith(tuple(NBA_CLIPS))] if only_nba else names
 
 
 # ---------- step 1: find everyone in each frame ----------
@@ -383,12 +386,16 @@ def blank_court():
 
 def draw(clip, extra=None):
     """out/<clip>/<clip>.mp4: the clip on top, the same moment on a 2D court below. extra(court, frame) can add to it."""
+    import av
     import cv2
 
     players, court = np.load(OUT / clip / "players.npz")["players"], blank_court()
-    low = court.shape[0] * 1280 // court.shape[1]
+    low = court.shape[0] * 1280 // court.shape[1] // 2 * 2  # H.264 needs an even height
     target = OUT / clip / f"{clip}.mp4"
-    film = cv2.VideoWriter(str(target), cv2.VideoWriter_fourcc(*"mp4v"), FPS, (1280, 720 + low))
+    # H.264 through PyAV, not OpenCV's mp4v: browsers (and so the app) only play H.264, and it's far smaller
+    film = av.open(str(target), "w", options={"movflags": "+faststart"})  # starts playing before it's all loaded
+    stream = film.add_stream("libx264", rate=FPS, options={"crf": "23"})
+    stream.codec_context.width, stream.codec_context.height, stream.codec_context.pix_fmt = 1280, 720 + low, "yuv420p"
     for n, file in enumerate(frames(clip), start=1):
         top, below = cv2.resize(cv2.imread(str(file)), (1280, 720)), court.copy()
         if extra:
@@ -400,8 +407,10 @@ def draw(clip, extra=None):
             at = (round((x + 2) * DOT), round((y + 2) * DOT))
             cv2.circle(below, at, 13, color, -1)
             cv2.putText(below, f"{who:.0f}", (at[0] - 9, at[1] + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 2)
-        film.write(np.vstack([top, cv2.resize(below, (1280, low))]))
-    film.release()
+        picture = av.VideoFrame.from_ndarray(np.vstack([top, cv2.resize(below, (1280, low))]), format="bgr24")
+        film.mux(stream.encode(picture))
+    film.mux(stream.encode())  # flush the last frames
+    film.close()
     return target
 
 
