@@ -5,6 +5,28 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: Did the last change help?
+
+**Added:** `versions.py` grades each model against the version before it, on the same games, learning only from earlier ones. The Track record page
+shows the table. `update.py` redoes it once a week, or right away when a model changes. Saved props projections now say which version made them.
+
+**What it says:** all three changes helped, mostly by a little. Game picks: winners missed 33.5% -> 32.6% (2,571 games) from knowing who's out.
+Props: points miss 4.836 -> 4.815. Win probability: last-minute Brier 0.0534 -> 0.0490 from knowing who has the ball.
+
+**When a model changes:** bump its `MODEL_VERSION` and make "before" in `versions.py` the version being replaced.
+
+---
+
+## 2026-12-19: All-time page
+
+**Added:** an All-time page (under Players): the career list for seven stats, which active players are about to pass someone and in about how many
+games, and up to four careers side by side from any era. Player pages get a section with the same places. No new data: it uses `career_totals`.
+
+**Checked:** totals match the known records (Abdul-Jabbar 38,387 points, Stockton 15,806 assists, Chamberlain 23,924 rebounds), and the place and
+"needs this many to pass" were recounted the slow way for every active player in all seven stats: no differences.
+
+---
+
 ## 2026-12-19: video, first test run: finding and following players
 
 **Built:** `video.py`, separate from the app, with its own Python folder (`data/video/venv`). It finds every player in broadcast clips, then

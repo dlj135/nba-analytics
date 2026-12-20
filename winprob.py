@@ -39,6 +39,8 @@ PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
 MODEL_PATH = PROJECT_DIR / "data" / "winprob.json"
 FEATURES = ["home_edge", "lead", "lead_late", "lead_end", "ball", "ball_end", "talent_gap"]
+V1_FEATURES = ["home_edge", "lead", "lead_late", "talent_gap"]  # kept so versions.py can compare
+MODEL_VERSION = "winprob-v2"  # bump when the features change
 PBP_COLUMNS = (  # what game_states() needs from play_by_play
     "gameId, actionId, period, clock, scoreHome, scoreAway, description, actionType, subType, teamTricode, location"
 )
@@ -162,9 +164,9 @@ def features(states):
 # ---------- fitting and predicting ----------
 
 
-def fit(states, ridge=1.0, iters=25):
+def fit(states, names=FEATURES, ridge=1.0, iters=25):
     """Logistic regression by Newton's method (what libraries like scikit-learn do under the hood)."""
-    X = features(states).to_numpy(float)
+    X = features(states)[names].to_numpy(float)
     y = states["HOME_WON"].to_numpy(float)
     w = np.zeros(X.shape[1])
     for _ in range(iters):
@@ -175,13 +177,13 @@ def fit(states, ridge=1.0, iters=25):
         w -= step
         if np.abs(step).max() < 1e-8:
             break
-    return dict(zip(FEATURES, w.tolist()))
+    return dict(zip(names, w.tolist()))
 
 
 def predict(states, coef):
     """Home team's win probability for every row."""
-    X = features(states).to_numpy(float)
-    w = np.array([coef[f] for f in FEATURES])
+    X = features(states)[list(coef)].to_numpy(float)
+    w = np.array(list(coef.values()))
     p = 1 / (1 + np.exp(-(X @ w)))
     # game over: the winner is 100%
     done = (states["SECS_LEFT"].to_numpy() <= 0) & (states["LEAD"].to_numpy() != 0)

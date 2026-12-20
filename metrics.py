@@ -223,6 +223,40 @@ def player_ranks(player_games):
     return values[games >= 0.7 * team_games].rank(ascending=False, method="min")
 
 
+ALL_TIME = {
+    "PTS": "Points",
+    "REB": "Rebounds",
+    "AST": "Assists",
+    "STL": "Steals",
+    "BLK": "Blocks",
+    "FG3M": "Threes made",
+    "GP": "Games",
+}
+
+
+def all_time(careers, this_season, stat):
+    """
+    The all-time list for one stat, and how each active player is climbing it.
+
+    careers      one row per player, career totals     this_season  player_games of the season being played
+    Adds PLACE (ties share one), ACTIVE, PACE (a game, this season), and for active players the next name up:
+    NEXT, NEED (to pass him, not tie) and GAMES (how many at this season's pace; empty if he isn't adding any).
+    """
+    out = careers.dropna(subset=[stat]).sort_values([stat, "PLAYER_NAME"], ascending=[False, True])
+    out = out[out[stat] > 0].reset_index(drop=True)
+    out["PLACE"] = out[stat].rank(ascending=False, method="min").astype(int)
+    games = this_season.groupby("PLAYER_ID")["GAME_ID"].nunique()
+    pace = games / games if stat == "GP" else this_season.groupby("PLAYER_ID")[stat].sum() / games
+    out["ACTIVE"] = out["PLAYER_ID"].isin(games.index)
+    out["PACE"] = out["PLAYER_ID"].map(pace).astype(float)
+    higher = out.drop_duplicates(stat, keep="first")  # one name per total, highest first
+    above = higher[[stat, "PLAYER_NAME"]].shift(1).set_index(higher[stat])
+    out["NEXT"] = out[stat].map(above["PLAYER_NAME"]).where(out["ACTIVE"])
+    out["NEED"] = (out[stat].map(above[stat]) - out[stat] + 1).where(out["ACTIVE"])
+    out["GAMES"] = np.ceil(out["NEED"] / out["PACE"].where(out["PACE"] > 0))
+    return out
+
+
 def shot_defense(all_games):
     """How opponents shoot against each team: FG% and points per shot, on all shots, 2s and 3s."""
     t = _with_opponent(all_games, ["FGM", "FGA", "FG3M", "FG3A"])

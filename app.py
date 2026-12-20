@@ -50,10 +50,13 @@ import predict
 import projections
 import season as season_sim
 import ui
+import versions
 import winprob
 from injuries import plain
 from lineups import build_lineups
 from metrics import (
+    ALL_TIME,
+    all_time,
     game_flow,
     lineup_stats,
     luck,
@@ -667,6 +670,49 @@ def injury_note(r):
     return ". ".join(f"{t} injuries: {names}" for t, names, value in sides if names and value >= 3)
 
 
+@st.cache_data(show_spinner=False, ttl=3600)
+def load_careers():
+    return db.careers()
+
+
+@st.cache_data(show_spinner=False, ttl=3600)
+def load_all_time(stat):
+    """The all-time list for one stat (metrics.all_time), always with the newest season's pace."""
+    return all_time(load_careers(), db.player_games(SEASONS[0]), stat)
+
+
+def career_years(df):
+    """'2003-27' for each player: first season's start to last season's end."""
+    start, end = df["FROM_YEAR"], df["TO_YEAR"] + 1
+    text = start.map("{:.0f}".format) + "-" + (end % 100).map("{:02.0f}".format)
+    return text.where(start.notna() & end.notna(), "")
+
+
+def career_table(careers, ids):
+    """Careers side by side: averages first, then totals with the all-time place."""
+    rows, c = {}, careers.set_index("PLAYER_ID").loc[ids]
+    games = c["GP"]
+    rows["Years"] = career_years(c)
+    per_game = {
+        "PTS": "Points",
+        "REB": "Rebounds",
+        "AST": "Assists",
+        "STL": "Steals",
+        "BLK": "Blocks",
+        "FG3M": "Threes",
+    }
+    for stat, label in per_game.items():
+        rows[f"{label} a game"] = (c[stat] / games).map(lambda v: "-" if pd.isna(v) else f"{v:.1f}")
+    rows["True shooting"] = c["TS_PCT"].map(lambda v: "-" if pd.isna(v) else f"{v:.1%}")
+    for stat, label in ALL_TIME.items():
+        place = load_all_time(stat).set_index("PLAYER_ID")["PLACE"]
+        rows[f"{label}, total"] = [
+            "-" if pd.isna(v) else f"{v:,.0f}" + (f" ({ui.ordinal(int(place[i]))})" if i in place.index else "")
+            for i, v in c[stat].items()
+        ]
+    return pd.DataFrame({k: list(v) for k, v in rows.items()}, index=c["PLAYER_NAME"]).T.rename_axis("")
+
+
 def short_date(d):
     """'2026-12-18' -> 'Dec 18'"""
     return f"{pd.to_datetime(d):%b %d}"
@@ -1221,7 +1267,7 @@ PAGES = {
         ("defense", "Defense"),
         ("roster", "Roster"),
     ],
-    "Players": [("player", "Player pages"), ("compare", "Compare")],
+    "Players": [("player", "Player pages"), ("compare", "Compare"), ("alltime", "All-time")],
     "Learn": [("record", "Track record"), ("glossary", "Glossary")],
 }
 TEAM_PAGES = [k for k, _ in PAGES["Teams"]]  # the only pages with a team picker
@@ -2086,6 +2132,26 @@ if PAGE == "record":
                 "impressive. Over a few dozen it's noise either way."
             )
 
+    st.markdown("## Did the last change help?")
+    table_, made_ = versions.load()
+    if table_ is None:
+        st.caption("Each model against the version before it, on the same games. Shows up after the next daily update.")
+    else:
+        st.caption(
+            "Each model against the version before it, on the same games. Both learned only from earlier games. Every number "
+            f"is a miss of some kind, so lower is better. Last checked {pd.to_datetime(made_):%b %d}."
+        )
+        for (model_, change_), rows_ in table_.groupby(["Model", "Change"], sort=False):
+            st.markdown(f"**{model_}:** {change_[0].lower() + change_[1:]} ({rows_['Versions'].iloc[0]})")
+            better_ = 1 - rows_["After"] / rows_["Before"]
+            st.dataframe(
+                rows_[["Measure", "Before", "After"]]
+                .assign(Better=better_, Games=rows_["Games"])
+                .style.format({"Before": "{:.4g}", "After": "{:.4g}", "Better": "{:+.1%}", "Games": "{:,}"})
+                .background_gradient(subset=["Better"], cmap=ui.DIVERGE, vmin=-0.05, vmax=0.05),
+                hide_index=True,
+                width="stretch",
+            )
 
 # ---------- Playoff race: the season outlook ----------
 if PAGE == "race":
@@ -3829,6 +3895,26 @@ if PAGE == "player":
         elif covered_:
             st.caption("No contract listed. That's common for two-way and very short deals.")
 
+        ranked_ = {s_: b_[b_["PLAYER_ID"] == pid] for s_ in ALL_TIME for b_ in [load_all_time(s_)]} if len(plog) else {}
+        ranked_ = {s_: b_.iloc[0] for s_, b_ in ranked_.items() if len(b_)}
+        if ranked_:
+            best_ = min(ranked_, key=lambda s_: ranked_[s_]["PLACE"])
+            high_ = ranked_[best_]["PLACE"] <= 250  # further down it isn't worth a headline
+            title_ = f"All-time: {ui.ordinal(ranked_[best_]['PLACE'])} in {ALL_TIME[best_].lower()}"
+            with st.expander(title_ if high_ else "Career totals and all-time places"):
+                st.dataframe(
+                    pd.DataFrame(
+                        {
+                            "Career": {ALL_TIME[s_]: v_[s_] for s_, v_ in ranked_.items()},
+                            "All-time": {ALL_TIME[s_]: ui.ordinal(v_["PLACE"]) for s_, v_ in ranked_.items()},
+                            "Next up": {ALL_TIME[s_]: v_["NEXT"] for s_, v_ in ranked_.items()},
+                            "To pass": {ALL_TIME[s_]: v_["NEED"] for s_, v_ in ranked_.items()},
+                        }
+                    ).style.format({"Career": "{:,.0f}", "To pass": "{:,.0f}"}, na_rep="-"),
+                    width="stretch",
+                )
+                st.caption("Regular season, through his latest game. More on the All-time page.")
+
         if hist["SEASON"].nunique() > 1:
             with st.expander("Season by season"):
                 rows = []
@@ -3998,6 +4084,96 @@ if PAGE == "compare":
                 legend=dict(orientation="h", y=1.1),
             )
             show(fig, "cmp_pt")
+
+# ---------- All-time ----------
+if PAGE == "alltime":
+    st.markdown("### All-time")
+    careers_ = load_careers()
+    if careers_.empty:
+        st.info("Career totals aren't here yet. They come with the next daily update.")
+    else:
+        stat_ = st.pills("Stat", list(ALL_TIME), format_func=ALL_TIME.get, default="PTS", label_visibility="collapsed")
+        stat_ = stat_ or "PTS"
+        word_ = ALL_TIME[stat_].lower()
+        board_ = load_all_time(stat_)
+        climb_ = board_[board_["ACTIVE"] & (board_["PLACE"] <= 100)]
+        soon_ = climb_.dropna(subset=["GAMES"]).sort_values(["GAMES", "PLACE"]).head(4)
+        if len(soon_):
+            st.markdown("**Next to move up** (top 100, at this season's pace)")
+            st.html(
+                ui.grid(
+                    [
+                        ui.stat_card(
+                            r_.PLAYER_NAME,
+                            f"{ui.ordinal(r_.PLACE)}",
+                            f"{r_.NEED:,.0f} {word_ if r_.NEED != 1 else word_.replace('games', 'game')} to pass "
+                            f"{r_.NEXT}, about {r_.GAMES:.0f} game{'' if r_.GAMES == 1 else 's'}",
+                        )
+                        for r_ in soon_.itertuples()
+                    ],
+                    "four",
+                )
+            )
+        left, right = st.columns(2)
+        with left:
+            st.markdown(f"**Most {word_} ever**")
+            top_ = board_.head(50)
+            st.dataframe(
+                pd.DataFrame(
+                    {
+                        "#": top_["PLACE"],
+                        "Player": top_["PLAYER_NAME"] + top_["ACTIVE"].map({True: " ●", False: ""}),
+                        "Total": top_[stat_],
+                        "Per game": top_[stat_] / top_["GP"] if stat_ != "GP" else None,
+                        "Years": career_years(top_),
+                    }
+                )
+                .dropna(axis=1, how="all")
+                .style.format({"Total": "{:,.0f}", "Per game": "{:.1f}"}),
+                hide_index=True,
+                width="stretch",
+                height=520,
+            )
+            st.caption("● = has played this season.")
+        with right:
+            st.markdown("**Active players in the top 100**")
+            st.dataframe(
+                pd.DataFrame(
+                    {
+                        "#": climb_["PLACE"],
+                        "Player": climb_["PLAYER_NAME"],
+                        "Total": climb_[stat_],
+                        "Next up": climb_["NEXT"].fillna("Nobody: he's first"),
+                        "To pass": climb_["NEED"],
+                        "Games": climb_["GAMES"],
+                    }
+                ).style.format({"Total": "{:,.0f}", "To pass": "{:,.0f}", "Games": "{:.0f}"}, na_rep="-"),
+                hide_index=True,
+                width="stretch",
+                height=520,
+            )
+            st.caption("Games = how many it would take at what he's averaging this season.")
+
+        st.markdown("**Compare careers, any era**")
+        name_of = (careers_["PLAYER_NAME"] + " (" + career_years(careers_) + ")").set_axis(careers_["PLAYER_ID"])
+        by_points = careers_.sort_values("PTS", ascending=False)["PLAYER_ID"].tolist()
+        picked_ = st.multiselect(
+            "Players (up to four)",
+            by_points,
+            default=by_points[:2],
+            max_selections=4,
+            format_func=name_of.get,
+        )
+        if picked_:
+            st.dataframe(career_table(careers_, picked_), width="stretch")
+            st.caption(
+                "The place in brackets is where he ranks all-time in the total. A dash means the league didn't count it yet: "
+                "steals and blocks started in 1973-74, threes in 1979-80. Eras differ in pace and in the three-point line, "
+                "so totals favor some and averages favor others."
+            )
+        st.caption(
+            "Regular season only, this season included. Always up to date, whatever season is picked in the menu."
+        )
 
 # ---------- Fantasy ----------
 if PAGE == "fantasy":

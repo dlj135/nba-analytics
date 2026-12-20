@@ -621,7 +621,9 @@ def collect(season, skip_pbp):
                         "STATUS",
                     ] + [f"PROJ_{s}" for s in projections.STATS]
                     snap = up[keep].assign(
-                        DATE=up["DATE"].astype(str), made_at=datetime.now().isoformat(timespec="seconds")
+                        DATE=up["DATE"].astype(str),
+                        made_at=datetime.now().isoformat(timespec="seconds"),
+                        model=projections.MODEL_VERSION,
                     )
                     _write(conn, snap, "projections_log")
                     conn.commit()
@@ -754,6 +756,16 @@ def collect(season, skip_pbp):
 
             step("props", props_model)
             step("self-check", self_check)
+
+            def model_versions():
+                import versions
+
+                if not versions.due():
+                    return
+                print("[versions] Comparing each model with the version before it (a minute or two)...")
+                print(f"[versions] {len(versions.run(conn))} comparisons saved")
+
+            step("versions", model_versions)
 
         print(f"\nDone in {(time.time() - start) / 60:.1f} min. Database now holds:")
         for table in [
