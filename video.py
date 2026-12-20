@@ -41,10 +41,11 @@ FPS = 25
 HUB = "https://huggingface.co"
 SPORTSMOT = f"{HUB}/datasets/MCG-NJU/SportsMOT/resolve/main"
 EBARD = f"{HUB}/GabrieleGiudici/E-BARD-detection-models/resolve/main"
+COURT_LABELS = "datasets/koppolusameer/basketball-keypoint-detection-yolov8"
 
 
 def get():
-    """Stream the SportsMOT archives and keep only the basketball clips. Then the player finder."""
+    """Stream the SportsMOT archives and keep only the basketball clips. Then the player finder and the court labels."""
     import tarfile
     from urllib.request import urlopen
 
@@ -59,6 +60,25 @@ def get():
                     target.write_bytes(archive.extractfile(item).read())
     FINDER.parent.mkdir(parents=True, exist_ok=True)
     FINDER.write_bytes(urlopen(f"{EBARD}/BODD_rf-detr-nano_0000/{FINDER.name}").read())
+    get_court_labels()
+
+
+def get_court_labels():
+    """The labeled NBA frames the court reader learns from. Skips files already here."""
+    from concurrent.futures import ThreadPoolExecutor
+    from urllib.parse import quote
+    from urllib.request import urlopen
+
+    def fetch(name):
+        target = COURT / name
+        if ".." not in name and not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(urlopen(f"{HUB}/{COURT_LABELS}/resolve/main/{quote(name)}").read())
+
+    names = [f["rfilename"] for f in json.load(urlopen(f"{HUB}/api/{COURT_LABELS}"))["siblings"]]
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(fetch, names))
+    return len(names)
 
 
 def frames(clip):
