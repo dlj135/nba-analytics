@@ -5,6 +5,13 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Video lab off the menu
+
+**Changed:** Video lab is no longer in the sidebar. Broadcast clips stay behind the scenes (owner's call): video tracking is for better
+models and data, not something to watch in the app. The page still opens at `?page=video`, to check the tracker's work.
+
+---
+
 ## 2026-12-20: Who guarded whom, every game
 
 **Added:** a `game_matchups` table: for every game, each scorer against each player who guarded him, for how many possessions,
