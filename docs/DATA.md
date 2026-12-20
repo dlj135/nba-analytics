@@ -117,6 +117,23 @@ Official box score lines from NBA.com's game log (one request per season).
 
 **Unique key:** `GAME_ID` + `PLAYER_ID`. **Updates:** new rows added.
 
+### `tracking`: camera-tracking stats, one row per player per game
+From the NBA's arena cameras via NBA.com (`LeagueDashPtStats`), pulled one game day at a time (3 requests a day: Passing,
+Possessions, Drives) so each row is one game. Counts only: rates and shares can be worked out from them.
+
+| Column | Meaning |
+|---|---|
+| `GAME_ID`, `GAME_DATE`, `PLAYER_ID`, `TEAM_ID` | Which game, who. The team comes from the box score: NBA.com lists traded players under their team today, even for old games |
+| `PASSES_MADE`, `PASSES_RECEIVED` | Passes thrown and caught |
+| `AST`, `FT_AST`, `SECONDARY_AST`, `POTENTIAL_AST`, `AST_ADJ`, `AST_PTS_CREATED` | Assists (matches the box score), passes that led to free throws, the pass before the assist, passes that would have been assists if the shot went in, all of them together, and points from his assists |
+| `TOUCHES`, `FRONT_CT_TOUCHES`, `ELBOW_TOUCHES`, `POST_TOUCHES`, `PAINT_TOUCHES` | Times he had the ball, and where |
+| `TIME_OF_POSS` | Minutes holding the ball |
+| `DRIVES`, `DRIVE_FGM`/`FGA`, `DRIVE_FTM`/`FTA`, `DRIVE_PTS`, `DRIVE_PASSES`, `DRIVE_AST`, `DRIVE_TOV`, `DRIVE_PF` | Drives to the basket and what came of them |
+
+**Unique key:** `GAME_ID` + `PLAYER_ID`. **Updates:** new game days added; a day waits until every game that day has
+tracking, or a week has passed (DEN @ IND, 2026-11-07, has none). **Keep:** this season and last; older games are only
+kept as summaries (owner's decision).
+
 ### `schedule`: the season schedule (snapshot)
 Every game, played and upcoming. Replaced each run.
 
