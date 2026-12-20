@@ -12,6 +12,8 @@ paths:
 
 - Stat lines are lopsided (median under the mean), so a bell curve overrates the over.
   `projections.prob_over` uses the empirical miss shape instead.
+- Projected minutes are pulled onto a straight line learned from past games (`fit_minutes`, saved as `min_line`): without it, starters run
+  about a minute high. It's applied last, after absences. Projections saved before 2026-12-19 don't have it, so grade those separately.
 - The injury PDF must be read by word position (`x_tolerance=1`); plain text squashes spaces and scrambles wrapped cells.
 - The injury report spells names "Last, First" and with accents; match with `injuries.plain()`.
   Team names map to codes with `injuries.TEAM_CODES` (also used for sportsbook team names).

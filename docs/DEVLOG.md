@@ -5,6 +5,16 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: props: starters no longer projected a minute too high
+
+**Fixed:** players projected for 28+ minutes were playing 1.2 fewer than projected. `projections.py` now learns a straight line from projected to
+real minutes (`fit_minutes`) and moves every projection onto it. A 36-minute projection becomes about 34.6; a 12-minute one barely moves.
+
+**Tested** on 23,489 later player-games, learned only on earlier ones: starters' minutes went from 1.17 too high to 0.10, and the average miss in
+points from 4.831 to 4.810. Over/under chances stayed the same (points a hair better, the others a hair worse).
+
+---
+
 ## 2026-12-19: research: lost leads
 
 **Question:** when do 10-point leads get lost, and is it the bench? (`notebooks/lost_leads.ipynb`)

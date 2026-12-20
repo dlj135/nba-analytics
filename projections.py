@@ -189,6 +189,29 @@ def fit_absorb(player_games, team_games, missing, before=None):
     return float(np.clip(coef[1], 0, 0.85))
 
 
+def fit_minutes(base):
+    """
+    Straight line from projected to real minutes in past games: (intercept, slope). Big projections run
+    high (a starter's recent minutes don't include the foul trouble, blowout or injury that's coming), so
+    the line pulls them down a little.
+    """
+    slope, intercept = np.polyfit(base["PROJ_MIN"], base["MIN"], 1)
+    return float(intercept), float(slope)
+
+
+def correct_minutes(df, line):
+    """Move projected minutes onto the fit_minutes line; every stat moves by the same share. No line = no change."""
+    if not line:
+        return df
+    df = df.copy()
+    new_min = line[0] + line[1] * df["PROJ_MIN"]
+    scale = new_min / df["PROJ_MIN"]
+    for s in STATS:
+        df[f"PROJ_{s}"] = df[f"PROJ_{s}"] * scale
+    df["PROJ_MIN"] = new_min
+    return df
+
+
 def fit_usage(bt, base):
     """
     How much each stat rises per share of team usage that's out, from past games:
@@ -204,7 +227,15 @@ def fit_usage(bt, base):
 
 
 def backtest(
-    player_games, team_games, min_games=5, min_proj_min=12, usage_k=None, absences=True, missing=None, absorb=None
+    player_games,
+    team_games,
+    min_games=5,
+    min_proj_min=12,
+    usage_k=None,
+    absences=True,
+    missing=None,
+    absorb=None,
+    min_line=None,
 ):
     """
     Every player-game projected using only earlier games. With absences=True, teammates
@@ -223,7 +254,7 @@ def backtest(
         if len(missing):
             df = absence_adjust(df, missing, usage_k, absorb=absorb)
     df = df[(df["GP_BEFORE"] >= min_games) & (df["PROJ_MIN"] >= min_proj_min)]
-    return df.dropna(subset=[f"PROJ_{s}" for s in STATS])
+    return correct_minutes(df.dropna(subset=[f"PROJ_{s}" for s in STATS]), min_line)
 
 
 def fit_spread(bt):
@@ -244,8 +275,12 @@ def train(player_games, team_games):
     missing = availability.team_missing(availability.past_absences(player_games, team_games))
     absorb = fit_absorb(player_games, team_games, missing) if len(missing) else MIN_ABSORB
     base = backtest(player_games, team_games, missing=missing, absorb=absorb)
+    min_line = fit_minutes(base) if len(base) > 200 else None
+    base = correct_minutes(base, min_line)
     usage_k = fit_usage(base, base) if "USG_SHARE_OUT" in base else {}
-    bt = backtest(player_games, team_games, usage_k=usage_k, missing=missing, absorb=absorb).sort_values("DATE")
+    bt = backtest(
+        player_games, team_games, usage_k=usage_k, missing=missing, absorb=absorb, min_line=min_line
+    ).sort_values("DATE")
     spread = fit_spread(bt)
     # the honest report card (shape learned on the first half, graded on the second), saved so the
     # app can show it without re-running the whole test every time Props opens
@@ -260,6 +295,7 @@ def train(player_games, team_games):
                 "spread": spread,
                 "usage_k": usage_k,
                 "absorb": absorb,
+                "min_line": min_line,
                 "games": len(bt),
                 "summary": summary,
                 "trained_at": pd.Timestamp.now().isoformat(timespec="seconds"),
@@ -299,6 +335,13 @@ def load_absorb():
 
     f = PROJECT_DIR / "data" / "props_model.json"
     return json.loads(f.read_text()).get("absorb", MIN_ABSORB) if f.exists() else MIN_ABSORB
+
+
+def load_min_line():
+    import json
+
+    f = PROJECT_DIR / "data" / "props_model.json"
+    return json.loads(f.read_text()).get("min_line") if f.exists() else None
 
 
 def summarize(bt, spread):
@@ -469,7 +512,8 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
     df = df.drop(columns=["MIN_BOOST"], errors="ignore")
     missing = pd.DataFrame(missing_rows).set_index(["GAME_ID", "TEAM_ABBREVIATION"])
     df = absence_adjust(df, missing, load_usage_k(), absorb=load_absorb())
-    return df[df["PROJ_MIN"] >= 8].sort_values("PROJ_PTS", ascending=False).reset_index(drop=True)
+    df = correct_minutes(df[df["PROJ_MIN"] >= 8], load_min_line())
+    return df.sort_values("PROJ_PTS", ascending=False).reset_index(drop=True)
 
 
 def compare_to_lines(proj, props, spread=None):
