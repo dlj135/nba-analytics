@@ -5,6 +5,20 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: Spacing and movement from video
+
+**Added:** `spacing.py` turns players' spots on the court into basketball: how much floor the offense covers, how far each player is from his nearest
+teammate, how many are behind the three-point line, and how fast everyone moves. `spacing.py draw` puts it on the 2D court video.
+
+**How much to trust it** (11 NBA clips, the same moments measured from the hand-marked players): floor covered is off by 39 square feet (a typical
+offense covers about 490), the nearest teammate by 0.9 ft, players behind the line by 0.3. It names the right offense 98% of the time.
+Average speed 4.5 mph, by hand 4.4. It reads slightly tight: about 27 square feet low on average.
+
+**The limit:** it needs all five attackers, which it has for 23% of a clip (46% when people mark the players). Hidden players are filled in for up to
+2 seconds; longer than that and the errors grew. Two games is far too little to say anything about a team: this shows that measuring works.
+
+---
+
 ## 2026-12-19: Players on a 2D court
 
 **Added:** `video.py` now works out where each player stands, in feet, and draws it on a 2D court under the clip. A small network (`court_net.py`,

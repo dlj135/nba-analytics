@@ -49,7 +49,7 @@ status really changes, not for every task.
 | Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading | First honest read vs. the market | `area: props` |
 | Beyond the game | The league around the games | Official injury report, fantasy page, award races, salaries, draft history, all-time lists, pick value, prospects with college stats, transactions | More history | `area: league` |
 | AI | Ask in plain English | Question box on a free local model | Follow-up questions, more accuracy | `area: ai` |
-| Video | Positioning and spacing from game footage | Finds players in real NBA clips (86%) and puts them on a 2D court, about a third of a foot off; keeping the right number on each is still shaky (52%) | Read jersey numbers, track spacing | `area: video` |
+| Video | Positioning and spacing from game footage | Finds players in real NBA clips (86%) and puts them on a 2D court, about a third of a foot off; keeping the right number on each is still shaky (52%). Measures spacing and speed | Read jersey numbers, more games | `area: video` |
 | Shipping | A real app on desktop and phone | Desktop window + icon on Windows, daily update, iPhone access over Tailscale | Standalone `.exe`, homelab, then maybe public | `area: shipping` |
 
 The order of work is under "Next up" in [Current state](#current-state-update-this-section-every-session).
@@ -155,6 +155,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `codex_review.py` | Developer tool: asks Codex (free ChatGPT plan) to review a change. It only sees a locked copy without `.env` or `data/`. Chats stay in `data/codex/`. |
 | `ui.py` | The look: HTML cards and rows, table colors for the dark theme, plain column names. No data loading, no Streamlit. |
 | `video.py` | Finds and follows players in broadcast clips and puts them on a 2D court. Not part of the app: own Python folder (`data/video/venv`, `requirements-video.txt`), needs the home PC's graphics card. Steps and sources are at the top of the file. |
+| `spacing.py` | Spacing and speed from the spots `video.py` finds, checked against hand-marked players. |
 | `court_net.py` | The court reader `video.py` uses: a network that finds 33 fixed court markings in a picture. |
 | `versions.py` | Each model against the version before it, on the same unseen games. `python versions.py` prints the table; the Track record page shows it. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
@@ -180,7 +181,7 @@ servers, so collection runs from a home or work machine, never a cloud host.
   season average, with honest over/under chances. How each was tested: `.claude/rules/props.md`.
 - **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines and the season outlook. The app
   grades the picks. Fine-tuning waits for ~200+ graded games; read the market scoreboard after a few weeks.
-- **Next up (in order; details in the `priority: next` issues):** video tracking. The homelab (Windows) happens whenever there's time for hands-on setup.
+- **Next up (in order; details in the `priority: next` issues):** better video tracking (jersey numbers). The homelab (Windows) happens whenever there's time for hands-on setup.
 
 ## Audiences (who it's for)
 
