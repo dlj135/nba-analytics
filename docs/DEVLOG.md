@@ -5,6 +5,18 @@ Newest at the top.
 
 ---
 
+## 2026-12-19: Did the last change help?
+
+**Added:** `versions.py` grades each model against the version before it, on the same games, learning only from earlier ones. The Track record page
+shows the table. `update.py` redoes it once a week, or right away when a model changes. Saved props projections now say which version made them.
+
+**What it says:** all three changes helped, mostly by a little. Game picks: winners missed 33.5% -> 32.6% (2,571 games) from knowing who's out.
+Props: points miss 4.836 -> 4.815. Win probability: last-minute Brier 0.0534 -> 0.0490 from knowing who has the ball.
+
+**When a model changes:** bump its `MODEL_VERSION` and make "before" in `versions.py` the version being replaced.
+
+---
+
 ## 2026-12-19: All-time page
 
 **Added:** an All-time page (under Players): the career list for seven stats, which active players are about to pass someone and in about how many

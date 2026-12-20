@@ -155,6 +155,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `codex_review.py` | Developer tool: asks Codex (free ChatGPT plan) to review a change. It only sees a locked copy without `.env` or `data/`. Chats stay in `data/codex/`. |
 | `ui.py` | The look: HTML cards and rows, table colors for the dark theme, plain column names. No data loading, no Streamlit. |
 | `video.py` | Finds and follows players in broadcast clips. Not part of the app: own Python folder (`data/video/venv`, `requirements-video.txt`), needs the home PC's graphics card. Steps and sources are at the top of the file. |
+| `versions.py` | Each model against the version before it, on the same unseen games. `python versions.py` prints the table; the Track record page shows it. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `ruff.toml` | Formatter + linter settings (`ruff format .`, `ruff check .`). |
 | `notebooks/` | One-question investigations (Celtics case studies). |
