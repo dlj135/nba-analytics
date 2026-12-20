@@ -1271,11 +1271,13 @@ PAGES = {
         ("roster", "Roster"),
     ],
     "Players": [("player", "Player pages"), ("compare", "Compare"), ("alltime", "All-time")],
-    "Learn": [("record", "Track record"), ("video", "Video lab"), ("glossary", "Glossary")],
+    "Learn": [("record", "Track record"), ("glossary", "Glossary")],
 }
 TEAM_PAGES = [k for k, _ in PAGES["Teams"]]  # the only pages with a team picker
 CLUTCH_PAGES = ["shots", "lineups", "roster"]
-PAGE_NAMES = {k: v for items in PAGES.values() for k, v in items}
+# not in the menu, but open by address (?page=video): video stays behind the scenes, this is for checking the tracker
+HIDDEN_PAGES = {"video": "Video lab"}
+PAGE_NAMES = {k: v for items in PAGES.values() for k, v in items} | HIDDEN_PAGES
 if "page" not in st.session_state:
     st.session_state.page = st.query_params.get("page", "home")
 if st.session_state.page not in PAGE_NAMES:
