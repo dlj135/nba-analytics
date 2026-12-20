@@ -42,4 +42,5 @@ paths:
 - Comparing players across eras: scale Game Score to the league's rate that season. It went from 0.30 a minute in 1996-97 to 0.39 in 2025-26.
 - Salaries come from Basketball-Reference's 30 team pages, not its one all-players page: that one shows the combined amount on both rows when two teams pay a player, so payrolls double count.
 - Tracking stats (`LeagueDashPtStats`) list a traded player under his team today, even for old games. Match them to games on player + day, and take the team from `player_games`.
+- Per-game matchups (`boxscorematchupsv3`): `nba_api`'s parser crashes on unpublished games and its Off/Def labels contradict its own data. `update.fetch_game_matchups` reads the raw reply; the outer player is the offense.
 - New season: add the NBA's cap, tax and apron numbers to `contracts.CAP_LINES`. Without them the page shows payrolls with no lines.

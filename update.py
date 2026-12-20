@@ -24,6 +24,8 @@ What it collects (per season):
   player_roles  games started, plus minutes in the NBA Cup final (two requests per season)
   tracking      camera-tracking stats per player per game: passes, touches, time on the ball, drives
                 (three requests per game day, only new days)
+  game_matchups  who guarded whom in every game, and how the scorer did (one request per game, only new games;
+                skipped with --skip-pbp)
 
 Current season only, on top of that:
   injuries      the league's newest official injury report (one PDF per run)
@@ -68,6 +70,7 @@ from nba_api.stats.endpoints import (
     shotchartdetail,
     synergyplaytypes,
 )
+from nba_api.stats.library.http import NBAStatsHTTP
 from nba_api.stats.static import teams
 
 CURRENT_SEASON = "2026-27"
@@ -323,6 +326,70 @@ def save_tracking(conn, season):
     print(f"[tracking] {total} player-games added")
 
 
+def fetch_game_matchups(game_id):
+    """
+    Who guarded whom in one game: one row per scorer and defender, with the scorer's numbers against him.
+    Read from the raw reply: nba_api's own parser crashes on games not published yet, and its labels mix up which side is
+    which. The outer player is the offense (checked: their matchup points add up to their box score points).
+    """
+    reply = NBAStatsHTTP().send_api_request(
+        endpoint="boxscorematchupsv3",
+        parameters={"GameID": game_id, "LeagueID": "00", "endPeriod": 0, "endRange": 0, "rangeType": 0}
+        | {"startPeriod": 0, "startRange": 0},
+    )
+    game = next(v for k, v in reply.get_dict().items() if k != "meta")
+    rows = []
+    for side, other in (("homeTeam", "awayTeam"), ("awayTeam", "homeTeam")):
+        for p in game[side]["players"]:
+            for m in p["matchups"]:
+                stats = {k: v for k, v in m["statistics"].items() if k != "matchupMinutes" and "ercentage" not in k}
+                rows.append(
+                    {
+                        "GAME_ID": game_id,
+                        "OFF_PLAYER_ID": p["personId"],
+                        "OFF_TEAM_ID": game[side]["teamId"],
+                        "DEF_PLAYER_ID": m["personId"],
+                        "DEF_TEAM_ID": game[other]["teamId"],
+                        **stats,  # matchupMinutesSort is seconds; percentages left out (work them out from the counts)
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def save_game_matchups(conn, season):
+    """Every finished game without matchups yet. A game NBA.com hasn't published returns nothing and is tried again."""
+    games = pd.read_sql(
+        "SELECT DISTINCT GAME_ID, GAME_DATE FROM team_games WHERE SEASON_ID = ? AND WL IS NOT NULL",
+        conn,
+        params=(season_id(season),),
+    )
+    try:
+        have = {r[0] for r in conn.execute("SELECT DISTINCT GAME_ID FROM game_matchups")}
+    except sqlite3.OperationalError:  # table doesn't exist yet
+        have = set()
+    missing = games[~games["GAME_ID"].isin(have)].sort_values("GAME_ID")
+    print(f"[game_matchups] {len(missing)} games need matchups (about {len(missing) * 1.2 / 60:.0f} min)")
+    total, waiting = 0, 0
+    for i, (game_id, day) in enumerate(missing.itertuples(index=False), start=1):
+        time.sleep(0.6)
+        try:
+            df = fetch_game_matchups(game_id)
+        except Exception as e:  # one flaky game shouldn't stop the rest
+            print(f"[game_matchups] {game_id} failed ({type(e).__name__}), will retry next run")
+            continue
+        if df.empty:
+            waiting += 1  # not published yet (usually last night's games)
+            continue
+        total += append_new(
+            conn, df.assign(GAME_DATE=day), "game_matchups", ["GAME_ID", "OFF_PLAYER_ID", "DEF_PLAYER_ID"]
+        )
+        conn.commit()
+        if i % 100 == 0:
+            print(f"[game_matchups] {i}/{len(missing)} games done")
+    log_run(conn, "game_matchups", total, season)
+    print(f"[game_matchups] {total} rows added; {waiting} games not published yet, will retry next run")
+
+
 def fetch_matchups(season):
     """Who guarded whom, league-wide: one request per defending team."""
     frames = []
@@ -442,6 +509,9 @@ def add_indexes(conn):
         "CREATE INDEX IF NOT EXISTS idx_pgames_player ON player_games (PLAYER_ID, SEASON_ID)",
         "CREATE INDEX IF NOT EXISTS idx_pgames_game ON player_games (GAME_ID)",
         "CREATE INDEX IF NOT EXISTS idx_tracking_player ON tracking (PLAYER_ID, GAME_DATE)",
+        "CREATE INDEX IF NOT EXISTS idx_gmatch_off ON game_matchups (OFF_PLAYER_ID, GAME_DATE)",
+        "CREATE INDEX IF NOT EXISTS idx_gmatch_def ON game_matchups (DEF_PLAYER_ID, GAME_DATE)",
+        "CREATE INDEX IF NOT EXISTS idx_gmatch_game ON game_matchups (GAME_ID)",
     ]:
         try:
             conn.execute(sql)
@@ -619,6 +689,8 @@ def collect(season, skip_pbp):
         step("play_types", play_types)
         step("matchups", matchups)
         step("tracking", lambda: save_tracking(conn, season))
+        if not skip_pbp:  # one request per game, like play-by-play
+            step("game_matchups", lambda: save_game_matchups(conn, season))
         add_indexes(conn)
 
         def win_probability():
