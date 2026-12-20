@@ -3562,80 +3562,46 @@ if PAGE == "player":
             text = None if pd.isna(place) else ui.ordinal(int(place))
             return dict(delta=text, delta_color="off", delta_arrow="off")
 
-        m = st.columns(5)
-        m[0].metric("Shots", f"{sl['FGA']}")
-        m[1].metric("FG%", f"{sl['FG']:.1%}", **rank_of("FG"))
-        m[2].metric(f"3P% ({sl['FG3A']} att)", f"{sl['FG3']:.1%}" if sl["FG3A"] else "-", **rank_of("FG3"))
-        m[3].metric("eFG%", f"{sl['EFG']:.1%}", **rank_of("EFG"))
-        m[4].metric("Pts per shot", f"{sl['PPS']:.2f}", **rank_of("EFG"))  # always twice eFG%, so the same rank
-
         plog = db.player_game_log(pid, season)
+        PT = load_team(p_team, season) if p_team else None
+        floor_ = on_off(PT["pbp"], PT["lineups"], p_team, pid) if PT and PT["has_pbp"] else None
+
+        def true_shooting(d):
+            tries = d["FGA"].sum() + 0.44 * d["FTA"].sum()
+            return d["PTS"].sum() / (2 * tries) if tries else float("nan")
+
+        def league_rank(stat, otherwise=""):
+            place = rank_of(stat)["delta"]
+            return f"{place} in the NBA" if place else otherwise
+
+        # ---- the headline: four numbers, and how he's doing lately ----
         if len(plog):
             avg = plog[["MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV"]].mean()
-            ts_pct = (
-                plog["PTS"].sum() / (2 * (plog["FGA"].sum() + 0.44 * plog["FTA"].sum()))
-                if plog["FGA"].sum()
-                else float("nan")
-            )
-            mm = st.columns(7)
-            mm[0].metric("Games", len(plog))
-            mm[1].metric("Minutes", f"{avg['MIN']:.1f}", **rank_of("MIN"))
-            mm[2].metric("Points", f"{avg['PTS']:.1f}", **rank_of("PTS"))
-            mm[3].metric("Rebounds", f"{avg['REB']:.1f}", **rank_of("REB"))
-            mm[4].metric("Assists", f"{avg['AST']:.1f}", **rank_of("AST"))
-            mm[5].metric(
-                "Stocks", f"{avg['STL'] + avg['BLK']:.1f}", help="Steals + blocks per game", **rank_of("STOCKS")
-            )
-            mm[6].metric(
-                "True shooting",
-                f"{ts_pct:.1%}",
-                help="Points per shot attempt, counting free throws. League average is around 57-58%.",
-                **rank_of("TS"),
-            )
-            if len(ranks_):
-                st.caption(
-                    f"Small numbers are league ranks for {season}, among the {len(ranks_)} players in at least 70% of their "
-                    f"team's games. Shooting ranks also need 5 shots a game ({ranks_['FG'].count()} players), or 2 threes a "
-                    f"game for 3P% ({ranks_['FG3'].count()}). No rank means he hasn't played or shot enough."
+            tshoot = true_shooting(plog)
+            cards = [
+                ui.stat_card("Points a game", f"{avg['PTS']:.1f}", league_rank("PTS", f"in {len(plog)} games")),
+                ui.stat_card(
+                    "Rebounds / assists",
+                    f"{avg['REB']:.1f} / {avg['AST']:.1f}",
+                    " / ".join(r_ for r_ in (rank_of("REB")["delta"], rank_of("AST")["delta"]) if r_) or "a game",
+                ),
+                ui.stat_card(
+                    "True shooting",
+                    "-" if pd.isna(tshoot) else f"{tshoot:.1%}",
+                    league_rank("TS", "counts threes and free throws"),
+                ),
+            ]
+            if floor_ is not None and len(floor_) == 2:
+                on_, off_ = floor_["NET_RTG"]["On the floor"], floor_["NET_RTG"]["Off the floor"]
+                cards.append(ui.stat_card(f"{p_team} with him", f"{on_:+.1f}", f"{off_:+.1f} without, per 100 poss."))
+            st.html(ui.grid(cards, "four"))
+            if len(plog) >= 20:
+                last_ = plog.head(10)  # newest first
+                st.markdown(
+                    f"**Last 10 games:** {last_['PTS'].mean():.1f} points ({last_['PTS'].mean() - avg['PTS']:+.1f} vs. his season), "
+                    f"{last_['REB'].mean():.1f} rebounds, {last_['AST'].mean():.1f} assists, "
+                    f"{true_shooting(last_):.1%} true shooting."
                 )
-
-        deal_ = db.contracts()
-        covered_ = len(deal_) and (deal_["SEASON_ID"] == db.season_id(season)).any()
-        deal_ = (
-            deal_[(deal_["PLAYER_ID"] == pid) & (deal_["SEASON_ID"] >= db.season_id(season))] if len(deal_) else deal_
-        )
-        if len(deal_):
-            st.markdown("**Contract**")
-            deal_ = deal_.sort_values(["SEASON_ID", "SALARY"], ascending=[True, False])
-            st.html(
-                ui.grid(
-                    [
-                        ui.stat_card(
-                            db.season_from_id(r.SEASON_ID),
-                            ui.money(r.SALARY),
-                            f"{r.TEAM_ABBREVIATION} · {r.OPTION} option" if r.OPTION else r.TEAM_ABBREVIATION,
-                        )
-                        for r in deal_.itertuples()
-                    ],
-                    "small",
-                )
-            )
-            two_ = deal_["SEASON_ID"].duplicated().any()
-            st.caption(SALARY_CREDIT + (" Two teams in one season: an old team still owes money." if two_ else ""))
-        elif covered_:
-            st.caption("No contract listed. That's common for two-way and very short deals.")
-
-        with st.expander("Shareable player card"):
-            st.caption(
-                "One image with the shot chart, key numbers and zones vs. the league. "
-                "Hover it and click the 📷 camera icon to download a high-res PNG."
-            )
-            show(
-                player_card(ps_season, pname, p_team_name, season, sl, pct, league_zone),
-                "pp_card",
-                filename=f"{pname}_{season}_player_card",
-                brand=False,
-            )
 
         left, right = st.columns([3, 2])
         with left:
@@ -3644,8 +3610,39 @@ if PAGE == "player":
             st.markdown("**By zone vs. the league**")
             st.dataframe(zone_table(ps_season, league_zone), width="stretch")
 
+        # ---- everything else, one click away ----
+        with st.expander("All his numbers and league ranks"):
+            m = st.columns(5)
+            m[0].metric("Shots", f"{sl['FGA']}")
+            m[1].metric("FG%", f"{sl['FG']:.1%}", **rank_of("FG"))
+            m[2].metric(f"3P% ({sl['FG3A']} att)", f"{sl['FG3']:.1%}" if sl["FG3A"] else "-", **rank_of("FG3"))
+            m[3].metric("eFG%", f"{sl['EFG']:.1%}", **rank_of("EFG"))
+            m[4].metric("Pts per shot", f"{sl['PPS']:.2f}", **rank_of("EFG"))  # always twice eFG%, so the same rank
+            if len(plog):
+                mm = st.columns(7)
+                mm[0].metric("Games", len(plog))
+                mm[1].metric("Minutes", f"{avg['MIN']:.1f}", **rank_of("MIN"))
+                mm[2].metric("Points", f"{avg['PTS']:.1f}", **rank_of("PTS"))
+                mm[3].metric("Rebounds", f"{avg['REB']:.1f}", **rank_of("REB"))
+                mm[4].metric("Assists", f"{avg['AST']:.1f}", **rank_of("AST"))
+                mm[5].metric(
+                    "Stocks", f"{avg['STL'] + avg['BLK']:.1f}", help="Steals + blocks per game", **rank_of("STOCKS")
+                )
+                mm[6].metric(
+                    "True shooting",
+                    f"{tshoot:.1%}",
+                    help="Points per shot attempt, counting free throws. League average is around 57-58%.",
+                    **rank_of("TS"),
+                )
+                if len(ranks_):
+                    st.caption(
+                        f"Small numbers are league ranks for {season}, among the {len(ranks_)} players in at least 70% of their "
+                        f"team's games. Shooting ranks also need 5 shots a game ({ranks_['FG'].count()} players), or 2 threes a "
+                        f"game for 3P% ({ranks_['FG3'].count()}). No rank means he hasn't played or shot enough."
+                    )
+
         if len(plog):
-            with st.expander(f"Game log ({len(plog)} games)"):
+            with st.expander(f"Game log: {len(plog)} games"):
                 gl = plog.copy()
                 gl["Result"] = gl["WL"] + " " + gl["MATCHUP"].str[-9:]
                 st.dataframe(
@@ -3657,127 +3654,136 @@ if PAGE == "player":
                     height=420,
                 )
 
-        st.subheader("Trends: rolling 10 games")
-        pgm = (
-            ps_season.groupby(["GAME_ID", "DATE"])
-            .apply(
-                lambda d: pd.Series(
-                    {
-                        "FGA": len(d),
-                        "FGM": d["SHOT_MADE_FLAG"].sum(),
-                        "FG3A": (d["VALUE"] == 3).sum(),
-                        "FG3M": d.loc[d["VALUE"] == 3, "SHOT_MADE_FLAG"].sum(),
-                    }
-                ),
-                include_groups=False,
-            )
-            .reset_index()
-            .sort_values("DATE")
-        )
-        roll = pgm[["FGA", "FGM", "FG3A", "FG3M"]].rolling(10, min_periods=3).sum()
-        pgm["eFG%"] = (roll["FGM"] + 0.5 * roll["FG3M"]) / roll["FGA"]
-        pgm["3P%"] = roll["FG3M"] / roll["FG3A"]
-        t1, t2 = st.columns(2)
-        with t1:
-            fig = go.Figure()
-            fig.add_trace(go.Scatter(x=pgm["DATE"], y=pgm["eFG%"], name="eFG%", line=dict(color=GREEN, width=3)))
-            fig.add_trace(go.Scatter(x=pgm["DATE"], y=pgm["3P%"], name="3P%", line=dict(color=GOLD, width=2)))
-            fig.update_layout(
-                height=320,
-                margin=dict(t=30),
-                yaxis_tickformat=".0%",
-                title="Shooting",
-                legend=dict(orientation="h", y=-0.2),
-            )
-            show(fig, "pp_trend_eff")
-        with t2:
-            fig = go.Figure(go.Bar(x=pgm["DATE"], y=pgm["FGA"], name="Shots that game", marker_color=MUTED))
-            fig.add_trace(
-                go.Scatter(
-                    x=pgm["DATE"],
-                    y=pgm["FGA"].rolling(10, min_periods=3).mean(),
-                    name="10-game average",
-                    line=dict(color=INK, width=3),
-                )
-            )
-            fig.update_layout(height=320, margin=dict(t=30), title="Shot volume", legend=dict(orientation="h", y=-0.2))
-            show(fig, "pp_trend_vol")
-
         pt = L["play_types"]
         ppt = (
             pt[(pt["LEVEL"] == "player") & (pt.get("PLAYER_ID", pd.Series(dtype=float)) == pid)] if not pt.empty else pt
         )
         if not ppt.empty:
-            st.subheader("How he scores (play types)")
             ppt = ppt.assign(PLAY=play_name(ppt["PLAY_TYPE"])).sort_values("POSS", ascending=False)
-            fig = go.Figure(
-                go.Bar(
-                    x=ppt["PLAY"],
-                    y=ppt["POSS"],
-                    marker_color=GREEN,
-                    text=ppt["PPP"].map("{:.2f} PPP".format),
-                    textposition="outside",
-                    customdata=ppt["PERCENTILE"],
-                    hovertemplate="%{x}<br>%{y} possessions<br>Percentile: %{customdata:.0%}<extra></extra>",
+            top_ = " and ".join(ppt["PLAY"].head(2).str.lower())
+            with st.expander(f"How he scores: mostly {top_}"):
+                fig = go.Figure(
+                    go.Bar(
+                        x=ppt["PLAY"],
+                        y=ppt["POSS"],
+                        marker_color=GREEN,
+                        text=ppt["PPP"].map("{:.2f} PPP".format),
+                        textposition="outside",
+                        customdata=ppt["PERCENTILE"],
+                        hovertemplate="%{x}<br>%{y} possessions<br>Percentile: %{customdata:.0%}<extra></extra>",
+                    )
                 )
+                fig.update_layout(height=360, margin=dict(t=20), yaxis_title="Possessions")
+                show(fig, "pp_pt")
+
+        with st.expander("Shooting trends: rolling 10 games"):
+            pgm = (
+                ps_season.groupby(["GAME_ID", "DATE"])
+                .apply(
+                    lambda d: pd.Series(
+                        {
+                            "FGA": len(d),
+                            "FGM": d["SHOT_MADE_FLAG"].sum(),
+                            "FG3A": (d["VALUE"] == 3).sum(),
+                            "FG3M": d.loc[d["VALUE"] == 3, "SHOT_MADE_FLAG"].sum(),
+                        }
+                    ),
+                    include_groups=False,
+                )
+                .reset_index()
+                .sort_values("DATE")
             )
-            fig.update_layout(height=360, margin=dict(t=20), yaxis_title="Possessions")
-            show(fig, "pp_pt")
+            roll = pgm[["FGA", "FGM", "FG3A", "FG3M"]].rolling(10, min_periods=3).sum()
+            pgm["eFG%"] = (roll["FGM"] + 0.5 * roll["FG3M"]) / roll["FGA"]
+            pgm["3P%"] = roll["FG3M"] / roll["FG3A"]
+            t1, t2 = st.columns(2)
+            with t1:
+                fig = go.Figure()
+                fig.add_trace(go.Scatter(x=pgm["DATE"], y=pgm["eFG%"], name="eFG%", line=dict(color=GREEN, width=3)))
+                fig.add_trace(go.Scatter(x=pgm["DATE"], y=pgm["3P%"], name="3P%", line=dict(color=GOLD, width=2)))
+                fig.update_layout(
+                    height=320,
+                    margin=dict(t=30),
+                    yaxis_tickformat=".0%",
+                    title="Shooting",
+                    legend=dict(orientation="h", y=-0.2),
+                )
+                show(fig, "pp_trend_eff")
+            with t2:
+                fig = go.Figure(go.Bar(x=pgm["DATE"], y=pgm["FGA"], name="Shots that game", marker_color=MUTED))
+                fig.add_trace(
+                    go.Scatter(
+                        x=pgm["DATE"],
+                        y=pgm["FGA"].rolling(10, min_periods=3).mean(),
+                        name="10-game average",
+                        line=dict(color=INK, width=3),
+                    )
+                )
+                fig.update_layout(
+                    height=320, margin=dict(t=30), title="Shot volume", legend=dict(orientation="h", y=-0.2)
+                )
+                show(fig, "pp_trend_vol")
 
         mu_o, mu_d = db.player_matchups(pid, season), db.player_defense(pid, season)
         if len(mu_o) or len(mu_d):
-            st.subheader("Matchups")
-            a, b = st.columns(2)
-            with a:
-                st.markdown("**Who guards him most**")
-                if len(mu_o):
-                    st.dataframe(
-                        mu_o.sort_values("PARTIAL_POSS", ascending=False)
-                        .head(10)[
-                            ["DEF_PLAYER_NAME", "DEF_TEAM", "PARTIAL_POSS", "PLAYER_PTS", "MATCHUP_FGM", "MATCHUP_FGA"]
-                        ]
-                        .rename(
-                            columns={
-                                "DEF_PLAYER_NAME": "Defender",
-                                "DEF_TEAM": "Team",
-                                "PARTIAL_POSS": "Poss",
-                                "PLAYER_PTS": "Pts",
-                                "MATCHUP_FGM": "FG made",
-                                "MATCHUP_FGA": "FG att.",
-                            }
+            with st.expander("Matchups: who guards him, and who he guards"):
+                a, b = st.columns(2)
+                with a:
+                    st.markdown("**Who guards him most**")
+                    if len(mu_o):
+                        st.dataframe(
+                            mu_o.sort_values("PARTIAL_POSS", ascending=False)
+                            .head(10)[
+                                [
+                                    "DEF_PLAYER_NAME",
+                                    "DEF_TEAM",
+                                    "PARTIAL_POSS",
+                                    "PLAYER_PTS",
+                                    "MATCHUP_FGM",
+                                    "MATCHUP_FGA",
+                                ]
+                            ]
+                            .rename(
+                                columns={
+                                    "DEF_PLAYER_NAME": "Defender",
+                                    "DEF_TEAM": "Team",
+                                    "PARTIAL_POSS": "Poss",
+                                    "PLAYER_PTS": "Pts",
+                                    "MATCHUP_FGM": "FG made",
+                                    "MATCHUP_FGA": "FG att.",
+                                }
+                            )
+                            .style.format(
+                                {"Poss": "{:.0f}", "Pts": "{:.0f}", "FG made": "{:.0f}", "FG att.": "{:.0f}"}
+                            ),
+                            hide_index=True,
+                            width="stretch",
                         )
-                        .style.format({"Poss": "{:.0f}", "Pts": "{:.0f}", "FG made": "{:.0f}", "FG att.": "{:.0f}"}),
-                        hide_index=True,
-                        width="stretch",
-                    )
-                    st.caption(f"Guarded by {mu_o['DEF_PLAYER_NAME'].nunique()} different defenders this season.")
-            with b:
-                st.markdown("**Who he guards most**")
-                if len(mu_d):
-                    d_ = mu_d.sort_values("PARTIAL_POSS", ascending=False).head(10)
-                    d_ = d_.assign(PPP=d_["PLAYER_PTS"] / d_["PARTIAL_POSS"])
-                    st.dataframe(
-                        d_[["OFF_PLAYER_NAME", "PARTIAL_POSS", "PLAYER_PTS", "PPP"]]
-                        .rename(
-                            columns={
-                                "OFF_PLAYER_NAME": "Scorer",
-                                "PARTIAL_POSS": "Poss",
-                                "PLAYER_PTS": "Pts allowed",
-                                "PPP": "Pts per poss",
-                            }
+                        st.caption(f"Guarded by {mu_o['DEF_PLAYER_NAME'].nunique()} different defenders this season.")
+                with b:
+                    st.markdown("**Who he guards most**")
+                    if len(mu_d):
+                        d_ = mu_d.sort_values("PARTIAL_POSS", ascending=False).head(10)
+                        d_ = d_.assign(PPP=d_["PLAYER_PTS"] / d_["PARTIAL_POSS"])
+                        st.dataframe(
+                            d_[["OFF_PLAYER_NAME", "PARTIAL_POSS", "PLAYER_PTS", "PPP"]]
+                            .rename(
+                                columns={
+                                    "OFF_PLAYER_NAME": "Scorer",
+                                    "PARTIAL_POSS": "Poss",
+                                    "PLAYER_PTS": "Pts allowed",
+                                    "PPP": "Pts per poss",
+                                }
+                            )
+                            .style.format({"Poss": "{:.0f}", "Pts allowed": "{:.0f}", "Pts per poss": "{:.2f}"}),
+                            hide_index=True,
+                            width="stretch",
                         )
-                        .style.format({"Poss": "{:.0f}", "Pts allowed": "{:.0f}", "Pts per poss": "{:.2f}"}),
-                        hide_index=True,
-                        width="stretch",
-                    )
 
-        if p_team:
-            PT = load_team(p_team, season)
-            if PT["has_pbp"]:
-                st.subheader("On / off: how his team plays with him vs. without him")
-                oo_ = on_off(PT["pbp"], PT["lineups"], p_team, pid)
+        if floor_ is not None:
+            with st.expander("On / off: how his team plays with him vs. without him"):
                 st.dataframe(
-                    oo_[["MIN", "POSS", "PLUS_MINUS", "OFF_RTG", "DEF_RTG", "NET_RTG"]]
+                    floor_[["MIN", "POSS", "PLUS_MINUS", "OFF_RTG", "DEF_RTG", "NET_RTG"]]
                     .rename_axis("")
                     .pipe(ui.friendly)
                     .style.format(
@@ -3796,63 +3802,102 @@ if PAGE == "player":
                     "On/off is noisy: it also reflects who he plays with and against. Read it next to everything else."
                 )
 
+        deal_ = db.contracts()
+        covered_ = len(deal_) and (deal_["SEASON_ID"] == db.season_id(season)).any()
+        deal_ = (
+            deal_[(deal_["PLAYER_ID"] == pid) & (deal_["SEASON_ID"] >= db.season_id(season))] if len(deal_) else deal_
+        )
+        if len(deal_):
+            deal_ = deal_.sort_values(["SEASON_ID", "SALARY"], ascending=[True, False])
+            now_ = deal_.loc[deal_["SEASON_ID"] == db.season_id(season), "SALARY"].sum()
+            with st.expander("Contract" + (f": {ui.money(now_)} this season" if now_ else "")):
+                st.html(
+                    ui.grid(
+                        [
+                            ui.stat_card(
+                                db.season_from_id(r.SEASON_ID),
+                                ui.money(r.SALARY),
+                                f"{r.TEAM_ABBREVIATION} · {r.OPTION} option" if r.OPTION else r.TEAM_ABBREVIATION,
+                            )
+                            for r in deal_.itertuples()
+                        ],
+                        "small",
+                    )
+                )
+                two_ = deal_["SEASON_ID"].duplicated().any()
+                st.caption(SALARY_CREDIT + (" Two teams in one season: an old team still owes money." if two_ else ""))
+        elif covered_:
+            st.caption("No contract listed. That's common for two-way and very short deals.")
+
         if hist["SEASON"].nunique() > 1:
-            st.subheader("Season by season")
-            rows = []
-            for s_, grp_ in hist.groupby("SEASON"):
-                sl_ = shooting_line(grp_)
-                rows.append(
-                    {
-                        "Season": s_,
-                        "Team": grp_["TEAM_NAME"].iloc[-1],
-                        "Shots": sl_["FGA"],
-                        "FG%": sl_["FG"],
-                        "3P%": sl_["FG3"],
-                        "eFG%": sl_["EFG"],
-                        "Pts/shot": sl_["PPS"],
-                        "Share of 3s": sl_["FG3A"] / sl_["FGA"],
-                        "Share at rim": (grp_["SHOT_ZONE_BASIC"] == "Restricted Area").mean(),
-                    }
+            with st.expander("Season by season"):
+                rows = []
+                for s_, grp_ in hist.groupby("SEASON"):
+                    sl_ = shooting_line(grp_)
+                    rows.append(
+                        {
+                            "Season": s_,
+                            "Team": grp_["TEAM_NAME"].iloc[-1],
+                            "Shots": sl_["FGA"],
+                            "FG%": sl_["FG"],
+                            "3P%": sl_["FG3"],
+                            "eFG%": sl_["EFG"],
+                            "Pts/shot": sl_["PPS"],
+                            "Share of 3s": sl_["FG3A"] / sl_["FGA"],
+                            "Share at rim": (grp_["SHOT_ZONE_BASIC"] == "Restricted Area").mean(),
+                        }
+                    )
+                hs = pd.DataFrame(rows).sort_values("Season")
+                st.dataframe(
+                    hs.style.format(
+                        {
+                            "FG%": "{:.1%}",
+                            "3P%": "{:.1%}",
+                            "eFG%": "{:.1%}",
+                            "Pts/shot": "{:.2f}",
+                            "Share of 3s": "{:.0%}",
+                            "Share at rim": "{:.0%}",
+                        },
+                        na_rep="-",
+                    ),
+                    hide_index=True,
+                    width="stretch",
                 )
-            hs = pd.DataFrame(rows).sort_values("Season")
-            st.dataframe(
-                hs.style.format(
-                    {
-                        "FG%": "{:.1%}",
-                        "3P%": "{:.1%}",
-                        "eFG%": "{:.1%}",
-                        "Pts/shot": "{:.2f}",
-                        "Share of 3s": "{:.0%}",
-                        "Share at rim": "{:.0%}",
-                    },
-                    na_rep="-",
-                ),
-                hide_index=True,
-                width="stretch",
-            )
-            fig = go.Figure()
-            fig.add_trace(
-                go.Scatter(
-                    x=hs["Season"], y=hs["eFG%"], name="eFG%", mode="lines+markers", line=dict(color=GREEN, width=3)
+                fig = go.Figure()
+                fig.add_trace(
+                    go.Scatter(
+                        x=hs["Season"], y=hs["eFG%"], name="eFG%", mode="lines+markers", line=dict(color=GREEN, width=3)
+                    )
                 )
-            )
-            fig.add_trace(
-                go.Scatter(
-                    x=hs["Season"],
-                    y=hs["Share of 3s"],
-                    name="Share of shots that are 3s",
-                    mode="lines+markers",
-                    line=dict(color=GOLD, width=2),
+                fig.add_trace(
+                    go.Scatter(
+                        x=hs["Season"],
+                        y=hs["Share of 3s"],
+                        name="Share of shots that are 3s",
+                        mode="lines+markers",
+                        line=dict(color=GOLD, width=2),
+                    )
                 )
-            )
-            fig.update_layout(
-                height=320, margin=dict(t=20), yaxis_tickformat=".0%", legend=dict(orientation="h", y=-0.2)
-            )
-            show(fig, "pp_hist")
+                fig.update_layout(
+                    height=320, margin=dict(t=20), yaxis_tickformat=".0%", legend=dict(orientation="h", y=-0.2)
+                )
+                show(fig, "pp_hist")
         else:
             st.caption(
                 "Season-by-season history shows up here once past seasons are in the database "
                 "(`python update.py --season 2025-26`)."
+            )
+
+        with st.expander("Shareable player card"):
+            st.caption(
+                "One image with the shot chart, key numbers and zones vs. the league. "
+                "Hover it and click the 📷 camera icon to download a high-res PNG."
+            )
+            show(
+                player_card(ps_season, pname, p_team_name, season, sl, pct, league_zone),
+                "pp_card",
+                filename=f"{pname}_{season}_player_card",
+                brand=False,
             )
 
 # ---------- Compare ----------
