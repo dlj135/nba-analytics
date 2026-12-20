@@ -22,6 +22,8 @@ What it collects (per season):
   career_totals  regular season career totals for everyone who ever played (one request)
   season_totals  every player's totals per season since 1996-97 (older seasons once, then one request)
   player_roles  games started, plus minutes in the NBA Cup final (two requests per season)
+  tracking      camera-tracking stats per player per game: passes, touches, time on the ball, drives
+                (three requests per game day, only new days)
 
 Current season only, on top of that:
   injuries      the league's newest official injury report (one PDF per run)
@@ -55,6 +57,7 @@ from nba_api.stats.endpoints import (
     boxscoretraditionalv3,
     drafthistory,
     leaguedashplayerstats,
+    leaguedashptstats,
     leaguegamefinder,
     leaguegamelog,
     leagueleaders,
@@ -243,6 +246,83 @@ def fetch_play_types(season):
     return out
 
 
+TRACKING = ("Passing", "Possessions", "Drives")  # NBA.com's camera-tracking measures: one request each per game day
+TRACKING_GIVE_UP = 7  # days: after this, save a day even if a game is missing (its cameras may have failed)
+
+
+def fetch_tracking(season, day):
+    """
+    Camera-tracking stats for every player who played on one day ('2026-12-18'): passes, touches, drives.
+    One day at a time, so each row is one game and a model can use only the games before the one it predicts.
+    """
+    when = pd.Timestamp(day).strftime("%m/%d/%Y")
+    out = None
+    for measure in TRACKING:
+        time.sleep(0.6)
+        df = leaguedashptstats.LeagueDashPtStats(
+            season=season,
+            pt_measure_type=measure,
+            player_or_team="Player",
+            per_mode_simple="Totals",
+            date_from_nullable=when,
+            date_to_nullable=when,
+        ).get_data_frames()[0]
+        # keep the counts: shares and per-touch rates can be worked out from them, and names, MIN and points are in
+        # player_games already
+        drop = {"PLAYER_NAME", "TEAM_ABBREVIATION", "GP", "W", "L", "MIN", "POINTS"}
+        df = df[[c for c in df.columns if c not in drop and "_PCT" not in c and not c.startswith(("AVG_", "PTS_PER_"))]]
+        out = df if out is None else out.merge(df, on=["PLAYER_ID", "TEAM_ID"], how="outer")
+    return out.assign(GAME_DATE=day)
+
+
+def tracking_days_missing(conn, season):
+    """Game days this season, before today, with no tracking saved yet."""
+    days = [
+        r[0]
+        for r in conn.execute(
+            "SELECT DISTINCT GAME_DATE FROM player_games WHERE SEASON_ID = ? AND WL IS NOT NULL AND GAME_DATE < ?",
+            (season_id(season), datetime.now().strftime("%Y-%m-%d")),  # today's games may still be going
+        )
+    ]
+    try:
+        have = {r[0] for r in conn.execute("SELECT DISTINCT GAME_DATE FROM tracking")}
+    except sqlite3.OperationalError:  # table doesn't exist yet
+        have = set()
+    return sorted(d for d in days if d not in have)
+
+
+def save_tracking(conn, season):
+    """One game day at a time. A day is saved only once every game that day has tracking (or after a week)."""
+    days = tracking_days_missing(conn, season)
+    print(
+        f"[tracking] {len(days)} game days need tracking stats (about {len(days) * len(TRACKING) * 1.2 / 60:.0f} min)"
+    )
+    box = pd.read_sql(
+        "SELECT GAME_ID, GAME_DATE, PLAYER_ID, TEAM_ID FROM player_games WHERE SEASON_ID = ? AND WL IS NOT NULL",
+        conn,
+        params=(season_id(season),),
+    )
+    total, today = 0, pd.Timestamp.now().normalize()
+    for day in days:
+        try:
+            df = fetch_tracking(season, day)
+        except Exception as e:  # one flaky day shouldn't stop the rest
+            print(f"[tracking] {day} failed ({type(e).__name__}), will retry next run")
+            continue
+        played = box[box["GAME_DATE"] == day]
+        # tracking lists traded players under their team today, even for old games: take the team from the box
+        # score, and match on player + day alone (one game a day each), which also adds GAME_ID
+        df = df.drop(columns="TEAM_ID").merge(played, on=["GAME_DATE", "PLAYER_ID"])
+        have, want = df["GAME_ID"].nunique(), played["GAME_ID"].nunique()
+        if have < want and (today - pd.Timestamp(day)).days <= TRACKING_GIVE_UP:
+            print(f"[tracking] {day}: {have} of {want} games have tracking so far, will retry next run")
+            continue
+        total += append_new(conn, df, "tracking", ["GAME_ID", "PLAYER_ID"])
+        conn.commit()
+    log_run(conn, "tracking", total, season)
+    print(f"[tracking] {total} player-games added")
+
+
 def fetch_matchups(season):
     """Who guarded whom, league-wide: one request per defending team."""
     frames = []
@@ -361,6 +441,7 @@ def add_indexes(conn):
         "CREATE INDEX IF NOT EXISTS idx_matchups_def ON matchups (DEF_TEAM, SEASON_ID)",
         "CREATE INDEX IF NOT EXISTS idx_pgames_player ON player_games (PLAYER_ID, SEASON_ID)",
         "CREATE INDEX IF NOT EXISTS idx_pgames_game ON player_games (GAME_ID)",
+        "CREATE INDEX IF NOT EXISTS idx_tracking_player ON tracking (PLAYER_ID, GAME_DATE)",
     ]:
         try:
             conn.execute(sql)
@@ -537,6 +618,7 @@ def collect(season, skip_pbp):
             step("pbp", pbp)
         step("play_types", play_types)
         step("matchups", matchups)
+        step("tracking", lambda: save_tracking(conn, season))
         add_indexes(conn)
 
         def win_probability():

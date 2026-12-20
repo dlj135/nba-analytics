@@ -5,6 +5,27 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Tracking stats (passes, touches, drives)
+
+**Added:** a `tracking` table with the NBA's own camera-tracking numbers for every player in every game: passes made and caught,
+assists and near-assists, touches (and where), time holding the ball, drives and what came of them. This is how the models will
+learn how teams move the ball, and against whom. It replaces video for this: there's no free, legal source of this season's
+footage (#109), but NBA.com publishes what its arena cameras measure.
+
+**How:** one game day at a time (3 requests a day), so each row is one game and a backtest never sees later games. A day waits
+until every game that day has tracking, or gives up after a week.
+
+**Checked:** assists match the box scores exactly (21,739 of 21,739 this season). Every game has tracking except DEN @ IND on
+Nov 7: NBA.com has none for it.
+
+**What bit me:** NBA.com lists a traded player under his team *today*, even for games he played for his old team. Matching on
+team dropped 233 player-games; matching on player + day (one game a day) and taking the team from the box score fixed it.
+
+**Decided (owner):** the team-vs-team model that uses this gets a neutral name ("matchup model"). Raw tracking is kept for this
+season and last, so every new version can be re-tested on the same games; older games keep only a summary.
+
+---
+
 ## 2026-12-20: Video lab page
 
 **Added:** the video work is in the app now: Learn > Video lab. Pick one of the 11 NBA clips and watch the broadcast with the 2D court under it,
