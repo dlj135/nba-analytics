@@ -1,0 +1,11 @@
+# Only for video.py, in its own folder (data/video/venv), never in the app's .venv: these are several GB.
+# On an NVIDIA card install PyTorch first, or you get the slow version:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu132
+torch
+torchvision
+rfdetr
+supervision
+trackers
+opencv-python
+motmetrics
+scipy
