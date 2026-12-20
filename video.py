@@ -356,10 +356,10 @@ DOT = 10  # pixels per foot on the 2D court
 
 
 def blank_court():
-    """An empty 2D court, 94 x 50 feet."""
+    """An empty 2D court, 94 x 50 feet, with a strip below for text."""
     import cv2
 
-    pic, line = np.full((54 * DOT, 98 * DOT, 3), (32, 26, 20), np.uint8), (150, 140, 130)
+    pic, line = np.full((57 * DOT, 98 * DOT, 3), (32, 26, 20), np.uint8), (150, 140, 130)
 
     def px(x, y):
         return round((x + 2) * DOT), round((y + 2) * DOT)
@@ -381,18 +381,18 @@ def blank_court():
     return pic
 
 
-def draw(clip, every=1):
-    """out/<clip>/<clip>.mp4: the clip on top, the same moment on a 2D court below."""
+def draw(clip, extra=None):
+    """out/<clip>/<clip>.mp4: the clip on top, the same moment on a 2D court below. extra(court, frame) can add to it."""
     import cv2
 
     players, court = np.load(OUT / clip / "players.npz")["players"], blank_court()
     low = court.shape[0] * 1280 // court.shape[1]
     target = OUT / clip / f"{clip}.mp4"
-    film = cv2.VideoWriter(str(target), cv2.VideoWriter_fourcc(*"mp4v"), FPS / every, (1280, 720 + low))
+    film = cv2.VideoWriter(str(target), cv2.VideoWriter_fourcc(*"mp4v"), FPS, (1280, 720 + low))
     for n, file in enumerate(frames(clip), start=1):
-        if n % every:
-            continue
         top, below = cv2.resize(cv2.imread(str(file)), (1280, 720)), court.copy()
+        if extra:
+            extra(below, n)
         for _, who, x1, y1, x2, y2, x, y, side in players[players[:, 0] == n]:
             color = TEAM_COLORS[int(side)]
             cv2.rectangle(top, (int(x1), int(y1)), (int(x2), int(y2)), color, 2)
