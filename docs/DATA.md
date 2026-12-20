@@ -220,6 +220,7 @@ Saved so projections can be graded later against lines and results without hinds
 | `PROJ_MIN`, `PROJ_PTS`, `PROJ_REB`, `PROJ_AST`, `PROJ_FG3M` | The projection at the time |
 | `STATUS` | Injury report status at the time (blank = not listed) |
 | `made_at` | When it was made (the latest one before tip-off is the one graded) |
+| `model` | Which version made it (`projections.MODEL_VERSION`). Empty before 2026-12-19 |
 
 ### `predictions_log`: every game pick, saved before tip-off (appended each run)
 How the app learns from itself: picks are frozen when they're made, then graded after the game.

@@ -50,6 +50,7 @@ import predict
 import projections
 import season as season_sim
 import ui
+import versions
 import winprob
 from injuries import plain
 from lineups import build_lineups
@@ -2131,6 +2132,26 @@ if PAGE == "record":
                 "impressive. Over a few dozen it's noise either way."
             )
 
+    st.markdown("## Did the last change help?")
+    table_, made_ = versions.load()
+    if table_ is None:
+        st.caption("Each model against the version before it, on the same games. Shows up after the next daily update.")
+    else:
+        st.caption(
+            "Each model against the version before it, on the same games. Both learned only from earlier games. Every number "
+            f"is a miss of some kind, so lower is better. Last checked {pd.to_datetime(made_):%b %d}."
+        )
+        for (model_, change_), rows_ in table_.groupby(["Model", "Change"], sort=False):
+            st.markdown(f"**{model_}:** {change_[0].lower() + change_[1:]} ({rows_['Versions'].iloc[0]})")
+            better_ = 1 - rows_["After"] / rows_["Before"]
+            st.dataframe(
+                rows_[["Measure", "Before", "After"]]
+                .assign(Better=better_, Games=rows_["Games"])
+                .style.format({"Before": "{:.4g}", "After": "{:.4g}", "Better": "{:+.1%}", "Games": "{:,}"})
+                .background_gradient(subset=["Better"], cmap=ui.DIVERGE, vmin=-0.05, vmax=0.05),
+                hide_index=True,
+                width="stretch",
+            )
 
 # ---------- Playoff race: the season outlook ----------
 if PAGE == "race":
