@@ -66,3 +66,9 @@ paths:
   67.4% with 3 (Brier 0.2056 vs. 0.2058, t -0.5: no real difference, kept). Props with 6: minutes 4.689 -> 4.685, but points
   4.798 -> 4.800, assists 1.424 -> 1.425, threes 0.954 -> 0.954 worse (t +5 to +10): props learn from the last 3 seasons
   (`projections.PROPS_SEASONS`). Picks by season: 2021-22 65.7%, 2022-23 61.3%, 2023-24 65.4%, 2024-25 67.5%, 2025-26 69.1%.
+- **Miss review round 2 (2026-12-20, `misses.py more`, #150):** shape learned on the earlier half, graded on the later.
+  Points / rebounds / assists over-under chances are calibrated; threes aren't (says <30%, happens 19%: #164). Player misses
+  don't repeat (early vs. late correlation 0.01-0.05), opponent misses barely (assists 0.30, the rest ~0.1). April minutes
+  +1.1-1.5 in both halves, mostly losing teams' bench (#165). Opponent paint touches allowed correlate with the team's points,
+  assists and threes misses in both halves (0.06-0.12, #166). Picks: no month pattern holds (October home teams beat the
+  pick in both halves, but only 156 games).
