@@ -48,7 +48,7 @@ status really changes, not for every task.
 | App | Make it all easy to see and use | Every page, dark theme, Home / Props / Overview from the mockups, exports | Headline-first pages | `area: app` |
 | Scouting | Prepare for an opponent | Scouting report, lineups, schemes; from who guarded whom: defenders offenses attack, stoppers, hidden players, switch-like defenses (not in the app yet) | Zone vs. man, what's being abused, switching, sets from tracking (`topic: tracking`); opponent lineups | `area: scouting` |
 | Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading, matchup model profiles (team styles tested: no help picking winners) | Tune from live results, new inputs from the tracking ideas (`topic: tracking`) | `area: predictions` |
-| Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading; tested who picks up a missing teammate's shots (finishers, too small to use) | First honest read vs. the market; assists, threes, rebounds and defender-adjusted props from tracking | `area: props` |
+| Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading; tested who picks up a missing teammate's shots (finishers, too small to use) and the defender a scorer draws (his total doesn't move) | First honest read vs. the market; assists, threes, rebounds and defender-adjusted props from tracking | `area: props` |
 | Beyond the game | The league around the games | Official injury report, fantasy page, award races, salaries, draft history, all-time lists, pick value, prospects with college stats, transactions | More history | `area: league` |
 | AI | Ask in plain English | Question box on a free local model | Follow-up questions, more accuracy | `area: ai` |
 | Video | Positioning and spacing from game footage | Finds players in real NBA clips (86%) and puts them on a 2D court, about a third of a foot off; keeping the right number on each is still shaky (52%). Measures spacing and speed. Behind the scenes only: a hidden check page (`?page=video`) | Parked until there's legal footage of recent games (#99, #109): live video and NBA.com clips are out. The NBA's own camera data stands in meanwhile | `area: video` |
@@ -157,7 +157,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `availability.py` | Who's missing: past absences of regulars + the injury report, valued by Game Score above replacement. Feeds predictions and props. `games_missed()` = a team's record with and without each player. |
 | `season.py` | Season outlook: simulates the rest of the schedule 10,000x → projected records, playoff and play-in odds with the real tiebreakers, draft lottery odds. `python season.py` prints it. |
 | `predict.py` | Pregame predictions: win chance (logistic) + projected margin (linear), with common-sense priors; walk-forward backtest. `python predict.py` prints the track record. |
-| `matchup.py` | The matchup model (#113): each team's tracking profile going into every game (drives, near-assists, paint touches, passes; what its defense allows) and team-vs-team style edges. `python matchup.py` tests them against the game picks; `python matchup.py props` tests who picks up a missing teammate's shots; `python matchup.py defense` lists attacked / stopper / hidden defenders and switch-like defenses. |
+| `matchup.py` | The matchup model (#113): each team's tracking profile going into every game (drives, near-assists, paint touches, passes; what its defense allows) and team-vs-team style edges. `python matchup.py` tests them against the game picks; `python matchup.py props` tests who picks up a missing teammate's shots; `python matchup.py defense` lists attacked / stopper / hidden defenders and switch-like defenses; `python matchup.py defenders` tests the defender a scorer draws in props. |
 | `metrics.py` | Possessions, off/def/net rating, on/off, clutch, game flow, season Four Factors, luck. |
 | `winprob.py` | Win probability model (logistic regression on every play: score, clock, who has the ball, home court, strength). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
 | `app.py` | Streamlit dashboard "NBA Lab": every page, grouped sidebar menu. What's on each page: `.claude/rules/app.md`. |
@@ -196,12 +196,13 @@ servers, so collection runs from a home or work machine, never a cloud host.
   **Tracking tested so far (both narrow):** team style edges don't improve picks (#120); re-splitting a missing teammate's
   shots by ball-handling role points the right way (finishers gain) but is too small (#121). Everything else is untested.
   **Defense from who guarded whom (described, not yet tested in a model):** which defenders offenses attack repeats season
-  to season (0.69), and so do switch-like defenses (cross-size matchups, 0.80). Zone vs. man isn't readable yet.
+  to season (0.69), and so do switch-like defenses (cross-size matchups, 0.80). Zone vs. man isn't readable yet. The
+  defenders a scorer draws don't change his points or threes, even in hindsight (#130).
 - **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines, the season outlook,
   tracking (published the next day) and who guarded whom (2+ days later, #119). The app grades the picks. Fine-tuning waits
   for ~200+ graded games; read the market scoreboard after a few weeks.
 - **Next up (owner picks; details in the issues):** the tracking ideas (`topic: tracking`). In progress: what's being abused
-  (#125: measured; next, test it in picks and props via #130) and zone vs. man (#126: switching found, zone needs a check); #138 collects what rebounding, threes, hustle and
+  (#125: measured; no help in props, #130; next, a team's exposure in picks) and zone vs. man (#126: switching found, zone needs a check); #138 collects what rebounding, threes, hustle and
   defense ideas need. Video is parked until there's legal footage. The homelab (Windows) happens whenever there's time for
   hands-on setup.
 
