@@ -25,6 +25,10 @@ paths:
   (all |t| < 1; all together 67.4% vs. 67.9%). They do lean toward the winner, but they mostly describe good teams (r ~0.5
   with the season-strength gap), which point margins already capture. Not in the picks. Try them for props and for
   "why" text instead.
+- **Who picks up a missing teammate's shots (2026-12-20, `matchup.py props`):** after the extra minutes, the per-minute bump is
+  about 0 and swings by period (projections ran high Oct-Feb 2025-26, low after). Finishers (least time on the ball) beat their
+  projection by ~5% more than ball-handlers per 10% of usage out, in both halves, but re-splitting by role moved the miss by
+  ~0.001 per player-game (t -0.03 to -1.6 on 8,488). Not in props.
 
 - **Learning from itself (2026-12-18):** every `update.py` run freezes game picks (`predictions_log`),
   props projections and the season outlook; the Predictions tab grades live picks. Fine-tuning waits
