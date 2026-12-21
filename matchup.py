@@ -11,6 +11,9 @@ Step 1, this file so far:
 Run it:   python matchup.py
           Tests whether the edges improve the game picks: predict.py's walk-forward test (train on earlier weeks,
           predict the next one) on the same games, with and without them. Only kept if they win.
+          python matchup.py props
+          Props when a teammate is out: does ball-handling role (time on the ball per minute) decide who picks up
+          his shots, better than today's "everyone up by the same share"? (2026-12-20: right direction, too small.)
 """
 
 import sqlite3
@@ -123,6 +126,66 @@ def compare(team_games, missing, extra, sets):
     return pd.DataFrame(rows)
 
 
+# ---------- props: who picks up a missing teammate's shots? ----------
+
+
+def ball_role(tracking, player_games):
+    """Per player-game: minutes of holding the ball per minute played, from his earlier games this season only."""
+    t = tracking[["GAME_ID", "PLAYER_ID", "TIME_OF_POSS"]].merge(
+        player_games[["GAME_ID", "PLAYER_ID", "SEASON_ID", "GAME_DATE", "MIN"]], on=["GAME_ID", "PLAYER_ID"]
+    )
+    t = t.sort_values("GAME_DATE")
+    g = t.groupby(["SEASON_ID", "PLAYER_ID"])
+    held = g["TIME_OF_POSS"].transform(lambda s: s.shift(1).cumsum())
+    played = g["MIN"].transform(lambda s: s.shift(1).cumsum())
+    return t.assign(ROLE=held / played.where(played >= 60))[["GAME_ID", "PLAYER_ID", "ROLE"]]  # 60+ minutes to say
+
+
+def props_test(player_games, team_games, tracking, missing):
+    """
+    When a teammate is out, today's props bump everyone by the same share. Tracking says the players who hold the ball
+    least (finishers) beat that, and ball-handlers fall short. Test: re-split, with the team's total unchanged:
+        projection x (1 + c x (share of usage out / 10%) x z),  z = -log(his ball role / teammates'), centered per team.
+    c is learned on the earlier half of the games with someone out (least squares) and scored on the later half,
+    against today's bump (its size learned on the same earlier half). Returns one row per stat.
+    """
+    import projections
+
+    base = projections.backtest(player_games, team_games, missing=missing)  # minutes adjusted, no usage bump yet
+    base = base.merge(ball_role(tracking, player_games), on=["GAME_ID", "PLAYER_ID"], how="left")
+    out = base[base["USG_SHARE_OUT"] > 0].copy()
+    team = ["GAME_ID", "TEAM_ABBREVIATION"]
+    rel = (out["ROLE"] / out.groupby(team)["ROLE"].transform("mean")).fillna(1.0)  # no tracking yet = an average role
+    z = -np.log(rel.clip(0.1, 10))
+    out["Z"] = z - z.groupby([out[c] for c in team]).transform("mean")  # centered: what one gains, others give up
+    out["STEPS"] = out["USG_SHARE_OUT"] / 0.10
+    cut = out["DATE"].quantile(0.5)
+    early, late = out[out["DATE"] < cut], out[out["DATE"] >= cut]
+    report = []
+    for s in projections.STATS:
+        y, proj = early[s], early[f"PROJ_{s}"]
+        x = proj * early["USG_SHARE_OUT"]
+        k = float(np.clip((x * (y - proj)).sum() / max((x * x).sum(), 1e-9), 0, 1.5))  # today's rule (fit_usage)
+        today_e = proj * (1 + k * early["USG_SHARE_OUT"])
+        xs = today_e * early["STEPS"] * early["Z"]
+        c = float((xs * (y - today_e)).sum() / max((xs * xs).sum(), 1e-9))
+        today = late[f"PROJ_{s}"] * (1 + k * late["USG_SHARE_OUT"])
+        split = today * (1 + c * late["STEPS"] * late["Z"])
+        a, b = (late[s] - today).abs(), (late[s] - split).abs()
+        diff = b - a
+        report.append(
+            {
+                "stat": s,
+                "shift learned": c,
+                "today's miss": a.mean(),
+                "re-split miss": b.mean(),
+                "paired t": diff.mean() / (diff.std() / np.sqrt(len(diff))),
+                "player-games": len(late),
+            }
+        )
+    return pd.DataFrame(report)
+
+
 def load(conn):
     tg = pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn)
     pg = pd.read_sql("SELECT * FROM player_games WHERE WL IS NOT NULL", conn)
@@ -132,8 +195,17 @@ def load(conn):
 
 
 if __name__ == "__main__":
+    import sys
+
     tg, pg, trk = load(sqlite3.connect(DB_PATH))
     missing = availability.team_missing(availability.past_absences(pg, tg))
+    if sys.argv[1:] == ["props"]:
+        print(
+            "When a teammate is out: today's bump (everyone up by the same share) vs. weighted by ball-handling role."
+        )
+        print("Average miss per player-game on the later half of games with someone out. paired t below -2 = better.\n")
+        print(props_test(pg, tg, trk, missing).to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+        raise SystemExit
     extra = edges(trk, tg)
     sets = [(f"+ {c[5:]}", [c]) for c in extra.columns] + [("+ all style edges", list(extra.columns))]
     report = compare(tg, missing, extra, sets)

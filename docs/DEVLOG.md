@@ -5,6 +5,25 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Who picks up a missing teammate's shots? Finishers, a little
+
+**Question (#107):** when a teammate is out, props bump everyone left by the same share. Does tracking's ball-handling role (time
+holding the ball per minute, earlier games only) say who really picks up his shots?
+
+**Found:**
+- Once the extra minutes are handed out, there's almost no per-minute bump left, and its size swings by period: projections ran
+  high when someone was out in Oct-Feb 2025-26 and low after. So "how big" isn't stable.
+- "Who" is: the players who hold the ball least (bigs, off-ball wings) beat their projection by about 5% more than ball-handlers,
+  per 10% of team usage missing, in both halves. The offense keeps running; the open shots go to finishers, not to the next
+  ball-handler. My first guess (ball-handlers gain) was backwards.
+- **But it's small.** Re-splitting projections by role (team total unchanged, learned on the earlier half, scored on the later
+  8,488 player-games) moved the average miss by about a thousandth of a point. Right direction for every stat, none clear of noise.
+
+**So:** props stay as they are. Two tests now (#113 picks, this) say the NBA's tracking stats mostly repeat what box scores already
+know. Next worth testing: player vs. player from `game_matchups` (the defender a scorer draws).
+
+---
+
 ## 2026-12-20: Matchup model, step 1: do team styles help pick winners? No
 
 **Added:** `matchup.py` builds each team's tracking profile going into every game, from earlier games this season only: drives,
