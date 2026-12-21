@@ -5,6 +5,27 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Props v3: fewer minutes in the first games back
+
+**Change (#152):** a player coming back from missed games gets fewer projected minutes (every stat moves with them), learned
+from past games: -5.8% in the first game back after missing 1-2, -13.9% after missing 3+, -3.8% in the second game back after
+3+. Counted per team, so a trade starts over. Live props use the same rule for a player whose last game was a while ago
+(players listed Out are already dropped). Saved as `return_cut` in `props_model.json`.
+
+**Test (`python versions.py`, learned on the first half, graded on 1,365 later games):** minutes miss 4.722 -> 4.700, points
+4.815 -> 4.800, rebounds 1.947 -> 1.942, assists 1.426 -> 1.423, over/under Brier 0.2412 -> 0.2408. Small overall since ~6%
+of player-games are returns; on those games alone every stat improved with t -5 to -7.
+
+**Caught on the way:**
+- The miss review compared against props without two live steps (the minutes line and the usage bump). Against the real
+  pipeline, the first-games-back pattern still held, but most of #151 was already fixed: only expected blowouts are left.
+  `misses.py` now uses `projections.fitted_backtest`, the same steps `train()` runs, so it can't happen again.
+- First try averaged each player's minutes ratio, which small projections swing: it over-corrected by 0.5-1 minute. Now
+  total minutes / total projected per situation.
+- Codex review: trades carried counters across teams (fixed); two other claims checked and didn't hold.
+
+---
+
 ## 2026-12-20: Miss review, round 1: picks are clean, props minutes aren't
 
 **Question (#150):** where are the picks and props wrong, not just how often? `python misses.py` lines up every past

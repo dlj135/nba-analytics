@@ -36,7 +36,7 @@ PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
 STATS = {"PTS": "Points", "REB": "Rebounds", "AST": "Assists", "FG3M": "Threes"}
 MAX_MIN_BOOST, MAX_MIN = 4.0, 38.0  # limits on extra minutes when teammates are out
-MODEL_VERSION = "props-v2"  # bump when the method changes, so saved projections can be graded by version
+MODEL_VERSION = "props-v3"  # bump when the method changes, so saved projections can be graded by version
 MIN_ABSORB = 0.42  # share of missing minutes the regular rotation picks up (learned: fit_absorb)
 DEFAULT_SPREAD = {"PTS": 1.35, "REB": 0.95, "AST": 0.95, "FG3M": 0.95}  # until a backtest sets them
 
@@ -213,6 +213,61 @@ def correct_minutes(df, line):
     return df
 
 
+RETURNS = ("1st back, missed 1-2", "1st back, missed 3+", "2nd back, missed 3+")
+
+
+def return_labels(played, team_games):
+    """
+    Which game back from an absence each player-game is (#152): "" or one of RETURNS. `played` = rows where he
+    played (PLAYER_ID, SEASON_ID, TEAM_ABBREVIATION, DATE). Missed = his team's games since his previous one.
+    """
+    games = team_games[["SEASON_ID", "TEAM_ABBREVIATION", "GAME_DATE"]].drop_duplicates()
+    games = games.assign(DATE=pd.to_datetime(games["GAME_DATE"])).sort_values("DATE")
+    games["K"] = games.groupby(["SEASON_ID", "TEAM_ABBREVIATION"]).cumcount()  # the team's game number
+    k = played[["PLAYER_ID", "SEASON_ID", "TEAM_ABBREVIATION", "DATE"]].merge(
+        games.drop(columns="GAME_DATE"), on=["SEASON_ID", "TEAM_ABBREVIATION", "DATE"], how="left"
+    )
+    k.index = played.index
+    k = k.sort_values("DATE")
+    stint = [k["SEASON_ID"], k["PLAYER_ID"], k["TEAM_ABBREVIATION"]]  # counted per team: a trade starts over
+    missed = (k["K"] - k.groupby(stint)["K"].shift() - 1).where(lambda x: x >= 1)
+    last_abs = missed.groupby(stint).ffill()
+    stretch = missed.notna().groupby(stint).cumsum()
+    back = k.groupby([*stint, stretch]).cumcount()  # 0 = first game back
+    label = np.select(
+        [
+            (stretch > 0) & (back == 0) & (last_abs <= 2),
+            (stretch > 0) & (back == 0),
+            (stretch > 0) & (back == 1) & (last_abs >= 3),
+        ],
+        RETURNS,
+        "",
+    )
+    return pd.Series(label, index=k.index).reindex(played.index)
+
+
+def fit_return(bt):
+    """Share of projected minutes a returning player loses, per situation, from past games (minutes already corrected):
+    total minutes played / total projected - 1. Totals, not an average of ratios, which small projections would swing."""
+    out = {}
+    for r in RETURNS:
+        sub = bt[bt["RETURN"] == r]
+        if len(sub) >= 50:
+            out[r] = float(sub["MIN"].sum() / sub["PROJ_MIN"].sum() - 1)
+    return out
+
+
+def return_adjust(df, cut):
+    """Lower minutes (and every stat by the same share) in the first games back. No cut = no change."""
+    if not cut or "RETURN" not in df:
+        return df
+    df = df.copy()
+    scale = 1 + df["RETURN"].map(cut).fillna(0.0)
+    for col in ["PROJ_MIN", *(f"PROJ_{s}" for s in STATS)]:
+        df[col] = df[col] * scale
+    return df
+
+
 def fit_usage(bt, base):
     """
     How much each stat rises per share of team usage that's out, from past games:
@@ -237,6 +292,7 @@ def backtest(
     missing=None,
     absorb=None,
     min_line=None,
+    return_cut=None,
 ):
     """
     Every player-game projected using only earlier games. With absences=True, teammates
@@ -247,6 +303,7 @@ def backtest(
     ctx = team_context(team_games)
     df = apply_context(pg, ctx)
     df = df[(df["MIN"] > 0)].dropna(subset=["PROJ_MIN"])
+    df["RETURN"] = return_labels(df, team_games)
     if absences:
         import availability
 
@@ -255,7 +312,7 @@ def backtest(
         if len(missing):
             df = absence_adjust(df, missing, usage_k, absorb=absorb)
     df = df[(df["GP_BEFORE"] >= min_games) & (df["PROJ_MIN"] >= min_proj_min)]
-    return correct_minutes(df.dropna(subset=[f"PROJ_{s}" for s in STATS]), min_line)
+    return return_adjust(correct_minutes(df.dropna(subset=[f"PROJ_{s}" for s in STATS]), min_line), return_cut)
 
 
 def fit_spread(bt):
@@ -267,13 +324,9 @@ def fit_spread(bt):
     return out
 
 
-def train(player_games, team_games):
-    """Fit the miss shapes on every past game and save them for the dashboard."""
-    import json
-
-    import availability
-
-    missing = availability.team_missing(availability.past_absences(player_games, team_games))
+def fitted_backtest(player_games, team_games, missing):
+    """Every past player-game projected the way live props are: each learned step (minutes absorbed, the minutes line,
+    the usage bump, the return cut) fitted on all past games, then applied. Returns (rows, the learned settings)."""
     absorb = fit_absorb(player_games, team_games, missing) if len(missing) else MIN_ABSORB
     base = backtest(player_games, team_games, missing=missing, absorb=absorb)
     min_line = fit_minutes(base) if len(base) > 200 else None
@@ -282,6 +335,19 @@ def train(player_games, team_games):
     bt = backtest(
         player_games, team_games, usage_k=usage_k, missing=missing, absorb=absorb, min_line=min_line
     ).sort_values("DATE")
+    return_cut = fit_return(bt)  # learned on the rows before the cut is applied, then applied
+    bt = return_adjust(bt, return_cut)
+    return bt, {"usage_k": usage_k, "absorb": absorb, "min_line": min_line, "return_cut": return_cut}
+
+
+def train(player_games, team_games):
+    """Fit the miss shapes on every past game and save them for the dashboard."""
+    import json
+
+    import availability
+
+    missing = availability.team_missing(availability.past_absences(player_games, team_games))
+    bt, learned = fitted_backtest(player_games, team_games, missing)
     spread = fit_spread(bt)
     # the honest report card (shape learned on the first half, graded on the second), saved so the
     # app can show it without re-running the whole test every time Props opens
@@ -294,9 +360,7 @@ def train(player_games, team_games):
         json.dumps(
             {
                 "spread": spread,
-                "usage_k": usage_k,
-                "absorb": absorb,
-                "min_line": min_line,
+                **learned,
                 "games": len(bt),
                 "summary": summary,
                 "trained_at": pd.Timestamp.now().isoformat(timespec="seconds"),
@@ -336,6 +400,13 @@ def load_absorb():
 
     f = PROJECT_DIR / "data" / "props_model.json"
     return json.loads(f.read_text()).get("absorb", MIN_ABSORB) if f.exists() else MIN_ABSORB
+
+
+def load_return_cut():
+    import json
+
+    f = PROJECT_DIR / "data" / "props_model.json"
+    return json.loads(f.read_text()).get("return_cut") if f.exists() else None
 
 
 def load_min_line():
@@ -514,7 +585,29 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
     missing = pd.DataFrame(missing_rows).set_index(["GAME_ID", "TEAM_ABBREVIATION"])
     df = absence_adjust(df, missing, load_usage_k(), absorb=load_absorb())
     df = correct_minutes(df[df["PROJ_MIN"] >= 8], load_min_line())
+    df["RETURN"] = next_return(season, team_games, df)
+    df = return_adjust(df, load_return_cut())
     return df.sort_values("PROJ_PTS", ascending=False).reset_index(drop=True)
+
+
+def next_return(season, team_games, df):
+    """return_labels for each player's next game (df: upcoming rows with PLAYER_ID, TEAM_ABBREVIATION, DATE): his
+    past games plus that one, labelled together. A player on a new team since his last game isn't labelled."""
+    nxt = df[["PLAYER_ID", "TEAM_ABBREVIATION", "DATE"]].assign(SEASON_ID=season["SEASON_ID"].max(), NEXT=True)
+    past = season[season["PLAYER_ID"].isin(nxt["PLAYER_ID"])][["PLAYER_ID", "SEASON_ID", "TEAM_ABBREVIATION", "DATE"]]
+    both = pd.concat([past.assign(NEXT=False), nxt], ignore_index=True)
+    both["DATE"] = pd.to_datetime(both["DATE"])
+    # the upcoming game isn't in team_games yet: add it so his team's games in between are counted
+    upcoming = (
+        nxt[["SEASON_ID", "TEAM_ABBREVIATION", "DATE"]]
+        .drop_duplicates()
+        .assign(GAME_DATE=lambda d: d["DATE"].astype(str))
+    )
+    tg = pd.concat([team_games[["SEASON_ID", "TEAM_ABBREVIATION", "GAME_DATE"]], upcoming.drop(columns="DATE")])
+    labels = return_labels(both, tg)
+    out = labels[both["NEXT"]]
+    out.index = df.index
+    return out
 
 
 def compare_to_lines(proj, props, spread=None):
