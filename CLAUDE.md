@@ -25,6 +25,8 @@ That means:
 - **Answers, not just tables:** recaps, scouting reports, "keys to the game", plain-English
   explanations, predictions, and a plain-English question box.
 - **Honest numbers:** sample sizes shown, small samples flagged, makes-only data called out.
+- **Original analysis:** measures and combinations nobody else builds from the same data: tracking, matchups and play
+  types read together to name schemes, find what's being abused, and project what box scores can't. Creative, then tested.
 
 The goal is for it to become a downloadable **app (desktop and mobile), not a website**, maybe shipped one day
 with a download page (issues labeled `area: shipping`). Posting it publicly is **not** the main goal. Growing it into the most complete, useful tool
@@ -101,7 +103,12 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 - **Check the sample size** before believing a number, and when a row looks weird, find out why
   before working around it.
 - **Think before coding.** Say what's being assumed. If a request could mean two things, or there's a simpler way, say so first.
-- **Simplest thing that works.** No extra features, options or layers nobody asked for.
+- **Creative with the numbers, tidy with the code.** NBA Lab's edge is what it asks of the same public data: new measures,
+  sources combined, schemes, matchups, what's being abused, things no box score shows. Bring ideas without being asked,
+  chase the second and third angle, and keep them on the research list (#123, or issues labeled `idea`). Never drop an
+  idea for being harder. What stays plain is the code: readable, no layers or options nobody uses.
+- **A "no" closes one door, not the room.** When a test fails, say exactly what was tested, on what, and list what's still
+  untested. Never generalize a narrow result ("tracking doesn't help") or call a test the last one.
 - **Small, focused changes.** Every changed line traces back to the request. Mention unrelated problems, don't fix them quietly.
 - **Decide what "done" looks like first, then check it.** For a bug: reproduce it, fix it, show the same steps now pass.
 - **Writing style for docs:** project-focused (not personal), casual and direct, short
