@@ -1506,7 +1506,10 @@ if PAGE == "pred":
 
     up = P["upcoming"]
     if up is None or len(up) == 0:
-        st.info("No upcoming games yet. Run `python update.py`: it now pulls the schedule.")
+        if games_left(L["schedule"]):
+            st.info("No upcoming games yet. Run `python update.py`: it now pulls the schedule.")
+        else:
+            st.info(f"The {season} season is over: no games left to pick. Past results are on the Track record page.")
     else:
         pick_col, _ = st.columns([2, 3])
         with pick_col:
@@ -1684,7 +1687,10 @@ if PAGE == "props":
         games_ = PR["games"]
         up_ = PR["upcoming"]
         if len(games_) == 0 or len(up_) == 0:
-            st.info("No upcoming games found. Run `python update.py` to pull the latest schedule.")
+            if games_left(L["schedule"]):
+                st.info("No upcoming games found. Run `python update.py` to pull the latest schedule.")
+            else:
+                st.info(f"The {season} season is over: props are only for upcoming games.")
         else:
             labels_ = {"All games": None}
             for g in games_.itertuples():
