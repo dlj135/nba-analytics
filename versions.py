@@ -52,24 +52,25 @@ def picks(team_games, missing):
 
 
 def props(player_games, team_games, missing):
-    """v1 projected starters about a minute too high. Learns on the first half of the games, graded on the second."""
+    """v2 didn't know a player coming back from missed games plays fewer minutes (#152). Learns on the first half of the
+    games, graded on the second."""
     dates = projections.player_features(player_games)["DATE"].sort_values()
     cut = dates.iloc[len(dates) // 2]
     absorb = projections.fit_absorb(player_games, team_games, missing, before=cut)
     base = projections.backtest(player_games, team_games, missing=missing, absorb=absorb)
     early = base[base["DATE"] < cut]
+    line = projections.fit_minutes(early)
+    learned = projections.correct_minutes(early, line)
+    usage = projections.fit_usage(learned, learned)
+    v2 = projections.backtest(player_games, team_games, usage_k=usage, missing=missing, absorb=absorb, min_line=line)
     graded = []
-    for line in (None, projections.fit_minutes(early)):
-        learned = projections.correct_minutes(early, line)
-        usage = projections.fit_usage(learned, learned)
-        bt = projections.backtest(
-            player_games, team_games, usage_k=usage, missing=missing, absorb=absorb, min_line=line
-        )
+    for return_cut in (None, projections.fit_return(v2[v2["DATE"] < cut])):
+        bt = projections.return_adjust(v2, return_cut)
         late = bt[bt["DATE"] >= cut]
         report = projections.summarize(late, projections.fit_spread(bt[bt["DATE"] < cut])).set_index("Stat")
         graded.append((late, report))
     (old, old_report), (new, new_report) = graded
-    what = ("Props", "Starters' minutes no longer too high", "props-v1 to v2")
+    what = ("Props", "Fewer minutes in the first games back from an absence", "props-v2 to v3")
     games = new["GAME_ID"].nunique()
     rows = [
         _row(

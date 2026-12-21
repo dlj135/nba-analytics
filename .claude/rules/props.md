@@ -50,3 +50,7 @@ paths:
 - **Miss review (2026-12-20, `misses.py`, #150):** props minutes run high for 32+ minute players (~1 min, 2.5 in expected
   11+ point games) and for players back from missed games (1.5-3.3 min, first game back worst). Both in both halves; tests in
   #151, #152. Game picks showed no pattern.
+- **First games back (props-v3, #152):** projected minutes are cut after an absence (`return_labels`, `fit_return`,
+  `return_adjust`; learned from totals, not an average of ratios). Missed games are counted per team. `fitted_backtest` is
+  the one place the live steps are chained: `train()`, `misses.py` and anything else that needs "props as they run live"
+  should call it, not rebuild the steps.

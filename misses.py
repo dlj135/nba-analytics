@@ -29,9 +29,9 @@ def pick_misses(team_games, missing):
 
 
 def prop_misses(player_games, team_games, missing, picks):
-    """One row per past player-game: projection, result and misses, plus two situations known before the game:
+    """One row per past player-game: projection (every live step included), result and misses, plus two situations known before the game:
     SPREAD (his team's projected margin, from the pick) and SAT_OUT (his team's games he missed just before)."""
-    p = projections.backtest(player_games, team_games, missing=missing)
+    p, _ = projections.fitted_backtest(player_games, team_games, missing)  # the props as they run live
     spread = picks["PRED_MARGIN"].reindex(p["GAME_ID"]).to_numpy()
     p["SPREAD"] = np.where(p["MATCHUP"].str.contains("vs."), spread, -spread)
     for s in ["MIN", *projections.STATS]:
