@@ -37,6 +37,17 @@ DB_PATH = PROJECT_DIR / "data" / "nba.db"
 STATS = {"PTS": "Points", "REB": "Rebounds", "AST": "Assists", "FG3M": "Threes"}
 MAX_MIN_BOOST, MAX_MIN = 4.0, 38.0  # limits on extra minutes when teammates are out
 MODEL_VERSION = "props-v4"  # bump when the method changes, so saved projections can be graded by version
+# Props learn from the last 3 seasons only (#157): with 6, minutes got a hair better but points, assists and threes
+# worse on the same 2025-26 games (older seasons, different game). Picks use every season.
+PROPS_SEASONS = 3
+
+
+def recent_seasons(df, n=PROPS_SEASONS):
+    """Only the last n seasons of a player_games or team_games table."""
+    keep = sorted(df["SEASON_ID"].unique())[-n:]
+    return df[df["SEASON_ID"].isin(keep)]
+
+
 MIN_ABSORB = 0.42  # share of missing minutes the regular rotation picks up (learned: fit_absorb)
 DEFAULT_SPREAD = {"PTS": 1.35, "REB": 0.95, "AST": 0.95, "FG3M": 0.95}  # until a backtest sets them
 
@@ -389,6 +400,7 @@ def train(player_games, team_games):
 
     import availability
 
+    player_games, team_games = recent_seasons(player_games), recent_seasons(team_games)
     missing = availability.team_missing(availability.past_absences(player_games, team_games))
     bt, learned = fitted_backtest(player_games, team_games, missing)
     spread = fit_spread(bt)

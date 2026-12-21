@@ -5,6 +5,28 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Six seasons of history
+
+**Built (#157):** 2021-22, 2022-23 and 2023-24 collected (`update.py --season X --skip-pbp`): 1,230 games each, 82 per team,
+no duplicates, player points add up to team points in every game. No play-by-play (optional, hours longer), so no lineups
+or recaps for those years. `update.py` now skips tracking and who guarded whom for any season before last (`keeps_tracking`),
+so collecting old seasons can't break the keep rule. Every page loads with 2021-22 picked.
+
+**Tested:** on the same 1,548 games from 2025-26 on, trained with 6 seasons vs. 3:
+| | 3 seasons | 6 seasons |
+|---|---|---|
+| Picks right | 67.4% | 68.2% (Brier t -0.5: no real difference) |
+| Props minutes miss | 4.689 | 4.685 (better) |
+| Props points miss | 4.798 | 4.800 (worse, t +5) |
+| Props assists miss | 1.424 | 1.425 (worse, t +8) |
+
+Picks learn from every season (no harm, maybe a little help). Props stay on the last 3 seasons (`projections.PROPS_SEASONS`),
+so they come out exactly as before. The picks' overall track record now reads 65.8% on 6,127 games (was 67.4% on 2,571):
+the older seasons were harder to call (2022-23: 61.3%), the model isn't worse. Untested: weighting recent seasons more,
+which might get minutes' gain without the rates' loss: #162.
+
+---
+
 ## 2026-12-20: Past injury reports: the track record was honest
 
 **Question (#156):** every backtest decides "who was out" from who actually sat, which the live model can't know. How much

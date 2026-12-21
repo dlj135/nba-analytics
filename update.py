@@ -295,6 +295,12 @@ def tracking_days_missing(conn, season):
     return sorted(d for d in days if d not in have)
 
 
+def keeps_tracking(season):
+    """Tracking and who guarded whom are kept for this season and last only (owner's rule): older seasons skip them."""
+    start = int(CURRENT_SEASON[:4])
+    return int(season[:4]) >= start - 1
+
+
 def save_tracking(conn, season):
     """One game day at a time. A day is saved only once every game that day has tracking (or after a week)."""
     days = tracking_days_missing(conn, season)
@@ -769,9 +775,10 @@ def collect(season, skip_pbp):
             step("pbp", pbp)
         step("play_types", play_types)
         step("matchups", matchups)
-        step("tracking", lambda: save_tracking(conn, season))
-        if not skip_pbp:  # one request per game, like play-by-play
-            step("game_matchups", lambda: save_game_matchups(conn, season))
+        if keeps_tracking(season):  # owner's rule: tracking and who guarded whom for this season and last only
+            step("tracking", lambda: save_tracking(conn, season))
+            if not skip_pbp:  # one request per game, like play-by-play
+                step("game_matchups", lambda: save_game_matchups(conn, season))
         add_indexes(conn)
 
         def win_probability():
