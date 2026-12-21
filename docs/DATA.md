@@ -16,6 +16,12 @@ NBA.com hides the season inside its IDs:
 | 2026-27 | `22026` | `00226` |
 | 2025-26 | `22025` | `00225` |
 | 2024-25 | `22024` | `00224` |
+| 2023-24 | `22023` | `00223` |
+| 2022-23 | `22022` | `00222` |
+| 2021-22 | `22021` | `00221` |
+
+2021-22 to 2023-24 were collected without play-by-play (#157): box scores, shots, play types and season matchups, but no
+lineups or recaps. Tracking and who guarded whom are only kept for this season and last, so older seasons never get them.
 
 The leading `2` in `SEASON_ID` and the `002` in game IDs both mean "regular season."
 `db.py` has `season_id()` and `game_prefix()` to convert.

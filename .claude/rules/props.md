@@ -34,7 +34,8 @@ paths:
   props projections and the season outlook; the Predictions tab grades live picks. Fine-tuning waits
   for ~200+ graded games. Odds credits tracked in `api_usage` (sidebar).
 - **Predictions v2 + season outlook (2026-12-18):** who's out is a model feature. With three seasons loaded the test
-  covers 2,571 games: 67.4% winners vs. 54.0% for always picking home (2026-27 alone: 63.3% of 362); 10,000-season simulation for playoff odds. Props learn minutes share (~42%) and a usage bump
+  covered 2,571 games: 67.4% winners vs. 54.0% for always picking home (2026-27 alone: 63.3% of 362); since #157 it covers
+  6,127 games from 2021-22: 65.8% vs. 55.1%; 10,000-season simulation for playoff odds. Props learn minutes share (~42%) and a usage bump
   from past absences; extra prop markets within a daily credit budget.
 - **Props (Phase 4.8):** projections, injuries and lines all built. Projections tested on
   box scores rebuilt from play-by-play (2026-27): about as accurate as a season average on
@@ -61,3 +62,7 @@ paths:
 - **Backtest honesty (2026-12-20, `misses.py honest`, #156):** built from the injury report before tip-off instead of who sat,
   picks go 67.5% -> 67.3% (Brier 0.2061 -> 0.2074), props points 4.830 -> 4.837. Questionable regulars sit 47%, Doubtful
   99% (`STATUS_WEIGHT` says 30% / 80%), but learned rates didn't help on later games: weights unchanged.
+- **More history (2026-12-20, #157):** on the same 1,548 games from 2025-26 on, picks trained with 6 seasons got 68.2% vs.
+  67.4% with 3 (Brier 0.2056 vs. 0.2058, t -0.5: no real difference, kept). Props with 6: minutes 4.689 -> 4.685, but points
+  4.798 -> 4.800, assists 1.424 -> 1.425, threes 0.954 -> 0.954 worse (t +5 to +10): props learn from the last 3 seasons
+  (`projections.PROPS_SEASONS`). Picks by season: 2021-22 65.7%, 2022-23 61.3%, 2023-24 65.4%, 2024-25 67.5%, 2025-26 69.1%.

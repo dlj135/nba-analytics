@@ -44,7 +44,7 @@ status really changes, not for every task.
 | Area | What it's for | Built so far | Where it's headed | Issues |
 |---|---|---|---|---|
 | Research | Answer one basketball question at a time | Corner three case studies, threes at home and on the road, good vs. bad teams, back-to-backs, the starters' right corner, lost leads | New questions as they come up | `type: research` |
-| Data | Collect and store every team, player and game | Collector, play-by-play, shots, lineups, box scores, camera-tracking stats (passes, touches, drives), who guarded whom each game, daily runs, fast loads | More history | `area: data` |
+| Data | Collect and store every team, player and game | Six seasons (2021-22 on), collector, play-by-play, shots, lineups, box scores, camera-tracking stats (passes, touches, drives), who guarded whom each game, daily runs, fast loads | More history | `area: data` |
 | App | Make it all easy to see and use | Every page, dark theme, Home / Props / Overview from the mockups, exports | Headline-first pages | `area: app` |
 | Scouting | Prepare for an opponent | Scouting report, lineups, schemes; from who guarded whom: defenders offenses attack, stoppers, hidden players, switch-like defenses (not in the app yet) | Zone vs. man, what's being abused, switching, sets from tracking (`topic: tracking`); opponent lineups | `area: scouting` |
 | Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading, matchup model profiles (team styles tested: no help picking winners) | Tune from live results, new inputs from the tracking ideas (`topic: tracking`) | `area: predictions` |
@@ -183,8 +183,8 @@ servers, so collection runs from a home or work machine, never a cloud host.
 
 *Last updated: 2026-12-20*
 
-- **Data:** 2024-25, 2025-26, 2026-27 (to date) on both machines. Home PC backfill checked 2026-12-19:
-  1,230 games per past season, 82 per team, no gaps or duplicates, player points add up to team points.
+- **Data:** 2024-25, 2025-26, 2026-27 (to date) on both machines; the home PC also has 2021-22 to 2023-24 (box scores, no
+  play-by-play, #157). Home PC backfill checked 2026-12-19 and 2026-12-20: 1,230 games per past season, 82 per team, no gaps or duplicates, player points add up to team points.
   **Tracking (home PC):** `tracking` (passes, touches, drives) and `game_matchups` (who guarded whom) for 2025-26 and
   2026-27; assists match the box score exactly, matchup points correlate 0.995 with box points. Six games NBA.com only
   sends stubs for are left out and retried each run (#145). **Injury reports:** two per game day back to 2024-25 (#156). The Mac gets them on its
@@ -192,7 +192,8 @@ servers, so collection runs from a home or work machine, never a cloud host.
 - **App:** 23 pages, search, any team, any season, player pages, exports, recaps, glossary,
   win probability (v2), Predictions, Home tab with standings / leaders / upcoming games,
   box scores and player game logs. Video lab is hidden (`?page=video`): video stays behind the scenes.
-- **Models:** game picks got 67.4% of winners on 2,571 past games (always picking home: 54.0%). Props are about as accurate as a
+- **Models:** game picks got 65.8% of winners on 6,127 past games since 2021-22 (always picking home: 55.1%; older seasons were
+  harder to call, so the figure dropped when they were added, #157). Picks learn from every season, props from the last 3. Props are about as accurate as a
   season average, with honest over/under chances. How each was tested: `.claude/rules/props.md`.
   **Tracking tested so far (both narrow):** team style edges don't improve picks (#120); re-splitting a missing teammate's
   shots by ball-handling role points the right way (finishers gain) but is too small (#121). Everything else is untested.
@@ -206,7 +207,7 @@ servers, so collection runs from a home or work machine, never a cloud host.
 - **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines, the season outlook,
   tracking (published the next day) and who guarded whom (2+ days later, #119). The app grades the picks. Fine-tuning waits
   for ~200+ graded games; read the market scoreboard after a few weeks.
-- **Next up (owner picks; details in the issues):** more seasons of history (#157), round 2 of the miss review (#150), then the tracking ideas (`topic: tracking`). In progress: what's being abused
+- **Next up (owner picks; details in the issues):** round 2 of the miss review (#150), then the tracking ideas (`topic: tracking`). In progress: what's being abused
   (#125: measured; no help in props, #130; next, a team's exposure in picks) and zone vs. man (#126: switching found, zone needs a check); #138 collects what rebounding, threes, hustle and
   defense ideas need. Video is parked until there's legal footage. The homelab (Windows) happens whenever there's time for
   hands-on setup.

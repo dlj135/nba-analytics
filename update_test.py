@@ -260,5 +260,17 @@ class PastInjuries(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM injuries").fetchone()[0], 2)
 
 
+class KeepTracking(unittest.TestCase):
+    """#157: collecting an old season must not pull tracking or who guarded whom (kept this season and last only)."""
+
+    def test_only_this_season_and_last(self):
+        start = int(update.CURRENT_SEASON[:4])
+        season = lambda y: f"{y}-{str(y + 1)[2:]}"  # noqa: E731
+        self.assertTrue(update.keeps_tracking(season(start)))
+        self.assertTrue(update.keeps_tracking(season(start - 1)))
+        self.assertFalse(update.keeps_tracking(season(start - 2)))
+        self.assertFalse(update.keeps_tracking("2021-22"))
+
+
 if __name__ == "__main__":
     unittest.main(buffer=True)  # hides the steps' own printing unless a check fails
