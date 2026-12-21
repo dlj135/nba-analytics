@@ -54,3 +54,7 @@ paths:
   `return_adjust`; learned from totals, not an average of ratios). Missed games are counted per team. `fitted_backtest` is
   the one place the live steps are chained: `train()`, `misses.py` and anything else that needs "props as they run live"
   should call it, not rebuild the steps.
+- **Expected blowouts (props-v4, #151):** starters' minutes are cut by the pick's expected margin (`set_spread`,
+  `blowout_x`, `fit_blowout`, `blowout_adjust`). Backtests must use the walk-forward pick margins (`predict.backtest`), never
+  the final score. Live: `update.py` passes `predict.upcoming_margins`; the app passes the newest saved pick (can be a day
+  old, kept for speed). No margins = no cut.

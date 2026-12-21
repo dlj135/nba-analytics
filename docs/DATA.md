@@ -339,7 +339,7 @@ total or nothing is saved. **Not in it:** most two-way and very short deals, cap
 | File | What it is |
 |---|---|
 | `winprob.json` | Win probability model weights (`winprob.py`) |
-| `props_model.json` | Props: miss shapes per stat, minutes share when regulars sit (`absorb`), usage bump (`usage_k`), the minutes line (`min_line`), the cut in the first games back from an absence (`return_cut`, #152), and the saved report card (`summary`, `games`, `trained_at`) so the app doesn't re-run the test |
+| `props_model.json` | Props: miss shapes per stat, minutes share when regulars sit (`absorb`), usage bump (`usage_k`), the minutes line (`min_line`), the cut in the first games back from an absence (`return_cut`, #152), starters' cut per point of expected blowout (`blowout`, #151), and the saved report card (`summary`, `games`, `trained_at`) so the app doesn't re-run the test |
 | `last_update.txt` | When the last update finished. An open app sees it change and reloads. |
 | `update.lock`, `desktop.lock` | Keep two updates, or two windows, from running at once |
 | `my_league.json` | Your fantasy league's scoring, typed in on the Fantasy page |

@@ -790,7 +790,10 @@ def collect(season, skip_pbp):
                     )
                 except Exception:
                     inj = None
-                up = projections.upcoming(pg, tg, projections.next_games(sched), inj)
+                import predict
+
+                margins = predict.upcoming_margins(tg, pg, sched, season_id(season), inj)  # for the blowout cut
+                up = projections.upcoming(pg, tg, projections.next_games(sched), inj, margins=margins)
                 if len(up):
                     keep = [
                         "GAME_ID",

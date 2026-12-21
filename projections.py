@@ -36,7 +36,7 @@ PROJECT_DIR = Path(__file__).parent
 DB_PATH = PROJECT_DIR / "data" / "nba.db"
 STATS = {"PTS": "Points", "REB": "Rebounds", "AST": "Assists", "FG3M": "Threes"}
 MAX_MIN_BOOST, MAX_MIN = 4.0, 38.0  # limits on extra minutes when teammates are out
-MODEL_VERSION = "props-v3"  # bump when the method changes, so saved projections can be graded by version
+MODEL_VERSION = "props-v4"  # bump when the method changes, so saved projections can be graded by version
 MIN_ABSORB = 0.42  # share of missing minutes the regular rotation picks up (learned: fit_absorb)
 DEFAULT_SPREAD = {"PTS": 1.35, "REB": 0.95, "AST": 0.95, "FG3M": 0.95}  # until a backtest sets them
 
@@ -268,6 +268,39 @@ def return_adjust(df, cut):
     return df
 
 
+BLOWOUT_FROM = 5  # points of expected margin before starters start losing garbage-time minutes
+
+
+def set_spread(df, margins):
+    """SPREAD = his team's predicted margin (+ = expected to win), from the home margins of the game picks."""
+    m = df["GAME_ID"].astype(str).map(margins.rename(index=str)) if margins is not None else np.nan
+    return df.assign(SPREAD=np.where(df["HOME"], m, -m))
+
+
+def blowout_x(df):
+    """How much garbage time to expect for each player: points of expected margin beyond BLOWOUT_FROM (either way),
+    times how much of a starter he is (0 at 24 projected minutes, 1 at 34+). Bench gains were checked: not steady."""
+    starter = ((df["PROJ_MIN"] - 24) / 10).clip(0, 1)
+    return (starter * (df["SPREAD"].abs() - BLOWOUT_FROM).clip(lower=0)).fillna(0)
+
+
+def fit_blowout(bt):
+    """Share of minutes lost per point of blowout_x, from past games (least squares on minutes)."""
+    x = bt["PROJ_MIN"] * blowout_x(bt)
+    return float((x * (bt["MIN"] - bt["PROJ_MIN"])).sum() / max((x * x).sum(), 1e-9))
+
+
+def blowout_adjust(df, b):
+    """Starters' minutes (and every stat by the same share) cut in games expected to be lopsided. No b = no change."""
+    if not b or "SPREAD" not in df:
+        return df
+    df = df.copy()
+    scale = 1 + b * blowout_x(df)
+    for col in ["PROJ_MIN", *(f"PROJ_{s}" for s in STATS)]:
+        df[col] = df[col] * scale
+    return df
+
+
 def fit_usage(bt, base):
     """
     How much each stat rises per share of team usage that's out, from past games:
@@ -293,9 +326,12 @@ def backtest(
     absorb=None,
     min_line=None,
     return_cut=None,
+    margins=None,
+    blowout=None,
 ):
     """
-    Every player-game projected using only earlier games. With absences=True, teammates
+    Every player-game projected using only earlier games. margins: each game's predicted home margin from the
+    walk-forward picks (GAME_ID -> points), for the blowout cut. With absences=True, teammates
     who sat that game (availability.py) shift minutes and usage, the way the injury report
     does for upcoming games. usage_k=None means minutes only.
     """
@@ -312,7 +348,8 @@ def backtest(
         if len(missing):
             df = absence_adjust(df, missing, usage_k, absorb=absorb)
     df = df[(df["GP_BEFORE"] >= min_games) & (df["PROJ_MIN"] >= min_proj_min)]
-    return return_adjust(correct_minutes(df.dropna(subset=[f"PROJ_{s}" for s in STATS]), min_line), return_cut)
+    df = return_adjust(correct_minutes(df.dropna(subset=[f"PROJ_{s}" for s in STATS]), min_line), return_cut)
+    return blowout_adjust(set_spread(df, margins), blowout)
 
 
 def fit_spread(bt):
@@ -335,9 +372,15 @@ def fitted_backtest(player_games, team_games, missing):
     bt = backtest(
         player_games, team_games, usage_k=usage_k, missing=missing, absorb=absorb, min_line=min_line
     ).sort_values("DATE")
-    return_cut = fit_return(bt)  # learned on the rows before the cut is applied, then applied
+    return_cut = fit_return(bt)  # each cut is learned on the rows before it's applied, then applied
     bt = return_adjust(bt, return_cut)
-    return bt, {"usage_k": usage_k, "absorb": absorb, "min_line": min_line, "return_cut": return_cut}
+    import predict  # the pregame margin each past game was picked with: earlier games only
+
+    bt = set_spread(bt, predict.backtest(team_games, missing=missing)["PRED_MARGIN"])
+    blowout = fit_blowout(bt.dropna(subset=["SPREAD"]))
+    bt = blowout_adjust(bt, blowout)
+    learned = {"usage_k": usage_k, "absorb": absorb, "min_line": min_line, "return_cut": return_cut, "blowout": blowout}
+    return bt, learned
 
 
 def train(player_games, team_games):
@@ -409,6 +452,13 @@ def load_return_cut():
     return json.loads(f.read_text()).get("return_cut") if f.exists() else None
 
 
+def load_blowout():
+    import json
+
+    f = PROJECT_DIR / "data" / "props_model.json"
+    return json.loads(f.read_text()).get("blowout") if f.exists() else None
+
+
 def load_min_line():
     import json
 
@@ -476,11 +526,12 @@ def next_games(schedule, days=2):
     )[["GAME_ID", "DATE", "HOME_TEAM", "AWAY_TEAM"]]
 
 
-def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
+def upcoming(player_games, team_games, games, injuries=None, recent_days=21, margins=None):
     """
     Projections for every rotation player in upcoming `games` (from next_games()).
     injuries: rows from the newest injury report. Players listed Out or Doubtful are
     dropped; their minutes and usage shift to healthy teammates (absence_adjust).
+    margins: predict.upcoming_margins(...), for the blowout cut. None = no cut.
     """
     from injuries import plain  # local import keeps this module usable without pdfplumber
 
@@ -587,6 +638,7 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21):
     df = correct_minutes(df[df["PROJ_MIN"] >= 8], load_min_line())
     df["RETURN"] = next_return(season, team_games, df)
     df = return_adjust(df, load_return_cut())
+    df = blowout_adjust(set_spread(df, margins), load_blowout())
     return df.sort_values("PROJ_PTS", ascending=False).reset_index(drop=True)
 
 

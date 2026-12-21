@@ -426,6 +426,18 @@ def calibration_table(graded):
     )
 
 
+def upcoming_margins(team_games, player_games, schedule, season_id, injuries=None):
+    """Predicted home margin for each upcoming game (GAME_ID -> points), the same way the live picks make it.
+    Props use it to expect garbage time in lopsided games (#151)."""
+    import availability
+
+    missing = availability.team_missing(availability.past_absences(player_games, team_games))
+    missing_next = availability.team_missing(availability.upcoming_absences(player_games, team_games, injuries))
+    _, mc, _ = train(team_games, missing)
+    up = upcoming_rows(schedule, team_games, season_id, missing_next)
+    return pd.Series(np.asarray(margin(up, mc)), index=up["GAME_ID"]) if len(up) else pd.Series(dtype=float)
+
+
 def projected_scores(up, pred_margin):
     """Projected total from both teams' scoring and defense, split by the projected margin."""
     total = (up["HOME_PPG"] + up["AWAY_PAPG"]) / 2 + (up["AWAY_PPG"] + up["HOME_PAPG"]) / 2
