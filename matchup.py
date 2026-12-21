@@ -17,6 +17,9 @@ Run it:   python matchup.py
           python matchup.py defense
           Who offenses hunt and who teams hide, who gets beaten per play, and which defenses end up in cross-size
           matchups (switch-like), from who guarded whom. A description, not a test: see DEVLOG 2026-12-20.
+          python matchup.py defenders
+          Props: do the defenders a scorer is likely to draw tonight (their earlier record) improve points and threes
+          projections? (2026-12-20: no. Even the defenders he actually faced barely move his total.)
 """
 
 import sqlite3
@@ -258,6 +261,99 @@ def cross_size(conn, season):
     return (t["cross"] / t["p"] * 100).round(1).sort_values(ascending=False)
 
 
+def _earlier(df, key, cols):
+    """Running totals per season and `key` over earlier dates only (same-day games left out)."""
+    day = df.groupby(["season", key, "GAME_DATE"])[cols].sum().sort_index()
+    return day.groupby(level=[0, 1]).cumsum() - day
+
+
+def defender_input(conn):
+    """
+    For each scorer and game, from earlier games only: how much more (plus) or less his likely defenders tonight give up
+    than the defenders he usually faces, in points (and threes) per game.
+      - a defender's record: points allowed minus what those scorers usually score, per possession, shrunk toward 0
+      - likely defenders: the opponent's defenders who played, weighted by their earlier possessions on scorers within
+        2 inches of his height (who played stands in for the injury report)
+      - x his usual possessions guarded per game. Also F_ACTUAL: the defenders he really faced (hindsight, upper bound).
+    """
+    m = pd.read_sql(
+        """SELECT GAME_ID, GAME_DATE, OFF_PLAYER_ID o, DEF_PLAYER_ID d, DEF_TEAM_ID, partialPossessions p,
+                  playerPoints pts, matchupThreePointersMade fg3m FROM game_matchups""",
+        conn,
+    )
+    m["season"], m["GAME_DATE"] = m["GAME_ID"].str[3:5], pd.to_datetime(m["GAME_DATE"])
+    stats = ["pts", "fg3m"]
+    m["hb"] = m["o"].map(heights(conn)).round()
+    m = m.join(_earlier(m, "o", ["p", *stats]).add_prefix("o_"), on=["season", "o", "GAME_DATE"])
+    for c in stats:  # what this scorer usually gets per possession (100 possessions of league average mixed in)
+        league = m[c].sum() / m["p"].sum()
+        m[f"xs_{c}"] = m[c] - m["p"] * (m[f"o_{c}"] + 100 * league) / (m["o_p"] + 100)
+    m = m.join(_earlier(m, "d", ["p", "xs_pts", "xs_fg3m"]).add_prefix("d_"), on=["season", "d", "GAME_DATE"])
+    for c in stats:
+        m[f"rec_{c}"] = (m[f"d_xs_{c}"] / (m["d_p"] + 300)).fillna(0)  # 300 possessions of "average" mixed in
+        m[f"w_{c}"] = m["p"] * m[f"rec_{c}"]
+    usual = _earlier(m, "o", ["p", "w_pts", "w_fg3m"])
+    games = m.groupby(["season", "o", "GAME_DATE"])["GAME_ID"].nunique().groupby(level=[0, 1]).cumsum() - 1
+    usual = pd.DataFrame(
+        {f"usual_{c}": usual[f"w_{c}"] / usual["p"].replace(0, np.nan) for c in stats}
+        | {"poss_pg": usual["p"] / games.reindex(usual.index).replace(0, np.nan)}
+    )
+
+    # likely defenders: weight = each defender's earlier possessions on scorers of about this height
+    size = m.groupby(["season", "d", "hb", "GAME_DATE"])["p"].sum().sort_index()
+    size = size.groupby(level=[0, 1, 2]).cumsum().rename("wt").reset_index().sort_values("GAME_DATE")
+    scorers = m[["season", "GAME_ID", "GAME_DATE", "o", "hb", "DEF_TEAM_ID"]].drop_duplicates(["GAME_ID", "o"])
+    played = m[["GAME_ID", "DEF_TEAM_ID", "d", "rec_pts", "rec_fg3m"]].drop_duplicates(["GAME_ID", "d"])
+    pairs = scorers.merge(played, on=["GAME_ID", "DEF_TEAM_ID"])
+    near = []
+    for off in (-2, -1, 0, 1, 2):
+        x = pairs.assign(hb=pairs["hb"] + off).sort_values("GAME_DATE")
+        x = pd.merge_asof(x, size, on="GAME_DATE", by=["season", "d", "hb"], allow_exact_matches=False)
+        near.append(x[["GAME_ID", "o", "d", "wt"]])
+    wt = pd.concat(near).groupby(["GAME_ID", "o", "d"])["wt"].sum()
+    pairs = pairs.join(wt, on=["GAME_ID", "o", "d"])
+    for c in stats:
+        pairs[f"x_{c}"] = pairs[f"rec_{c}"] * pairs["wt"]
+    out = pairs.groupby(["season", "GAME_ID", "GAME_DATE", "o"])[["x_pts", "x_fg3m", "wt"]].sum()
+    actual = m.groupby(["season", "GAME_ID", "GAME_DATE", "o"])[["w_pts", "p"]].sum()
+    out = out.join(actual).reset_index().join(usual, on=["season", "o", "GAME_DATE"])
+    for c in stats:
+        out[f"F_{c.upper()}"] = (out[f"x_{c}"] / out["wt"].replace(0, np.nan) - out[f"usual_{c}"]) * out["poss_pg"]
+    out["F_ACTUAL"] = (out["w_pts"] / out["p"] - out["usual_pts"]) * out["poss_pg"]
+    return out.rename(columns={"o": "PLAYER_ID"})[["GAME_ID", "PLAYER_ID", "F_PTS", "F_FG3M", "F_ACTUAL"]]
+
+
+def defender_test(conn, player_games, team_games, missing):
+    """Today's points and threes projections, plus c x the likely-defender input (c learned on the earlier half of
+    games, scored on the later half). Also the hindsight version for points: an upper bound."""
+    import projections
+
+    base = projections.backtest(player_games, team_games, missing=missing)
+    d = base.merge(defender_input(conn), on=["GAME_ID", "PLAYER_ID"]).dropna(subset=["F_PTS", "F_FG3M", "F_ACTUAL"])
+    cut = d["DATE"].quantile(0.5)
+    early, late = d[d["DATE"] < cut], d[d["DATE"] >= cut]
+    report = []
+    for stat, col in (("PTS", "F_PTS"), ("FG3M", "F_FG3M"), ("PTS (hindsight)", "F_ACTUAL")):
+        s = stat.split()[0]
+        miss = early[s] - early[f"PROJ_{s}"]
+        c = float((early[col] * miss).sum() / (early[col] ** 2).sum())
+        a = (late[s] - late[f"PROJ_{s}"]).abs()
+        b = (late[s] - late[f"PROJ_{s}"] - c * late[col]).abs()
+        diff = b - a
+        report.append(
+            {
+                "stat": stat,
+                "c learned": c,
+                "corr with miss": np.corrcoef(late[col], late[s] - late[f"PROJ_{s}"])[0, 1],
+                "today's miss": a.mean(),
+                "with defenders": b.mean(),
+                "paired t": diff.mean() / (diff.std() / np.sqrt(len(diff))),
+                "player-games": len(late),
+            }
+        )
+    return pd.DataFrame(report)
+
+
 def load(conn):
     tg = pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn)
     pg = pd.read_sql("SELECT * FROM player_games WHERE WL IS NOT NULL", conn)
@@ -292,6 +388,11 @@ if __name__ == "__main__":
         print(sw.to_string())
         raise SystemExit
     tg, pg, trk = load(conn)
+    if sys.argv[1:] == ["defenders"]:
+        print("Props plus the defenders a scorer is likely to draw. Later half of games; paired t below -2 = better.\n")
+        missing = availability.team_missing(availability.past_absences(pg, tg))
+        print(defender_test(conn, pg, tg, missing).to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+        raise SystemExit
     missing = availability.team_missing(availability.past_absences(pg, tg))
     if sys.argv[1:] == ["props"]:
         print(

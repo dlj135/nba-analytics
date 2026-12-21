@@ -44,3 +44,6 @@ paths:
   on the PC), and the injury parser (rebuilt to read word positions after the first run
   came out garbled; 163/163 rows on a real report). Lines and projections now collect
   every `update.py` run; read the market scoreboard after a few weeks.
+- **Defender a scorer draws (2026-12-20, `matchup.py defenders`, #130):** likely defenders' earlier record vs. the ones he
+  usually faces doesn't improve points or threes (corr ~0 on 13,410 later player-games). Even the defenders he actually
+  faced only correlate 0.03 with the miss: his total doesn't move with his defender. Not in props.

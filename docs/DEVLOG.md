@@ -5,6 +5,27 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Does the defender a scorer draws change his props? Not his total
+
+**Question (#130):** today's props adjust for the opponent's team defense. Do the specific defenders a scorer is likely to draw
+(their earlier record of points allowed beyond usual) say more? `python matchup.py defenders`.
+
+**Built (earlier games only):** likely defenders = the opponent's defenders who played, weighted by their earlier possessions on
+scorers within 2 inches of his height; their record vs. the defenders he usually faces, times his usual possessions guarded.
+Learned on the earlier half of 26,800 player-games, scored on the later half.
+
+**Found:**
+- Points and threes: no help (correlation with the miss -0.009 and -0.003; threes slightly worse, t +4.1).
+- Even in hindsight, using the defenders he **actually** faced, it's 0.03. So it isn't a bad guess at who guards whom: a
+  scorer's total barely moves with his defender. A defender's record does repeat within a matchup (#125), so points seem to
+  shift between defenders (who gets charged when help comes) more than they add up.
+
+**Untested, still open:** specific scorer-vs-defender pairs with long history (stars vs. their usual stopper); shot volume
+and shot type rather than points; who gets *attacked* as a team-level input for picks (#125); assists, where the defender
+of the passer may matter differently.
+
+---
+
 ## 2026-12-20: Matchup stubs no longer count as games
 
 **Bug (#145):** for six games from Oct 24-25, NBA.com's who-guarded-whom reply is a stub: 6-50 rows, 2-15 possessions (a full
