@@ -5,6 +5,34 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Who offenses attack, who teams hide, and switch-like defenses
+
+**Question (#125, #126):** from who guarded whom, can we see what's being abused, and read a defense's scheme?
+
+**What's being abused (#125), `python matchup.py defense`:**
+- First try: points a defender allows minus what those scorers usually score. It carried forward strongly, but the list was all
+  centers. Bigs get charged for rim finishes when they come over to help, so raw numbers mostly measure height. Fix: compare each
+  defender with others of the same height.
+- What's left splits in two. **Attacked:** how often his man finishes a play against him beyond that scorer's usual (shots,
+  free throws, turnovers). This is most of it (0.83 with points allowed) and repeats season to season at 0.69. Reed Sheppard,
+  Buddy Hield, Isaiah Jackson at the top. **Per play:** points per play he faces beyond usual: Caruso, Claxton, Gobert,
+  Dyson Daniels tough; Hield, Monk, Wiggins beaten. Weaker: 0.32 season to season.
+- Offenses staying away means one of two things: too good to attack (Amen Thompson, Thybulle) or hidden on a non-shooter
+  (Markkanen, Porter Jr., Wolf). The per-play number tells which, but it's noisy: Curry and Lillard tag as "stoppers", Kris Dunn as
+  "hidden". Treat the tags as leads.
+
+**Schemes (#126):**
+- NBA.com's `switchesOn` is 0 in every row (checked raw too), so switches can't be counted.
+- How spread a defender's possessions are across scorers is steady within a season (0.92) but mixes zone, switching and how much
+  the offense moves. Splitting by size helps: **cross-size matchups** (defender 5+ inches from his man) repeat at 0.80 season to
+  season, top: Houston, San Antonio, Dallas, Golden State. That reads as switching. **Zone isn't readable yet:** "spread but same
+  size" lists change completely between seasons, and there's nothing to check them against.
+
+**Not tested yet:** none of this has been tried in the picks or props. Next: what a scorer does against defenders offenses
+attack (#130), and a team's exposure as a game input. Also found: 4 games saved from stub replies (#145).
+
+---
+
 ## 2026-12-20: Roadmap brought up to date
 
 **Changed:** CLAUDE.md's "Current state", "Next up" and area table now reflect the tracking data, the matchup model tests, video

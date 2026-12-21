@@ -149,10 +149,12 @@ Unlike `matchups` (season totals), each row is one game, so backtests can use on
 | `matchupFieldGoalsMade`/`Attempted`, `matchupThreePointersMade`/`Attempted`, `matchupFreeThrowsMade`/`Attempted`, `shootingFouls` | The scorer's shooting against him, and fouls drawn |
 | `matchupAssists`, `matchupPotentialAssists`, `matchupTurnovers`, `matchupBlocks` | What else happened in the matchup |
 | `helpBlocks`, `helpFieldGoalsMade`/`Attempted` | When this defender came over to help on someone else |
-| `switchesOn` | Times the defense switched onto him |
+| `switchesOn` | Meant to count switches onto him, but NBA.com sends 0 for every row (checked 2026-12-20, saved and raw): unusable |
 
 **Unique key:** `GAME_ID` + `OFF_PLAYER_ID` + `DEF_PLAYER_ID`. **Updates:** new games added (not with `--skip-pbp`); a game
 NBA.com hasn't published yet (usually last night's) is tried again next run. **Keep:** this season and last.
+**Known gap (#145):** 4 games from Oct 24-25 2026 were saved from stub replies (a few rows, `DEF_TEAM_ID` 0); skip
+`DEF_TEAM_ID = 0` until they're re-pulled.
 
 ### `schedule`: the season schedule (snapshot)
 Every game, played and upcoming. Replaced each run.
