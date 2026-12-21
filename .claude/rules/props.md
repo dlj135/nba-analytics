@@ -48,6 +48,10 @@ paths:
 - **Defender a scorer draws (2026-12-20, `matchup.py defenders`, #130):** likely defenders' earlier record vs. the ones he
   usually faces doesn't improve points or threes (corr ~0 on 13,410 later player-games). Even the defenders he actually
   faced only correlate 0.03 with the miss: his total doesn't move with his defender. Not in props.
+- **Paint touches allowed (2026-12-20, `matchup.py paint`, #166):** added to the opponent step, learned weekly from earlier
+  weeks: points miss 4.7706 -> 4.7700 (t -1.1), assists 1.4216 -> 1.4212 (-0.8), threes 0.9525 -> 0.9522 (-1.6) on 21,428
+  player-games, and points / assists got worse in 2026-27. Not in props. Added up per team it does show (assists t -2.7, points
+  -2.0): untested as a team-total input (#174). Use whole games for t: teammates share an opponent.
 - **Miss review (2026-12-20, `misses.py`, #150):** props minutes run high for 32+ minute players (~1 min, 2.5 in expected
   11+ point games) and for players back from missed games (1.5-3.3 min, first game back worst). Both in both halves; tests in
   #151, #152. Game picks showed no pattern.
