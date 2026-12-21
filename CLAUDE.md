@@ -167,6 +167,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `video.py` | Finds and follows players in broadcast clips and puts them on a 2D court. The hidden Video lab page (`?page=video`) only reads its finished files (`data/video/out/`). Own Python folder (`data/video/venv`, `requirements-video.txt`), needs the home PC's graphics card. Steps and sources are at the top of the file. |
 | `spacing.py` | Spacing and speed from the spots `video.py` finds, checked against hand-marked players. |
 | `court_net.py` | The court reader `video.py` uses: a network that finds 33 fixed court markings in a picture. |
+| `misses.py` | Where picks and props go wrong: every past walk-forward prediction next to what happened, grouped by situation, early vs. late half. `python misses.py` prints it (#150). |
 | `versions.py` | Each model against the version before it, on the same unseen games. `python versions.py` prints the table; the Track record page shows it. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `ruff.toml` | Formatter + linter settings (`ruff format .`, `ruff check .`). |
@@ -195,13 +196,15 @@ servers, so collection runs from a home or work machine, never a cloud host.
   season average, with honest over/under chances. How each was tested: `.claude/rules/props.md`.
   **Tracking tested so far (both narrow):** team style edges don't improve picks (#120); re-splitting a missing teammate's
   shots by ball-handling role points the right way (finishers gain) but is too small (#121). Everything else is untested.
+  **Miss review (#150):** picks show no pattern (calibrated, no team stays misjudged). Props minutes run high for heavy-minute
+  players, more in expected blowouts (#151), and for players back from missed games (#152): both to be tested.
   **Defense from who guarded whom (described, not yet tested in a model):** which defenders offenses attack repeats season
   to season (0.69), and so do switch-like defenses (cross-size matchups, 0.80). Zone vs. man isn't readable yet. The
   defenders a scorer draws don't change his points or threes, even in hindsight (#130).
 - **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines, the season outlook,
   tracking (published the next day) and who guarded whom (2+ days later, #119). The app grades the picks. Fine-tuning waits
   for ~200+ graded games; read the market scoreboard after a few weeks.
-- **Next up (owner picks; details in the issues):** the tracking ideas (`topic: tracking`). In progress: what's being abused
+- **Next up (owner picks; details in the issues):** props minutes fixes from the miss review (#151, #152), then the tracking ideas (`topic: tracking`). In progress: what's being abused
   (#125: measured; no help in props, #130; next, a team's exposure in picks) and zone vs. man (#126: switching found, zone needs a check); #138 collects what rebounding, threes, hustle and
   defense ideas need. Video is parked until there's legal footage. The homelab (Windows) happens whenever there's time for
   hands-on setup.

@@ -47,3 +47,6 @@ paths:
 - **Defender a scorer draws (2026-12-20, `matchup.py defenders`, #130):** likely defenders' earlier record vs. the ones he
   usually faces doesn't improve points or threes (corr ~0 on 13,410 later player-games). Even the defenders he actually
   faced only correlate 0.03 with the miss: his total doesn't move with his defender. Not in props.
+- **Miss review (2026-12-20, `misses.py`, #150):** props minutes run high for 32+ minute players (~1 min, 2.5 in expected
+  11+ point games) and for players back from missed games (1.5-3.3 min, first game back worst). Both in both halves; tests in
+  #151, #152. Game picks showed no pattern.
