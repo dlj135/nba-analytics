@@ -14,6 +14,9 @@ Run it:   python matchup.py
           python matchup.py props
           Props when a teammate is out: does ball-handling role (time on the ball per minute) decide who picks up
           his shots, better than today's "everyone up by the same share"? (2026-12-20: right direction, too small.)
+          python matchup.py defense
+          Who offenses hunt and who teams hide, who gets beaten per play, and which defenses end up in cross-size
+          matchups (switch-like), from who guarded whom. A description, not a test: see DEVLOG 2026-12-20.
 """
 
 import sqlite3
@@ -186,6 +189,75 @@ def props_test(player_games, team_games, tracking, missing):
     return pd.DataFrame(report)
 
 
+def heights(conn):
+    """Player height in inches, from the players table ("6-11" -> 83)."""
+    h = pd.read_sql("SELECT PERSON_ID, HEIGHT FROM players", conn).drop_duplicates("PERSON_ID")
+    feet_inches = h["HEIGHT"].str.extract(r"^(\d+)-(\d+)$").astype(float)
+    return pd.Series((feet_inches[0] * 12 + feet_inches[1]).values, index=h["PERSON_ID"])
+
+
+def defense(conn, season, min_poss=600):
+    """Each defender's season from who guarded whom, per 100 possessions he guarded.
+
+    attacked: plays his man finished against him (shots + 0.44 free throws + turnovers), minus what those same scorers
+              finish per possession against everyone. Plus = offenses go at him. Minus = they stay away: either he's
+              too good to attack, or his team hides him on someone who won't shoot. per_play tells which.
+    excess:   points allowed minus what those scorers usually score per possession.
+    per_play: excess left after volume (attacked) is taken out: beaten (plus) or tough (minus) on the plays he faces.
+    kind:     attacked (attacked > 3), stopper (attacked < -3 and per_play < -1), hidden (attacked < -3, per_play > -1).
+    All three are compared with defenders of the same height: bigs get charged for rim finishes when they help, so raw
+    numbers mostly say "tall". 2026-12-20, same defenders last season vs. this one: attacked repeats at 0.69, excess at
+    0.64, per_play only 0.32, so stopper vs. hidden is a lead to check on film, not a verdict.
+    """
+    m = pd.read_sql(
+        """SELECT OFF_PLAYER_ID o, DEF_PLAYER_ID d, DEF_TEAM_ID, partialPossessions p, playerPoints pts,
+                  matchupFieldGoalsAttempted + 0.44 * matchupFreeThrowsAttempted + matchupTurnovers plays
+           FROM game_matchups WHERE substr(GAME_ID, 4, 2) = ? AND DEF_TEAM_ID != 0""",
+        conn,
+        params=[str(season)[-2:]],
+    )
+    scorer = m.groupby("o")[["p", "pts", "plays"]].sum()
+    m["exp_pts"] = m["p"] * m["o"].map(scorer["pts"] / scorer["p"])
+    m["exp_plays"] = m["p"] * m["o"].map(scorer["plays"] / scorer["p"])
+    d = m.groupby("d").agg(
+        team=("DEF_TEAM_ID", "last"),
+        p=("p", "sum"),
+        pts=("pts", "sum"),
+        exp_pts=("exp_pts", "sum"),
+        plays=("plays", "sum"),
+        exp_plays=("exp_plays", "sum"),
+    )
+    d["height"] = d.index.to_series().map(heights(conn)).clip(73, 85)
+    d["attacked"] = (d["plays"] - d["exp_plays"]) / d["p"] * 100
+    d["excess"] = (d["pts"] - d["exp_pts"]) / d["p"] * 100
+    for col in ("attacked", "excess"):  # minus the size baseline, possession-weighted, neighbouring heights smoothed
+        w = d.assign(x=d[col] * d["p"]).groupby("height")[["x", "p"]].sum()
+        baseline = (w["x"] / w["p"]).rolling(3, center=True, min_periods=1).mean()
+        d[col] -= d["height"].map(baseline).fillna(0)
+    d["per_play"] = d["excess"] - d["attacked"] * m["pts"].sum() / m["plays"].sum()
+    d["kind"] = np.select(
+        [d["attacked"] > 3, (d["attacked"] < -3) & (d["per_play"] < -1), d["attacked"] < -3],
+        ["attacked", "stopper", "hidden"],
+        "",
+    )
+    return d[d["p"] >= min_poss].round(1)
+
+
+def cross_size(conn, season):
+    """Share of each defense's possessions spent 5+ inches from his man's height. High = switch-like.
+    (NBA.com's switchesOn column is always 0, so switches can't be counted directly.)"""
+    m = pd.read_sql(
+        "SELECT OFF_PLAYER_ID o, DEF_PLAYER_ID d, DEF_TEAM_ID, partialPossessions p FROM game_matchups "
+        "WHERE substr(GAME_ID, 4, 2) = ? AND DEF_TEAM_ID != 0",
+        conn,
+        params=[str(season)[-2:]],
+    )
+    h = heights(conn)
+    m["cross"] = ((m["o"].map(h) - m["d"].map(h)).abs() >= 5) * m["p"]
+    t = m.groupby("DEF_TEAM_ID")[["cross", "p"]].sum()
+    return (t["cross"] / t["p"] * 100).round(1).sort_values(ascending=False)
+
+
 def load(conn):
     tg = pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn)
     pg = pd.read_sql("SELECT * FROM player_games WHERE WL IS NOT NULL", conn)
@@ -197,11 +269,33 @@ def load(conn):
 if __name__ == "__main__":
     import sys
 
-    tg, pg, trk = load(sqlite3.connect(DB_PATH))
+    conn = sqlite3.connect(DB_PATH)
+    if sys.argv[1:2] == ["defense"]:
+        season = int(sys.argv[2]) if len(sys.argv) > 2 else 2026  # season start year: 2026 = 2026-27
+        names = pd.read_sql("SELECT PERSON_ID, PLAYER_FIRST_NAME || ' ' || PLAYER_LAST_NAME name FROM players", conn)
+        d = defense(conn, season).join(names.drop_duplicates("PERSON_ID").set_index("PERSON_ID"))
+        print(f"{len(d)} defenders with 600+ possessions guarded; per 100, compared with defenders of the same height.")
+        for kind, col, top in [
+            ("attacked", "attacked", True),
+            ("stopper", "per_play", False),
+            ("hidden", "per_play", True),
+        ]:
+            rows = d[d["kind"] == kind]
+            rows = rows.nlargest(10, col) if top else rows.nsmallest(10, col)
+            print(f"\n{kind.capitalize()} ({(d['kind'] == kind).sum()}):")
+            print(rows[["name", "p", "attacked", "per_play"]].to_string(index=False))
+        abbr = pd.read_sql("SELECT DISTINCT TEAM_ID, TEAM_ABBREVIATION FROM team_games", conn)
+        sw = cross_size(conn, season).rename(
+            index=abbr.drop_duplicates("TEAM_ID").set_index("TEAM_ID")["TEAM_ABBREVIATION"]
+        )
+        print("\nCross-size matchups, % of possessions (switch-like at the top):")
+        print(sw.to_string())
+        raise SystemExit
+    tg, pg, trk = load(conn)
     missing = availability.team_missing(availability.past_absences(pg, tg))
     if sys.argv[1:] == ["props"]:
         print(
-            "When a teammate is out: today's bump (everyone up by the same share) vs. weighted by ball-handling role."
+            "When a teammate is out: today's bump (everyone up by the same share) vs. re-split by ball-handling role."
         )
         print("Average miss per player-game on the later half of games with someone out. paired t below -2 = better.\n")
         print(props_test(pg, tg, trk, missing).to_string(index=False, float_format=lambda v: f"{v:.3f}"))
