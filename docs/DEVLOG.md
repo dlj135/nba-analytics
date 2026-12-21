@@ -5,6 +5,23 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Codex writes code, Claude reviews it
+
+**Why (#170):** 94% of the week's Claude output came from the main session, mostly writing and iterating on code. Codex
+(free ChatGPT plan, its own allowance) now takes coding tasks: it works in a locked copy of the project and hands back a
+diff; Claude reviews every line, sends it back or applies it, and runs the checks and the real-data tests. Analysis, model
+decisions and anything that needs the database stay with Claude.
+
+**The lock, tried for real before every task:** Codex can write only inside the copy, read the project's Python to run
+ruff and tests, and nothing else: reading outside the copy, `.env`, writing outside and the internet were all refused.
+
+**First task (#171):** finished seasons now say "the season is over" on Games & picks and Props instead of telling you to
+run `update.py`. Round 1 got the change right but damaged two unrelated lines: PowerShell reads a backtick plus "n" as a
+new line. The review caught it, round 2 fixed it, and every brief now tells Codex to edit with its patch tool. 46 seconds a
+round; the allowance still read 2%. Both pages load on 2021-22 and on the current season.
+
+---
+
 ## 2026-12-20: GitHub lookups on Haiku
 
 **Changed (#168):** the `github-check` helper runs on Haiku at low effort instead of Sonnet at medium. It only runs a few

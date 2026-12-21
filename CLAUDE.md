@@ -162,7 +162,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `winprob.py` | Win probability model (logistic regression on every play: score, clock, who has the ball, home court, strength). `python winprob.py` trains + reports accuracy; `update.py` retrains it each run. |
 | `app.py` | Streamlit dashboard "NBA Lab": every page, grouped sidebar menu. What's on each page: `.claude/rules/app.md`. |
 | `context_mcp.py` | Developer tool: an MCP server that gives Claude and Codex one function, page or diff at a time. Read-only, and only files git tracks. Setup is in the file. |
-| `codex_review.py` | Developer tool: asks Codex (free ChatGPT plan) to review a change. It only sees a locked copy without `.env` or `data/`. Chats stay in `data/codex/`. |
+| `codex_review.py` | Developer tool: asks Codex (free ChatGPT plan) to review a change. It only sees a locked copy without `.env` or `data/`. Chats stay in `data/codex/`. Coding tasks go through the owner's global `codex_task.py` instead (see Rules). |
 | `ui.py` | The look: HTML cards and rows, table colors for the dark theme, plain column names. No data loading, no Streamlit. |
 | `video.py` | Finds and follows players in broadcast clips and puts them on a 2D court. The hidden Video lab page (`?page=video`) only reads its finished files (`data/video/out/`). Own Python folder (`data/video/venv`, `requirements-video.txt`), needs the home PC's graphics card. Steps and sources are at the top of the file. |
 | `spacing.py` | Spacing and speed from the spots `video.py` finds, checked against hand-marked players. |
@@ -233,8 +233,14 @@ track record (props: vs. the market too).
 - Basketball-Reference's terms: credit them, go slow, never give their data to an AI (the question box blocks `contracts`; test with made-up
   salaries and print only counts), and get permission or another source before any public release (#44). Ultimate Big Board has no open
   license either: credit it, and same rule before a release.
-- Codex reviews (`codex_review.py`): for risky changes only (predictions, new tables, shared code), because the free allowance is monthly. Claude does the work; Codex only
-  comments. Test its claims before acting on them. Never loosen the lock, use an API key, or paste `data/` contents or salaries into a message.
+- **Coding goes to Codex first** (free ChatGPT plan, its own monthly allowance; a small task is about 0.2%):
+  `py ~/.claude/tools/codex_task.py "<brief>"` from the repo. Codex works in a locked copy (no `.env`, no `data/`, no
+  internet; it writes only inside the copy and can run the project's Python and ruff) and hands back a diff. Claude
+  reads every line, sends it back (`--reply`) or applies it with `git apply`, then runs the checks and real-data tests
+  itself. Briefs name the spot (file, function, line) and what "done" is. Claude keeps analysis, model decisions,
+  anything that needs the database, and edits too small to brief.
+- Codex reviews (`codex_review.py`): for risky changes (predictions, new tables, shared code). Test its claims before
+  acting on them. Never loosen either lock, use an API key, or paste `data/` contents or salaries into a message.
 - Secrets (the Odds API and CollegeBasketballData keys) live in `.env`, which `.gitignore` covers. Never paste a key into code or docs.
 - The phone copy runs from this same folder, so whatever branch is checked out is what the phone shows.
 - Cards are HTML (`st.html` + `ui.py`). Anything from data goes through `ui.esc`.
