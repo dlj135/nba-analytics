@@ -7,6 +7,8 @@ A pattern counts only if it shows up in both the earlier and the later half of t
 usually noise. Patterns that hold get their own issue and a real test before anything changes in a model.
 
 Run it:   python misses.py
+          python misses.py honest   the same backtests built from what the injury report said before tip-off
+                                    instead of who actually sat (#156): how much the track record flatters itself
 """
 
 import sqlite3
@@ -81,12 +83,35 @@ def report(picks, props):
     print("\nBy games missed just before:\n", by_half(props, ["BACK"], ["MIN_MISS", "PTS_MISS"]))
 
 
+def honesty(player_games, team_games, injuries):
+    """Picks and props backtests two ways: who actually sat (what the tests use) and the last injury report before
+    tip-off (what the live model knows). The gap is how much the track record flatters itself."""
+    rows = []
+    for name, absences in (
+        ("who actually sat", availability.past_absences(player_games, team_games)),
+        ("report before tip-off", availability.reported_absences(player_games, team_games, injuries)),
+    ):
+        missing = availability.team_missing(absences)
+        s = predict.summarize(predict.backtest(team_games, missing=missing))
+        p, _ = projections.fitted_backtest(player_games, team_games, missing)
+        rows.append(
+            {"built from": name, "games": s["games"], "picks right": s["accuracy"], "picks Brier": s["brier"]}
+            | {f"{k} miss": (p[k] - p[f"PROJ_{k}"]).abs().mean() for k in ["MIN", *projections.STATS]}
+        )
+    return pd.DataFrame(rows).round(4)
+
+
 if __name__ == "__main__":
+    import sys
+
     pd.set_option("display.width", 200)
     pd.set_option("display.max_columns", 20)
     conn = sqlite3.connect(DB_PATH)
     tg = pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn)
     pg = pd.read_sql("SELECT * FROM player_games WHERE WL IS NOT NULL", conn)
+    if sys.argv[1:] == ["honest"]:
+        print(honesty(pg, tg, pd.read_sql("SELECT * FROM injuries", conn)).to_string(index=False))
+        raise SystemExit
     missing = availability.team_missing(availability.past_absences(pg, tg))
     picks = pick_misses(tg, missing)
     report(picks, prop_misses(pg, tg, missing, picks))

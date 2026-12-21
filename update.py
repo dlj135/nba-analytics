@@ -50,6 +50,7 @@ Best time to run: the morning after games, so nothing is still in progress.
 import argparse
 import sqlite3
 import time
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -418,6 +419,54 @@ def save_game_matchups(conn, season):
     print(f"[game_matchups] {total} rows added; {waiting} games not published or incomplete, will retry next run")
 
 
+def save_past_injuries(conn, season, days_back=None):
+    """
+    The league's injury reports for past game days of `season` (#156): one late morning, one at 5 PM ET, so a
+    backtest can use what was known before each game. Only days without a saved report near that time are asked
+    for. days_back: only the last N days (the daily run uses 7; a backfill leaves it None for the whole season).
+    """
+    import injuries
+
+    days = pd.read_sql(
+        "SELECT DISTINCT GAME_DATE FROM team_games WHERE SEASON_ID = ? AND WL IS NOT NULL",
+        conn,
+        params=(season_id(season),),
+    )["GAME_DATE"].str[:10]
+    today = pd.Timestamp.now().normalize()
+    days = sorted(d for d in days if pd.Timestamp(d) < today)
+    if days_back:
+        days = [d for d in days if pd.Timestamp(d) >= today - pd.Timedelta(days=days_back)]
+    try:
+        saved = pd.to_datetime(pd.read_sql("SELECT DISTINCT report_time FROM injuries", conn)["report_time"])
+    except Exception:  # table doesn't exist yet
+        saved = pd.Series(dtype="datetime64[ns]")
+    wanted = [
+        (d, t)
+        for d in days
+        for t in injuries.PAST_TARGETS
+        if not ((saved - pd.Timestamp(f"{d} {t}")).abs() <= pd.Timedelta(minutes=75)).any()
+    ]
+    print(f"[past_injuries] {len(wanted)} reports to look for ({len(days)} game days)")
+    added, missing = 0, 0
+    for i, (day, target) in enumerate(wanted, start=1):
+        url = injuries.report_url_near(day, target)
+        if url is None:
+            missing += 1
+            continue
+        try:
+            df = injuries.read_report(url)
+        except Exception as e:  # one unreadable PDF shouldn't stop the rest
+            print(f"[past_injuries] {url} couldn't be read ({type(e).__name__})")
+            continue
+        if len(df):
+            added += append_new(conn, df, "injuries", ["report_time", "player", "game_date"])
+            conn.commit()
+        if i % 25 == 0:
+            print(f"[past_injuries] {i}/{len(wanted)} looked for, {added} rows added")
+    log_run(conn, "past_injuries", added, season)
+    print(f"[past_injuries] {added} rows added; {missing} reports not found")
+
+
 def fetch_matchups(season):
     """Who guarded whom, league-wide: one request per defending team."""
     frames = []
@@ -571,7 +620,7 @@ def step(name, func):
 # ---------- The run ----------
 
 
-def main(season=CURRENT_SEASON, skip_pbp=False):
+def main(season=CURRENT_SEASON, skip_pbp=False, past_injuries=False):
     """One full update. Returns False (and does nothing) if another update is already running."""
     DB_PATH.parent.mkdir(exist_ok=True)
     # two programs writing nba.db at once can damage it: the daily run, the app's button and
@@ -583,6 +632,10 @@ def main(season=CURRENT_SEASON, skip_pbp=False):
         print("Another update is already running. Try again when it's done.")
         return False
     try:
+        if past_injuries:  # only the injury report backfill (#156), nothing else for that season
+            with closing(sqlite3.connect(DB_PATH)) as conn:
+                save_past_injuries(conn, season)
+            return True
         collect(season, skip_pbp)
         STAMP.write_text(datetime.now().isoformat(timespec="seconds"))  # tells an open app to reload
     finally:
@@ -893,6 +946,7 @@ def collect(season, skip_pbp):
 
             step("college", college_stats)
             step("injuries", injury_report)
+            step("past_injuries", lambda: save_past_injuries(conn, season, days_back=7))  # last week's, for backtests
             step("lines", lines)
 
             def self_check():
@@ -989,5 +1043,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Collect NBA data into data/nba.db")
     parser.add_argument("--season", default=CURRENT_SEASON, help='e.g. "2025-26". Default: current season')
     parser.add_argument("--skip-pbp", action="store_true", help="skip play-by-play (much faster, but no lineups)")
+    parser.add_argument(
+        "--past-injuries", action="store_true", help="only download that season's past injury reports (#156)"
+    )
     args = parser.parse_args()
-    main(args.season, args.skip_pbp)
+    main(args.season, args.skip_pbp, args.past_injuries)

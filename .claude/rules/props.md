@@ -58,3 +58,6 @@ paths:
   `blowout_x`, `fit_blowout`, `blowout_adjust`). Backtests must use the walk-forward pick margins (`predict.backtest`), never
   the final score. Live: `update.py` passes `predict.upcoming_margins`; the app passes the newest saved pick (can be a day
   old, kept for speed). No margins = no cut.
+- **Backtest honesty (2026-12-20, `misses.py honest`, #156):** built from the injury report before tip-off instead of who sat,
+  picks go 67.5% -> 67.3% (Brier 0.2061 -> 0.2074), props points 4.830 -> 4.837. Questionable regulars sit 47%, Doubtful
+  99% (`STATUS_WEIGHT` says 30% / 80%), but learned rates didn't help on later games: weights unchanged.

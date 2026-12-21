@@ -225,7 +225,7 @@ def parse_pdf(pdf):
                 continue
             parts = sorted(extra[t] + ([(t, c["reason"])] if c.get("reason") else []))
             reason = re.sub(r"\s+", " ", " ".join(r for _, r in parts)).replace(" /", "/").replace("/ ", "/").strip()
-            last, _, first = c["player"].partition(",")
+            last, _, first = c["player"].rpartition(",")  # "Udeh, Jr., Ernest": the first name follows the last comma
             rows.append(
                 {
                     **carry,
@@ -239,19 +239,50 @@ def parse_pdf(pdf):
     return pd.DataFrame(rows, columns=COLUMNS)
 
 
-def fetch_report(season="2026-27"):
-    """Download and parse the newest report. Returns (rows, report_url)."""
+def read_report(url):
+    """Download and parse one report. Returns its rows, with report_url and report_time."""
     import pdfplumber  # only needed here, so the rest of the project works without it
 
-    url = latest_pdf_url(season)
-    if url is None:
-        return pd.DataFrame(), None
     pdf_bytes = requests.get(url, headers=HEADERS, timeout=30).content
     with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
         df = parse_pdf(pdf)
     df["report_url"] = url
     df["report_time"] = _stamp_time(url).isoformat()
-    return df, url
+    return df
+
+
+def fetch_report(season="2026-27"):
+    """Download and parse the newest report. Returns (rows, report_url)."""
+    url = latest_pdf_url(season)
+    if url is None:
+        return pd.DataFrame(), None
+    return read_report(url), url
+
+
+# ---------- past reports (#156) ----------
+# Backtests need what the report said before each game, not who ended up playing. Two a game day: late morning
+# (for afternoon games) and 5 PM ET (before the evening games). Older seasons posted hourly ("05PM"), newer ones
+# every 15 minutes ("05_00PM"), and a slot is sometimes skipped, so nearby times are tried too.
+PAST_TARGETS = ("11:00", "17:00")  # ET
+
+
+def report_url_near(day, target):
+    """The report posted closest to `target` ("17:00") on `day`, within an hour. None if there isn't one."""
+    import time
+
+    base = datetime.strptime(f"{day} {target}", "%Y-%m-%d %H:%M")
+    for minutes in (0, -15, 15, -30, 30, -45, 45, -60, 60):
+        t = base + timedelta(minutes=minutes)
+        stamps = [t.strftime("%Y-%m-%d_%I_%M%p")] + ([t.strftime("%Y-%m-%d_%I%p")] if t.minute == 0 else [])
+        for stamp in stamps:
+            url = PDF_URL.format(stamp=stamp)
+            time.sleep(0.5)  # go slow: a public league site
+            try:
+                if requests.head(url, headers=HEADERS, timeout=10).status_code == 200:
+                    return url
+            except requests.RequestException:
+                pass
+    return None
 
 
 # ---------- matching names to the rest of the database ----------
@@ -260,6 +291,15 @@ def fetch_report(season="2026-27"):
 def plain(name):
     """'Nikola Jokić' -> 'nikola jokic'. The report and the stats don't always agree on accents."""
     return unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode().lower().strip()
+
+
+SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
+
+
+def name_key(name):
+    """For matching a player's name across sources: plain(), minus suffixes and punctuation. 'Bobby Portis Jr.' and
+    the report's 'Bobby Portis' -> 'bobby portis'. Only for names: plain() stays for free text (the question box)."""
+    return " ".join(w for w in re.sub(r"[.,]", " ", plain(name)).split() if w not in SUFFIXES)
 
 
 def latest(injuries):

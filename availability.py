@@ -89,11 +89,13 @@ def _sum_before(table, n):
     return total[row] - total[np.maximum(row - n, 0)]
 
 
-def past_absences(player_games, team_games):
-    """Every regular who missed a game: GAME_ID, TEAM_ABBREVIATION, PLAYER_ID, MIN, GMSC, USG, VALUE."""
+def regulars_before(player_games, team_games):
+    """
+    Every regular going into every team game: GAME_ID, TEAM_ABBREVIATION, PLAYER_ID, his last-10 MIN, GMSC, USG,
+    RECENT (share of the last 5 he played), VALUE, and whether he PLAYED this game and PLAYS_LATER for the team.
+    """
     pg = _prep(player_games)
     order = _team_order(team_games)
-    names = pg.drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")["PLAYER_NAME"]
     by_team = dict(list(pg.groupby(["SEASON_ID", "TEAM_ABBREVIATION"])))
     rows = []
     for (season, team), games in order.groupby(["SEASON_ID", "TEAM_ABBREVIATION"]):
@@ -114,24 +116,80 @@ def past_absences(player_games, team_games):
             before = {c: _sum_before(table, WINDOW) / apps for c, table in stats.items()}
         recent = _sum_before(played, 5) / np.minimum(np.arange(len(ids)), 5).clip(1)[:, None]
         plays_later = played[::-1].cumsum(axis=0)[::-1] - played > 0  # appears again after this game
-        missed = (apps >= MIN_APPS) & (before["MIN"] >= MIN_MINUTES) & ~played & plays_later
-        game_i, player_i = missed.nonzero()
+        game_i, player_i = ((apps >= MIN_APPS) & (before["MIN"] >= MIN_MINUTES)).nonzero()
         if not len(game_i):
             continue
         s = pd.DataFrame({"PLAYER_ID": players[player_i]})
         for c in ["MIN", "GMSC", "USG"]:
             s[c] = before[c][game_i, player_i]
         s["RECENT"] = recent[game_i, player_i]  # see _summary
-        s["VALUE"] = (s["GMSC"] - REPLACEMENT * s["MIN"]).clip(lower=0)
+        s["PLAYED"] = played[game_i, player_i]
+        s["PLAYS_LATER"] = plays_later[game_i, player_i]
         s["GAME_ID"] = ids[game_i]
         s["TEAM_ABBREVIATION"] = team
         rows.append(s)
     if not rows:
         return pd.DataFrame(columns=["GAME_ID", "TEAM_ABBREVIATION", "PLAYER_ID", "MIN", "GMSC", "USG", "VALUE"])
     out = pd.concat(rows, ignore_index=True)
-    out["PLAYER_NAME"] = out["PLAYER_ID"].map(names)
-    out["WEIGHT"] = 1.0
+    out["VALUE"] = (out["GMSC"] - REPLACEMENT * out["MIN"]).clip(lower=0)
+    out["PLAYER_NAME"] = out["PLAYER_ID"].map(pg.drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")["PLAYER_NAME"])
     return out
+
+
+def past_absences(player_games, team_games):
+    """Every regular who missed a game but played for the team again later (so trades and season-ending injuries,
+    already in the team's results, don't count): GAME_ID, TEAM_ABBREVIATION, PLAYER_ID, MIN, GMSC, USG, VALUE.
+    Knows who actually sat, which the morning of a game nobody does: reported_absences is the honest version."""
+    r = regulars_before(player_games, team_games)
+    if r.empty:
+        return r
+    out = r[~r["PLAYED"] & r["PLAYS_LATER"]].drop(columns=["PLAYED", "PLAYS_LATER"]).reset_index(drop=True)
+    return out.assign(WEIGHT=1.0)
+
+
+def report_before_tip(injuries):
+    """
+    For each game day and team, the statuses on the last report posted 30+ minutes before tip-off (#156): what a
+    pregame model could know. Rows: GAME_DATE (YYYY-MM-DD), TEAM_ABBREVIATION, KEY (name_key), STATUS.
+    The report's tip times are Eastern, with no AM/PM: 10 and 11 are morning, everything else afternoon or evening.
+    """
+    from injuries import name_key
+
+    inj = injuries.dropna(subset=["game_date", "game_time", "team", "player"]).copy()
+    inj["GAME_DATE"] = pd.to_datetime(inj["game_date"], format="%m/%d/%Y", errors="coerce")
+    hm = inj["game_time"].str.extract(r"(\d{1,2}):(\d{2})").astype(float)
+    hour = hm[0].where(hm[0].isin([10, 11, 12]), hm[0] + 12)
+    inj["TIP"] = inj["GAME_DATE"] + pd.to_timedelta(hour * 60 + hm[1], unit="m")
+    inj["REPORT"] = pd.to_datetime(inj["report_time"])
+    inj = inj[inj["REPORT"] <= inj["TIP"] - pd.Timedelta(minutes=30)]
+    last = inj.groupby(["GAME_DATE", "team"])["REPORT"].transform("max")
+    inj = inj[inj["REPORT"] == last]
+    return pd.DataFrame(
+        {
+            "GAME_DATE": inj["GAME_DATE"].dt.strftime("%Y-%m-%d"),
+            "TEAM_ABBREVIATION": inj["team"],
+            "KEY": inj["player"].map(name_key),
+            "STATUS": inj["status"],
+        }
+    ).drop_duplicates(["GAME_DATE", "TEAM_ABBREVIATION", "KEY"], keep="last")
+
+
+def reported_absences(player_games, team_games, injuries):
+    """
+    Like past_absences, but from what the injury report said before each game instead of who sat: regulars listed
+    Out, Doubtful or Questionable, weighted by STATUS_WEIGHT, the same way upcoming games are. Only game days with a
+    saved report count; others get nobody (check coverage before trusting a backtest built on this).
+    """
+    from injuries import name_key
+
+    r = regulars_before(player_games, team_games)
+    if r.empty or injuries is None or len(injuries) == 0:
+        return r.iloc[:0]
+    dates = team_games.drop_duplicates("GAME_ID").set_index("GAME_ID")["GAME_DATE"].str[:10]
+    r = r.assign(GAME_DATE=r["GAME_ID"].map(dates), KEY=r["PLAYER_NAME"].map(name_key))
+    r = r.merge(report_before_tip(injuries), on=["GAME_DATE", "TEAM_ABBREVIATION", "KEY"])
+    r = r[r["STATUS"].isin(STATUS_WEIGHT)]
+    return r.assign(WEIGHT=r["STATUS"].map(STATUS_WEIGHT)).drop(columns=["KEY", "PLAYS_LATER"]).reset_index(drop=True)
 
 
 def games_missed(player_games, team_games, team, min_minutes=15, min_games=5):
@@ -169,7 +227,7 @@ def games_missed(player_games, team_games, team, min_minutes=15, min_games=5):
 
 def upcoming_absences(player_games, team_games, injuries):
     """Regulars on the newest injury report, per team, weighted by how likely they are to sit."""
-    from injuries import plain
+    from injuries import name_key
 
     cols = [
         "TEAM_ABBREVIATION",
@@ -189,7 +247,7 @@ def upcoming_absences(player_games, team_games, injuries):
     season = team_games["SEASON_ID"].max()
     order = _team_order(team_games[team_games["SEASON_ID"] == season])
     status = injuries.drop_duplicates("player", keep="last")
-    status = status[status["status"].isin(STATUS_WEIGHT)].assign(KEY=lambda d: d["player"].map(plain))
+    status = status[status["status"].isin(STATUS_WEIGHT)].assign(KEY=lambda d: d["player"].map(name_key))
     status = status.set_index("KEY")["status"]
     rows = []
     for team, games in order.groupby("TEAM_ABBREVIATION"):
@@ -206,7 +264,7 @@ def upcoming_absences(player_games, team_games, injuries):
             continue
         s = _summary(pv, len(ids), list(regs))
         s["PLAYER_NAME"] = s.index.map(p.drop_duplicates("PLAYER_ID").set_index("PLAYER_ID")["PLAYER_NAME"])
-        s["STATUS"] = s["PLAYER_NAME"].map(plain).map(status)
+        s["STATUS"] = s["PLAYER_NAME"].map(name_key).map(status)
         s = s.dropna(subset=["STATUS"])
         if len(s):
             s["WEIGHT"] = s["STATUS"].map(STATUS_WEIGHT)

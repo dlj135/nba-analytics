@@ -232,5 +232,33 @@ class MatchupStubs(unittest.TestCase):
                 self.assertEqual(asked[-1], "C", "C is tried again next run")
 
 
+class PastInjuries(unittest.TestCase):
+    """#156: past injury reports are only asked for when none is saved near that time, and what's found is saved."""
+
+    def test_only_missing_reports_are_asked_for(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        with closing(sqlite3.connect(Path(folder.name) / "test.db")) as conn:
+            pd.DataFrame(
+                {"GAME_ID": ["A", "B"], "GAME_DATE": ["2026-11-01", "2026-11-02"], "SEASON_ID": NOW, "WL": "W"}
+            ).to_sql("team_games", conn, index=False)
+            saved = {"report_time": "2026-11-01T17:15:00", "player": "Someone", "game_date": "11/01/2026"}
+            pd.DataFrame([saved]).to_sql("injuries", conn, index=False)
+            asked = []
+
+            def near(day, target):
+                asked.append((day, target))
+                return None if target == "11:00" else f"https://example/{day}"
+
+            def read(url):
+                return pd.DataFrame([{"report_time": url[-10:] + "T17:00:00", "player": "Someone", "game_date": "x"}])
+
+            with patch.object(injuries, "report_url_near", near), patch.object(injuries, "read_report", read):
+                update.save_past_injuries(conn, update.CURRENT_SEASON)
+            # Nov 1 already has a report near 5 PM; the morning slot and both of Nov 2's are asked for
+            self.assertEqual(asked, [("2026-11-01", "11:00"), ("2026-11-02", "11:00"), ("2026-11-02", "17:00")])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM injuries").fetchone()[0], 2)
+
+
 if __name__ == "__main__":
     unittest.main(buffer=True)  # hides the steps' own printing unless a check fails
