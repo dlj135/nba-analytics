@@ -5,6 +5,27 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Miss review, round 2
+
+**Question (#150):** round 1 found the minutes problems (fixed in props-v3 and v4). What else goes wrong, and does it hold
+in both halves of the games? `python misses.py more` runs it all (picks on six seasons, props on the last three).
+
+**Checked, no pattern:**
+- Players: the model doesn't keep misjudging the same ones (early vs. late half correlation 0.01-0.05, 294 players).
+- Opponents: misses against a team in Oct-Dec barely predict Jan-Apr (points 0.08, rebounds 0.10, threes 0.10).
+- Points, rebounds and assists over/under chances: what the model says is what happens, within 1-4 points.
+- Picks by month: nothing holds in both halves. October home teams beat the pick both times (+2.8, +0.7), but on 156 games.
+
+**Held, each its own issue:**
+- Threes chances are too confident: says under 30%, happens 19% (6,396 cases); says 70%+, happens 66% (#164).
+- April: minutes +1.1-1.5 and points +1 above projection. The injury report explains a little; most is bench and rotation
+  players on losing teams playing 3-6 more minutes (#165).
+- Opponents that allow paint touches (from earlier games, so known before tip) give up more than projected: correlation with
+  the team's points miss 0.07 / 0.10, assists 0.08 / 0.12, threes 0.07 / 0.06 (noise about 0.05). Potential assists allowed
+  points the same way. The first tracking signal that holds for props (#166). Assists also repeat by opponent more (0.30).
+
+---
+
 ## 2026-12-20: Six seasons of history
 
 **Built (#157):** 2021-22, 2022-23 and 2023-24 collected (`update.py --season X --skip-pbp`): 1,230 games each, 82 per team,

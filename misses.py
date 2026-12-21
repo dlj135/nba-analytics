@@ -9,6 +9,8 @@ usually noise. Patterns that hold get their own issue and a real test before any
 Run it:   python misses.py
           python misses.py honest   the same backtests built from what the injury report said before tip-off
                                     instead of who actually sat (#156): how much the track record flatters itself
+          python misses.py more     round 2: over/under calibration, players and opponents the model keeps
+                                    misjudging, time of season, opponent tracking after the fact
 """
 
 import sqlite3
@@ -101,6 +103,57 @@ def honesty(player_games, team_games, injuries):
     return pd.DataFrame(rows).round(4)
 
 
+def more(picks, props, conn):
+    """Round 2 (#150). Over/under chances use a shape learned on the earlier half and are graded on the later half."""
+    props = props.assign(HALF=np.where(props["DATE"] < props["DATE"].quantile(0.5), "early", "late"))
+    spread = projections.fit_spread(props[props["HALF"] == "early"])
+    late = props[props["HALF"] == "late"]
+    for stat in projections.STATS:
+        print(f"\nOver/under chances, {stat} (later half; test line = last-10 average):")
+        print(projections.calibration(late, spread, stat).round(3).to_string())
+
+    print(
+        "\nDoes the model keep misjudging the same players? Average miss in the earlier vs. later half (20+ games each):"
+    )
+    for stat in ["MIN", *projections.STATS]:
+        g = props.groupby(["PLAYER_ID", "HALF"])[f"{stat}_MISS"].agg(["mean", "size"]).unstack()
+        g = g[(g["size"] >= 20).all(axis=1)]
+        print(f"  {stat}: {len(g)} players, correlation {g['mean']['early'].corr(g['mean']['late']):.2f}")
+
+    print("\nThe same opponents? Average miss against each opponent-season, Oct-Dec vs. Jan-Apr:")
+    q = props.assign(KEY=props["SEASON_ID"] + props["OPP"].astype(str), FALL=props["DATE"].dt.month >= 10)
+    for stat in projections.STATS:
+        g = q.groupby(["KEY", "FALL"])[f"{stat}_MISS"].mean().unstack()
+        print(f"  {stat}: correlation {g[True].corr(g[False]):.2f}")
+
+    print("\nBy month:\n", by_half(picks.assign(MONTH=picks["DATE"].dt.month), ["MONTH"], ["MISS"]))
+    print(by_half(props.assign(MONTH=props["DATE"].dt.month), ["MONTH"], ["MIN_MISS", "PTS_MISS"]))
+
+    print("\nOpponent tracking profile (known before the game) vs. the team's total props miss, earlier / later half:")
+    import matchup
+
+    tg, _, trk = matchup.load(conn)
+    prof = matchup.profiles(trk, tg)
+    t = props[props["GAME_ID"].isin(tg["GAME_ID"])]
+    t = t.assign(HALF=np.where(t["DATE"] < t["DATE"].quantile(0.5), "early", "late"))  # halves of the tracking games
+    t = t.groupby(["GAME_ID", "TEAM_ID", "HALF"])[[f"{x}_MISS" for x in projections.STATS]].sum().reset_index()
+    pairs = tg[["GAME_ID", "TEAM_ID"]].merge(tg[["GAME_ID", "TEAM_ID"]], on="GAME_ID", suffixes=("", "_OPP"))
+    t = t.merge(pairs[pairs["TEAM_ID"] != pairs["TEAM_ID_OPP"]], on=["GAME_ID", "TEAM_ID"])
+    t = t.merge(prof.rename(columns={"TEAM_ID": "TEAM_ID_OPP"}), on=["GAME_ID", "TEAM_ID_OPP"])
+    allow = [c for c in t.columns if c.startswith("allow_")]
+    for half, d in t.groupby("HALF"):
+        print(f"  {half} ({len(d)} team-games, noise about {2 / np.sqrt(len(d)):.2f}):")
+        print(
+            d[allow]
+            .corrwith(d["PTS_MISS"])
+            .to_frame("PTS")
+            .join(d[allow].corrwith(d["AST_MISS"]).rename("AST"))
+            .join(d[allow].corrwith(d["FG3M_MISS"]).rename("FG3M"))
+            .round(3)
+            .to_string()
+        )
+
+
 if __name__ == "__main__":
     import sys
 
@@ -114,4 +167,9 @@ if __name__ == "__main__":
         raise SystemExit
     missing = availability.team_missing(availability.past_absences(pg, tg))
     picks = pick_misses(tg, missing)
-    report(picks, prop_misses(pg, tg, missing, picks))
+    rpg, rtg = projections.recent_seasons(pg), projections.recent_seasons(tg)  # props learn from the last 3 (#157)
+    props = prop_misses(rpg, rtg, availability.team_missing(availability.past_absences(rpg, rtg)), picks)
+    if sys.argv[1:] == ["more"]:
+        more(picks, props, conn)
+    else:
+        report(picks, props)
