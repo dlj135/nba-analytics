@@ -5,6 +5,24 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Props v4: starters sit in expected blowouts
+
+**Change (#151):** when the game pick expects a lopsided game, starters get fewer projected minutes (every stat moves with
+them): -0.30% per point of expected margin beyond 5, either way, for a full starter (34+ projected minutes; none below 24).
+A 17-point expected margin costs a starter about a minute. Bench players' gains weren't steady across halves, so they're left
+alone. The backtest uses each game's walk-forward pick (pregame only); live, the daily update computes fresh margins
+(`predict.upcoming_margins`) and the app reads the newest saved pick. Saved as `blowout` in `props_model.json`.
+
+**Test (`python versions.py`, learned on the first half, graded on 1,365 later games):** points miss 4.800 -> 4.796, rebounds
+1.942 -> 1.940, assists 1.423 -> 1.422, over/under Brier unchanged (0.2408). Minutes miss is a hair worse (4.700 -> 4.702):
+garbage time is all-or-nothing, so cutting a starter a minute is right on average but not in any one game. The learned size
+was steady: -0.27% on the earlier half, -0.33% on the later half alone.
+
+**Also:** most of what #151 first described (heavy-minute players running high in every game) was already handled by the
+minutes line; this covers what was left.
+
+---
+
 ## 2026-12-20: Props v3: fewer minutes in the first games back
 
 **Change (#152):** a player coming back from missed games gets fewer projected minutes (every stat moves with them), learned

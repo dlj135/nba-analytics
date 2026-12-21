@@ -484,7 +484,14 @@ def load_props(season):
     summary, n_tested, trained_at = projections.load_report()
     inj = db.injuries_latest()
     games = projections.next_games(db.schedule(season))
-    up = projections.upcoming(pg_all, tg_all, games, inj) if len(games) else pd.DataFrame()
+    # each game's newest saved pick (update.py writes them), for the blowout cut; none saved yet = no cut
+    log = db.predictions_log()
+    margins = (
+        log.sort_values("made_at").drop_duplicates("GAME_ID", keep="last").set_index("GAME_ID")["PRED_MARGIN"]
+        if len(log)
+        else None
+    )
+    up = projections.upcoming(pg_all, tg_all, games, inj, margins=margins) if len(games) else pd.DataFrame()
     lines_ = db.lines()
     cmp_ = pd.DataFrame()
     if len(lines_) and len(up):

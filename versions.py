@@ -52,8 +52,8 @@ def picks(team_games, missing):
 
 
 def props(player_games, team_games, missing):
-    """v2 didn't know a player coming back from missed games plays fewer minutes (#152). Learns on the first half of the
-    games, graded on the second."""
+    """v3 didn't expect starters to sit in garbage time when a game looks lopsided (#151). Learns on the first half of
+    the games, graded on the second."""
     dates = projections.player_features(player_games)["DATE"].sort_values()
     cut = dates.iloc[len(dates) // 2]
     absorb = projections.fit_absorb(player_games, team_games, missing, before=cut)
@@ -63,14 +63,16 @@ def props(player_games, team_games, missing):
     learned = projections.correct_minutes(early, line)
     usage = projections.fit_usage(learned, learned)
     v2 = projections.backtest(player_games, team_games, usage_k=usage, missing=missing, absorb=absorb, min_line=line)
+    v3 = projections.return_adjust(v2, projections.fit_return(v2[v2["DATE"] < cut]))
+    v3 = projections.set_spread(v3, predict.backtest(team_games, missing=missing)["PRED_MARGIN"])  # pregame picks
     graded = []
-    for return_cut in (None, projections.fit_return(v2[v2["DATE"] < cut])):
-        bt = projections.return_adjust(v2, return_cut)
+    for blowout in (None, projections.fit_blowout(v3[v3["DATE"] < cut].dropna(subset=["SPREAD"]))):
+        bt = projections.blowout_adjust(v3, blowout)
         late = bt[bt["DATE"] >= cut]
         report = projections.summarize(late, projections.fit_spread(bt[bt["DATE"] < cut])).set_index("Stat")
         graded.append((late, report))
     (old, old_report), (new, new_report) = graded
-    what = ("Props", "Fewer minutes in the first games back from an absence", "props-v2 to v3")
+    what = ("Props", "Starters sit in expected blowouts", "props-v3 to v4")
     games = new["GAME_ID"].nunique()
     rows = [
         _row(
