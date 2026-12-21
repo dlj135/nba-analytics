@@ -5,6 +5,31 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Miss review, round 1: picks are clean, props minutes aren't
+
+**Question (#150):** where are the picks and props wrong, not just how often? `python misses.py` lines up every past
+walk-forward prediction (earlier games only) with what happened. A pattern counts only if it shows in both halves of the games.
+
+**Game picks (2,575 games): nothing found.**
+- Margins: actual = 1.05x / 1.00x predicted (early / late half), so not over- or under-confident. Win chances match too:
+  "72%" won 72% / 74%.
+- No team stays misjudged: a team's miss in the first half of its season vs. the second correlates 0.17, 0.22, -0.24 across
+  three seasons; its last 10 games predict its next miss at 0.01.
+- Back-to-backs, missing players, point in the season, overtime: nothing in both halves. Late-season games flip sign between
+  halves (tanking or resting, maybe): worth a closer look with more seasons.
+
+**Props (44,888 player-games): two patterns, both in both halves.**
+- **Heavy minutes and expected blowouts (#151):** players projected for 32+ minutes play ~1 minute less than projected in close
+  games and 2.4-2.7 less when the pick expects an 11+ point game either way (1.3-1.5 points short); bench players gain.
+- **First games back (#152):** after missing games, minutes come in 1.5-3.3 short, worst in the first game back, mostly gone by
+  the third. Looks like minutes limits after injury.
+- Players don't stay over- or under-projected: a player's last 10 misses predict his next one at about 0, every stat.
+
+**Not checked yet (round 2):** props by opponent style, whether misses match the over/under chances, what tracking explains after
+the fact.
+
+---
+
 ## 2026-12-20: Does the defender a scorer draws change his props? Not his total
 
 **Question (#130):** today's props adjust for the opponent's team defense. Do the specific defenders a scorer is likely to draw
