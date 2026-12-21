@@ -5,6 +5,15 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Creative with the numbers, tidy with the code
+
+**Changed:** the working agreement's "simplest thing that works" is gone (owner's call). It read as "keep ideas small" and pushed
+the tracking work toward the first narrow test, then toward calling a narrow "no" a general one. Now: be creative with what the data
+can say (new measures, combinations, schemes, matchups, what's being abused), keep the code plain, and report a failed test as
+exactly what it tested, with what's still open. Original analysis is now part of the vision. The tracking ideas are on #123.
+
+---
+
 ## 2026-12-20: Who picks up a missing teammate's shots? Finishers, a little
 
 **Question (#107):** when a teammate is out, props bump everyone left by the same share. Does tracking's ball-handling role (time
@@ -19,8 +28,9 @@ holding the ball per minute, earlier games only) say who really picks up his sho
 - **But it's small.** Re-splitting projections by role (team total unchanged, learned on the earlier half, scored on the later
   8,488 player-games) moved the average miss by about a thousandth of a point. Right direction for every stat, none clear of noise.
 
-**So:** props stay as they are. Two tests now (#113 picks, this) say the NBA's tracking stats mostly repeat what box scores already
-know. Next worth testing: player vs. player from `game_matchups` (the defender a scorer draws).
+**So:** props stay as they are. This tested one thing (re-splitting points by time on the ball when someone's out), and #120 one
+other (team style averages for picking winners). Everything else tracking can say is still untested: rebounding, deflections,
+assist and three projections, switching, what's being abused, schemes, sets (the list is #123).
 
 ---
 
