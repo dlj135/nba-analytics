@@ -5,6 +5,24 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Roadmap brought up to date
+
+**Changed:** CLAUDE.md's "Current state", "Next up" and area table now reflect the tracking data, the matchup model tests, video
+behind the scenes and the tracking ideas. New conventions: every PR that changes what's built, known or next updates "Current
+state" (it had fallen a day behind), and a theme spanning many issues gets a `topic:` label instead of an index issue, since every
+issue has to close through a pull request.
+
+**Closed here, with where each landed:**
+- #109 (more footage): answered. NBA.com's play clips are off limits (terms + robots.txt), live video is copy-protected, older
+  tracking logs skipped (owner: recent only). Video waits for legal footage.
+- #111 (tracking stats): per-game tracking done (#114). Who-passes-to-whom moved to #139.
+- #107 (who gets the ball): role re-split tested (#121), too small. Lineup shares moved to #140.
+- #113 (matchup model): profiles built, styles tested for picks (#120). Keys to the game moved to #141, pruning old raw tracking
+  to #142; new inputs come from the `topic: tracking` ideas.
+- #123 (tracking index): replaced by the `topic: tracking` label.
+
+---
+
 ## 2026-12-20: Creative with the numbers, tidy with the code
 
 **Changed:** the working agreement's "simplest thing that works" is gone (owner's call). It read as "keep ideas small" and pushed
