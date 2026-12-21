@@ -5,6 +5,35 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Opponents that allow paint touches: real for teams, too small for one player
+
+**Question (#166):** the miss review found that teams facing a defense that allows paint touches beat their props
+projections. Does adding that to the opponent step make props better? `python matchup.py paint` runs it: each week learned
+from the weeks before, 21,428 player-games since December 2025.
+
+**Answer: not in props (still props-v4).** Average miss, before and after adding paint touches allowed:
+
+| | Per player | t | Team's players added up | t |
+|---|---|---|---|---|
+| Points | 4.7706 -> 4.7700 | -1.1 | 12.53 -> 12.49 | -2.0 |
+| Assists | 1.4216 -> 1.4212 | -0.8 | 4.25 -> 4.22 | -2.7 |
+| Threes | 0.9525 -> 0.9522 | -1.6 | 2.94 -> 2.93 | -0.9 |
+
+- The typical nudge is 0.08 points: one player's night swings far more than that. It only shows once a team is added up.
+- It isn't steady: better in 2025-26, but points and assists got a little worse this season (5,952 player-games).
+- The biggest nudges, where it should help most, didn't help points or threes.
+- Adding near-assists (potential assists) allowed changes nothing for points and assists.
+- Over/under chances: a hair better, inside the noise for paint touches alone.
+
+**Looked at on the side:** splitting by role (time in the paint, drives, threes, minutes) didn't clearly beat one number for
+everyone. The points effect sits with players under heavy minutes in both halves; starters show none.
+
+**Not tested:** team totals and margins as their own prediction, where the signal did show up. And a lead for threes: trusting
+near-assists allowed *more* and threes made against the opponent *less* cut the miss (0.9525 -> 0.9517, t -2.8). That was the
+best of 36 combinations tried, so it needs its own test before anyone believes it (#173). Team totals: #174.
+
+---
+
 ## 2026-12-20: Codex writes code, Claude reviews it
 
 **Why (#170):** 94% of the week's Claude output came from the main session, mostly writing and iterating on code. Codex

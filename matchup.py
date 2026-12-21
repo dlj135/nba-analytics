@@ -20,6 +20,9 @@ Run it:   python matchup.py
           python matchup.py defenders
           Props: do the defenders a scorer is likely to draw tonight (their earlier record) improve points and threes
           projections? (2026-12-20: no. Even the defenders he actually faced barely move his total.)
+          python matchup.py paint
+          Props: do opponents that allow paint touches (and near-assists) give up more points, assists and threes than
+          projected? (2026-12-20: a little for team totals, too small and unsteady for one player. Not in props.)
 """
 
 import sqlite3
@@ -354,6 +357,64 @@ def defender_test(conn, player_games, team_games, missing):
     return pd.DataFrame(report)
 
 
+def paint_test(player_games, team_games, tracking, missing, min_games=300):
+    """
+    Today's props x (1 + b x what tonight's opponent allows, above or below the league so far), for paint touches alone
+    and with near-assists (#166). b is learned walk-forward: each week from the weeks before it, once there are
+    `min_games` games. One row per stat and input: the miss per player and for the team's players added up, before and
+    after, with t from whole games (teammates share an opponent, so player-games aren't separate evidence).
+    """
+    import projections
+
+    bt, _ = projections.fitted_backtest(player_games, team_games, missing)  # the props as they run live
+    prof = profiles(tracking, team_games)
+    teams = team_games[["GAME_ID", "TEAM_ID"]]
+    vs = teams.merge(teams, on="GAME_ID", suffixes=("", "_OPP")).query("TEAM_ID != TEAM_ID_OPP")
+    d = bt.merge(vs, on=["GAME_ID", "TEAM_ID"]).merge(
+        prof.rename(columns={"TEAM_ID": "TEAM_ID_OPP"}), on=["GAME_ID", "TEAM_ID_OPP"]
+    )
+    # no league average yet (the first day of a season) = no change
+    gaps = {k: (d[f"allow_{k}"] / d[f"lg_{k}"] - 1).fillna(0) for k in ("paint_touches", "potential_ast")}
+    week = d["DATE"].dt.to_period("W")
+    first_seen = d.groupby("GAME_ID")["DATE"].min().dt.to_period("W")
+    weeks = [w for w in sorted(week.unique()) if (first_seen < w).sum() >= min_games]
+
+    def t_stat(diff):
+        return diff.mean() / (diff.std() / np.sqrt(len(diff)))
+
+    report = []
+    for s in ("PTS", "AST", "FG3M"):
+        for names in (["paint_touches"], ["paint_touches", "potential_ast"]):
+            proj = d[f"PROJ_{s}"]
+            x = np.column_stack([gaps[k] * proj for k in names])
+            scale = 1 / np.sqrt(proj.clip(lower=0.3).to_numpy())  # big projections miss by more: count them less
+            new = pd.Series(np.nan, index=d.index)
+            for w in weeks:
+                past, now = (week < w).to_numpy(), (week == w).to_numpy()
+                y = (d[s] - proj).to_numpy()[past] * scale[past]
+                b = np.linalg.lstsq(x[past] * scale[past, None], y, rcond=None)[0]
+                new[now] = proj[now] + x[now] @ b
+            e = d[["GAME_ID", "TEAM_ID", "SEASON_ID", s]].assign(OLD=proj, NEW=new).dropna(subset=["NEW"])
+            e["DIFF"] = (e[s] - e["NEW"]).abs() - (e[s] - e["OLD"]).abs()
+            team = e.groupby(["GAME_ID", "TEAM_ID"])[[s, "OLD", "NEW"]].sum()
+            old_team, new_team = (team[s] - team["OLD"]).abs(), (team[s] - team["NEW"]).abs()
+            report.append(
+                {
+                    "stat": s,
+                    "added": " + ".join(names),
+                    "player-games": len(e),
+                    "today's miss": (e[s] - e["OLD"]).abs().mean(),
+                    "new miss": (e[s] - e["NEW"]).abs().mean(),
+                    "t": t_stat(e.groupby("GAME_ID")["DIFF"].mean()),
+                    "team miss": old_team.mean(),
+                    "new team miss": new_team.mean(),
+                    "team t": t_stat((new_team - old_team).groupby(level="GAME_ID").mean()),
+                }
+                | {f"change {g[1:]}": v for g, v in e.groupby("SEASON_ID")["DIFF"].mean().items()}
+            )
+    return pd.DataFrame(report)
+
+
 def load(conn):
     tg = pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn)
     pg = pd.read_sql("SELECT * FROM player_games WHERE WL IS NOT NULL", conn)
@@ -388,6 +449,18 @@ if __name__ == "__main__":
         print(sw.to_string())
         raise SystemExit
     tg, pg, trk = load(conn)
+    if sys.argv[1:] == ["paint"]:
+        import projections
+
+        # every season props learn from, not only the ones with tracking: the projections must match the live ones
+        all_tg = projections.recent_seasons(pd.read_sql("SELECT * FROM team_games WHERE WL IS NOT NULL", conn))
+        all_pg = projections.recent_seasons(pd.read_sql("SELECT * FROM player_games WHERE WL IS NOT NULL", conn))
+        missing = availability.team_missing(availability.past_absences(all_pg, all_tg))
+        print("Props plus what the opponent allows (learned from earlier weeks). t below -2 = better.")
+        print("change <season> = how the miss per player-game moved that season (minus = better).\n")
+        report = paint_test(all_pg, all_tg, trk, missing)
+        print(report.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+        raise SystemExit
     if sys.argv[1:] == ["defenders"]:
         print("Props plus the defenders a scorer is likely to draw. Later half of games; paired t below -2 = better.\n")
         missing = availability.team_missing(availability.past_absences(pg, tg))
