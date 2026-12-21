@@ -5,6 +5,19 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Matchup stubs no longer count as games
+
+**Bug (#145):** for six games from Oct 24-25, NBA.com's who-guarded-whom reply is a stub: 6-50 rows, 2-15 possessions (a full
+game is ~940), and in four of them one team's ID is 0. The save step only skipped empty replies, so it kept the stubs and never
+asked again. Re-pulling today returns the same stubs: they're broken on NBA.com's side, not late.
+
+**Fix:** a reply counts only if both teams are named and it covers 300+ possessions (smallest real game: 404). Stubs saved
+earlier are removed by `update.py` itself and asked for again; every run retries them (one request each, a few seconds),
+in case NBA.com fills them in. `update_test.py` covers it (fails on the old code). Real database: 6 games removed, no team-0
+rows or near-empty games left.
+
+---
+
 ## 2026-12-20: Who offenses attack, who teams hide, and switch-like defenses
 
 **Question (#125, #126):** from who guarded whom, can we see what's being abused, and read a defense's scheme?
