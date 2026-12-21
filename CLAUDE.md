@@ -46,12 +46,12 @@ status really changes, not for every task.
 | Research | Answer one basketball question at a time | Corner three case studies, threes at home and on the road, good vs. bad teams, back-to-backs, the starters' right corner, lost leads | New questions as they come up | `type: research` |
 | Data | Collect and store every team, player and game | Collector, play-by-play, shots, lineups, box scores, camera-tracking stats (passes, touches, drives), who guarded whom each game, daily runs, fast loads | More history | `area: data` |
 | App | Make it all easy to see and use | Every page, dark theme, Home / Props / Overview from the mockups, exports | Headline-first pages | `area: app` |
-| Scouting | Prepare for an opponent | Scouting report, lineups, schemes | Opponent lineups, play types by player | `area: scouting` |
-| Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading | Tune from live results, better inputs | `area: predictions` |
-| Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading | First honest read vs. the market | `area: props` |
+| Scouting | Prepare for an opponent | Scouting report, lineups, schemes | Zone vs. man, what's being abused, switching, sets from tracking (`topic: tracking`); opponent lineups | `area: scouting` |
+| Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading, matchup model profiles (team styles tested: no help picking winners) | Tune from live results, new inputs from the tracking ideas (`topic: tracking`) | `area: predictions` |
+| Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading; tested who picks up a missing teammate's shots (finishers, too small to use) | First honest read vs. the market; assists, threes, rebounds and defender-adjusted props from tracking | `area: props` |
 | Beyond the game | The league around the games | Official injury report, fantasy page, award races, salaries, draft history, all-time lists, pick value, prospects with college stats, transactions | More history | `area: league` |
 | AI | Ask in plain English | Question box on a free local model | Follow-up questions, more accuracy | `area: ai` |
-| Video | Positioning and spacing from game footage | Finds players in real NBA clips (86%) and puts them on a 2D court, about a third of a foot off; keeping the right number on each is still shaky (52%). Measures spacing and speed. Behind the scenes only: a hidden check page (`?page=video`) | Read jersey numbers, more games | `area: video` |
+| Video | Positioning and spacing from game footage | Finds players in real NBA clips (86%) and puts them on a 2D court, about a third of a foot off; keeping the right number on each is still shaky (52%). Measures spacing and speed. Behind the scenes only: a hidden check page (`?page=video`) | Parked until there's legal footage of recent games (#99, #109): live video and NBA.com clips are out. The NBA's own camera data stands in meanwhile | `area: video` |
 | Shipping | A real app on desktop and phone | Desktop window + icon on Windows, daily update, iPhone access over Tailscale | Standalone `.exe`, homelab, then maybe public | `area: shipping` |
 
 The order of work is under "Next up" in [Current state](#current-state-update-this-section-every-session).
@@ -73,7 +73,8 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 
 - **GitHub issues are the roadmap.** Planned work lives there, not in a file. Every issue gets
   one `type:` label and, when one fits, an `area:` label. `priority: next` = up next,
-  `status: blocked` = waiting on something (say what in the issue).
+  `status: blocked` = waiting on something (say what in the issue). A theme that spans many issues gets a `topic:` label
+  (`topic: tracking`), not an index issue: every issue has to be closable by a pull request.
 - **GitHub lookups go to the `github-check` helper** (`.claude/agents/`: Sonnet, medium effort), never the main agent: issues, pull requests,
   comments, checks. If that agent type isn't available, use a general one with `model: sonnet`, `effort: medium`. The main agent still
   writes: creating issues, comments and pull requests.
@@ -83,8 +84,9 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 - **Issues are closed by their pull request.** Work on a branch, open a PR into `main`, and put
   `Closes #12` in the PR description (one `Closes` per issue). Merging closes the issue; don't
   close finished work by hand. If a PR only does part of an issue, write `Part of #12` instead.
-- **Docs stay current in the same PR:** this file (if scope or architecture changed),
-  `docs/DEVLOG.md` (new entry at the top), and `docs/DATA.md` (if a table or column changed).
+- **Docs stay current in the same PR:** this file, `docs/DEVLOG.md` (new entry at the top), and `docs/DATA.md` (if a table
+  or column changed). In this file, every PR that changes what's built, what's known or what's next also updates
+  "Current state" (date, the lines it touches, "Next up") and the area table row, not just the architecture table.
 - **Use existing libraries, don't reinvent existing technology.** Before writing something
   by hand, check whether a well-known package already does it (pandas, nba_api, plotly,
   pdfplumber...). Add new ones to `requirements.txt`.
@@ -178,18 +180,27 @@ servers, so collection runs from a home or work machine, never a cloud host.
 
 ## Current state (update this section every session)
 
-*Last updated: 2026-12-19*
+*Last updated: 2026-12-20*
 
 - **Data:** 2024-25, 2025-26, 2026-27 (to date) on both machines. Home PC backfill checked 2026-12-19:
   1,230 games per past season, 82 per team, no gaps or duplicates, player points add up to team points.
+  **Tracking (home PC):** `tracking` (passes, touches, drives) and `game_matchups` (who guarded whom) for 2025-26 and
+  2026-27; assists match the box score exactly, matchup points correlate 0.995 with box points. The Mac gets them on its
+  next update (last season needs `update.py --season 2025-26`). Kept for this season and last only (owner's rule).
 - **App:** 23 pages, search, any team, any season, player pages, exports, recaps, glossary,
   win probability (v2), Predictions, Home tab with standings / leaders / upcoming games,
-  box scores and player game logs.
+  box scores and player game logs. Video lab is hidden (`?page=video`): video stays behind the scenes.
 - **Models:** game picks got 67.4% of winners on 2,571 past games (always picking home: 54.0%). Props are about as accurate as a
   season average, with honest over/under chances. How each was tested: `.claude/rules/props.md`.
-- **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines and the season outlook. The app
-  grades the picks. Fine-tuning waits for ~200+ graded games; read the market scoreboard after a few weeks.
-- **Next up (in order; details in the `priority: next` issues):** better video tracking (jersey numbers). The homelab (Windows) happens whenever there's time for hands-on setup.
+  **Tracking tested so far (both narrow):** team style edges don't improve picks (#120); re-splitting a missing teammate's
+  shots by ball-handling role points the right way (finishers gain) but is too small (#121). Everything else is untested.
+- **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines, the season outlook,
+  tracking (published the next day) and who guarded whom (2+ days later, #119). The app grades the picks. Fine-tuning waits
+  for ~200+ graded games; read the market scoreboard after a few weeks.
+- **Next up (owner picks; details in the issues):** the tracking ideas (`topic: tracking`). Suggested start: zone vs. man
+  (#126) and what's being abused (#125), whose data is already saved; #138 collects what rebounding, threes, hustle and
+  defense ideas need. Video is parked until there's legal footage. The homelab (Windows) happens whenever there's time for
+  hands-on setup.
 
 ## Audiences (who it's for)
 
