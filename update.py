@@ -356,8 +356,36 @@ def fetch_game_matchups(game_id):
     return pd.DataFrame(rows)
 
 
+MATCHUP_MIN_POSS = 300  # a full game is ~940 guarded possessions; NBA.com sometimes sends a stub of a few (#145)
+
+
+def matchups_complete(df):
+    """True if a game's matchups look whole: both teams named and enough possessions. Stubs name one team as 0."""
+    return (
+        df["DEF_TEAM_ID"].nunique() == 2
+        and 0 not in set(df["DEF_TEAM_ID"])
+        and (df["partialPossessions"].sum() >= MATCHUP_MIN_POSS)
+    )
+
+
+def drop_incomplete_matchups(conn):
+    """Remove games saved from stub replies before the check above existed, so they're tried again. Returns how many."""
+    try:
+        saved = pd.read_sql("SELECT GAME_ID, DEF_TEAM_ID, partialPossessions FROM game_matchups", conn)
+    except Exception:  # table doesn't exist yet
+        return 0
+    bad = [g for g, df in saved.groupby("GAME_ID") if not matchups_complete(df)]
+    with conn:  # all or nothing
+        conn.executemany("DELETE FROM game_matchups WHERE GAME_ID = ?", [(g,) for g in bad])
+    return len(bad)
+
+
 def save_game_matchups(conn, season):
-    """Every finished game without matchups yet. A game NBA.com hasn't published returns nothing and is tried again."""
+    """Every finished game without whole matchups yet. A game NBA.com hasn't published returns nothing, and a few
+    old games only ever return a stub (#145): neither is saved, both are tried again next run (one request each)."""
+    dropped = drop_incomplete_matchups(conn)
+    if dropped:
+        print(f"[game_matchups] removed {dropped} games saved from stub replies; trying them again")
     games = pd.read_sql(
         "SELECT DISTINCT GAME_ID, GAME_DATE FROM team_games WHERE SEASON_ID = ? AND WL IS NOT NULL",
         conn,
@@ -377,8 +405,8 @@ def save_game_matchups(conn, season):
         except Exception as e:  # one flaky game shouldn't stop the rest
             print(f"[game_matchups] {game_id} failed ({type(e).__name__}), will retry next run")
             continue
-        if df.empty:
-            waiting += 1  # not published yet (usually last night's games)
+        if df.empty or not matchups_complete(df):
+            waiting += 1  # not published yet (2+ days after the game, #119), or a stub NBA.com never filled in
             continue
         total += append_new(
             conn, df.assign(GAME_DATE=day), "game_matchups", ["GAME_ID", "OFF_PLAYER_ID", "DEF_PLAYER_ID"]
@@ -387,7 +415,7 @@ def save_game_matchups(conn, season):
         if i % 100 == 0:
             print(f"[game_matchups] {i}/{len(missing)} games done")
     log_run(conn, "game_matchups", total, season)
-    print(f"[game_matchups] {total} rows added; {waiting} games not published yet, will retry next run")
+    print(f"[game_matchups] {total} rows added; {waiting} games not published or incomplete, will retry next run")
 
 
 def fetch_matchups(season):

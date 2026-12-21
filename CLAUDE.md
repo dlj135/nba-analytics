@@ -185,7 +185,8 @@ servers, so collection runs from a home or work machine, never a cloud host.
 - **Data:** 2024-25, 2025-26, 2026-27 (to date) on both machines. Home PC backfill checked 2026-12-19:
   1,230 games per past season, 82 per team, no gaps or duplicates, player points add up to team points.
   **Tracking (home PC):** `tracking` (passes, touches, drives) and `game_matchups` (who guarded whom) for 2025-26 and
-  2026-27; assists match the box score exactly, matchup points correlate 0.995 with box points. The Mac gets them on its
+  2026-27; assists match the box score exactly, matchup points correlate 0.995 with box points. Six games NBA.com only
+  sends stubs for are left out and retried each run (#145). The Mac gets them on its
   next update (last season needs `update.py --season 2025-26`). Kept for this season and last only (owner's rule).
 - **App:** 23 pages, search, any team, any season, player pages, exports, recaps, glossary,
   win probability (v2), Predictions, Home tab with standings / leaders / upcoming games,

@@ -153,8 +153,9 @@ Unlike `matchups` (season totals), each row is one game, so backtests can use on
 
 **Unique key:** `GAME_ID` + `OFF_PLAYER_ID` + `DEF_PLAYER_ID`. **Updates:** new games added (not with `--skip-pbp`); a game
 NBA.com hasn't published yet (usually last night's) is tried again next run. **Keep:** this season and last.
-**Known gap (#145):** 4 games from Oct 24-25 2026 were saved from stub replies (a few rows, `DEF_TEAM_ID` 0); skip
-`DEF_TEAM_ID = 0` until they're re-pulled.
+**Stubs (#145):** for a few games NBA.com only ever sends a stub (a handful of rows, one team as 0). A reply counts only
+if both teams are named and it covers 300+ possessions (a full game is ~940); anything else isn't saved and is asked for
+again each run. As of 2026-12-20, six 2026-27 games (Oct 24-25) have no matchups for this reason.
 
 ### `schedule`: the season schedule (snapshot)
 Every game, played and upcoming. Replaced each run.

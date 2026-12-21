@@ -185,5 +185,52 @@ class FailedSaves(unittest.TestCase):
                     self.assertEqual(self.saved(table), [0, 1, 2])
 
 
+def matchup_rows(game_id, teams=(1, 2), poss=500.0):
+    """Made-up who-guarded-whom for one game: one row per defending team, `poss` possessions in all."""
+    return pd.DataFrame(
+        {
+            "GAME_ID": game_id,
+            "OFF_PLAYER_ID": [10, 20][: len(teams)],
+            "OFF_TEAM_ID": list(reversed(teams)),
+            "DEF_PLAYER_ID": [11, 21][: len(teams)],
+            "DEF_TEAM_ID": list(teams),
+            "partialPossessions": poss / len(teams),
+        }
+    )
+
+
+class MatchupStubs(unittest.TestCase):
+    """#145: NBA.com sometimes answers with a stub (a few rows, one team as 0). It must not count as a finished game."""
+
+    def test_stubs_are_removed_skipped_and_retried(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        with closing(sqlite3.connect(Path(folder.name) / "test.db")) as conn:
+            games = [
+                "A",
+                "B",
+                "C",
+            ]  # A: whole, saved earlier. B: stub saved earlier. C: new, NBA.com still sends a stub
+            pd.DataFrame({"GAME_ID": games, "GAME_DATE": "2026-10-24", "SEASON_ID": NOW, "WL": "W"}).to_sql(
+                "team_games", conn, index=False
+            )
+            pd.concat([matchup_rows("A"), matchup_rows("B", teams=(0,), poss=5)]).to_sql(
+                "game_matchups", conn, index=False
+            )
+            asked = []
+
+            def fetch(game_id):
+                asked.append(game_id)
+                return matchup_rows(game_id) if game_id == "B" else matchup_rows(game_id, teams=(0,), poss=5)
+
+            with patch.object(update, "fetch_game_matchups", fetch), patch.object(update.time, "sleep", lambda s: 0):
+                update.save_game_matchups(conn, update.CURRENT_SEASON)
+                self.assertEqual(asked, ["B", "C"], "the saved stub (B) and the new game (C) are asked for; A isn't")
+                saved = dict(conn.execute("SELECT GAME_ID, COUNT(*) FROM game_matchups GROUP BY GAME_ID").fetchall())
+                self.assertEqual(saved, {"A": 2, "B": 2}, "B is replaced by its whole reply; C's stub isn't saved")
+                update.save_game_matchups(conn, update.CURRENT_SEASON)
+                self.assertEqual(asked[-1], "C", "C is tried again next run")
+
+
 if __name__ == "__main__":
     unittest.main(buffer=True)  # hides the steps' own printing unless a check fails
