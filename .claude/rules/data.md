@@ -44,3 +44,9 @@ paths:
 - Tracking stats (`LeagueDashPtStats`) list a traded player under his team today, even for old games. Match them to games on player + day, and take the team from `player_games`.
 - Per-game matchups (`boxscorematchupsv3`): `nba_api`'s parser crashes on unpublished games and its Off/Def labels contradict its own data. `update.fetch_game_matchups` reads the raw reply; the outer player is the offense.
 - New season: add the NBA's cap, tax and apron numbers to `contracts.CAP_LINES`. Without them the page shows payrolls with no lines.
+- Injury report times are Eastern and `game_time` has no AM/PM (10 and 11 are morning). For anything "before the game", use
+  `availability.report_before_tip()` (last report 30+ minutes before tip-off), never a report from later that day.
+- `update.py --season X` runs every step for that season, tracking included (kept for this season and last only). To fill
+  past injury reports alone, use `--past-injuries`.
+- Matching a player's name across sources (injury report, sportsbooks, box scores): use `injuries.name_key()`, which ignores
+  accents, Jr./Sr./II/III and punctuation. `plain()` only folds accents and is also used on free text, so don't change it.

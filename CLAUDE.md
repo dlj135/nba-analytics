@@ -49,7 +49,7 @@ status really changes, not for every task.
 | Scouting | Prepare for an opponent | Scouting report, lineups, schemes; from who guarded whom: defenders offenses attack, stoppers, hidden players, switch-like defenses (not in the app yet) | Zone vs. man, what's being abused, switching, sets from tracking (`topic: tracking`); opponent lineups | `area: scouting` |
 | Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading, matchup model profiles (team styles tested: no help picking winners) | Tune from live results, new inputs from the tracking ideas (`topic: tracking`) | `area: predictions` |
 | Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading, fewer minutes in the first games back and for starters in expected blowouts; tested who picks up a missing teammate's shots (finishers, too small to use) and the defender a scorer draws (his total doesn't move) | First honest read vs. the market; assists, threes, rebounds and defender-adjusted props from tracking | `area: props` |
-| Beyond the game | The league around the games | Official injury report, fantasy page, award races, salaries, draft history, all-time lists, pick value, prospects with college stats, transactions | More history | `area: league` |
+| Beyond the game | The league around the games | Official injury report (and past reports back to 2024-25), fantasy page, award races, salaries, draft history, all-time lists, pick value, prospects with college stats, transactions | More history | `area: league` |
 | AI | Ask in plain English | Question box on a free local model | Follow-up questions, more accuracy | `area: ai` |
 | Video | Positioning and spacing from game footage | Finds players in real NBA clips (86%) and puts them on a 2D court, about a third of a foot off; keeping the right number on each is still shaky (52%). Measures spacing and speed. Behind the scenes only: a hidden check page (`?page=video`) | Parked until there's legal footage of recent games (#99, #109): live video and NBA.com clips are out. The NBA's own camera data stands in meanwhile | `area: video` |
 | Shipping | A real app on desktop and phone | Desktop window + icon on Windows, daily update, iPhone access over Tailscale | Standalone `.exe`, homelab, then maybe public | `area: shipping` |
@@ -152,7 +152,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `fantasy.py` | Fantasy points by format, 7-day projections, 9-category values, opponent generosity. `python fantasy.py` prints the test. |
 | `lineups.py` | Rebuilds the five players on the floor for every play from the sub log. |
 | `projections.py` | Player prop projections (PTS/REB/AST/3PM): minutes x rate x opponent x pace x home, with minutes cut in the first games back and for starters in expected blowouts, over/under chances from the real shape of past misses, walk-forward backtest, grading vs. sportsbook lines. `python projections.py` prints the track record. |
-| `injuries.py` | Reads the NBA's official injury report PDF (pdfplumber). `python injuries.py` prints the newest one. |
+| `injuries.py` | Reads the NBA's official injury report PDF (pdfplumber), the newest one or past ones (`report_url_near`). `python injuries.py` prints the newest one. |
 | `odds.py` | Sportsbook lines from The Odds API (free key in `.env`, never committed). Credit-budgeted. |
 | `availability.py` | Who's missing: past absences of regulars + the injury report, valued by Game Score above replacement. Feeds predictions and props. `games_missed()` = a team's record with and without each player. |
 | `season.py` | Season outlook: simulates the rest of the schedule 10,000x → projected records, playoff and play-in odds with the real tiebreakers, draft lottery odds. `python season.py` prints it. |
@@ -167,7 +167,7 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
 | `video.py` | Finds and follows players in broadcast clips and puts them on a 2D court. The hidden Video lab page (`?page=video`) only reads its finished files (`data/video/out/`). Own Python folder (`data/video/venv`, `requirements-video.txt`), needs the home PC's graphics card. Steps and sources are at the top of the file. |
 | `spacing.py` | Spacing and speed from the spots `video.py` finds, checked against hand-marked players. |
 | `court_net.py` | The court reader `video.py` uses: a network that finds 33 fixed court markings in a picture. |
-| `misses.py` | Where picks and props go wrong: every past walk-forward prediction next to what happened, grouped by situation, early vs. late half. `python misses.py` prints it (#150). |
+| `misses.py` | Where picks and props go wrong: every past walk-forward prediction next to what happened, grouped by situation, early vs. late half. `python misses.py` prints it (#150); `python misses.py honest` checks how much the backtests flatter themselves (#156). |
 | `versions.py` | Each model against the version before it, on the same unseen games. `python versions.py` prints the table; the Track record page shows it. |
 | `court.py` | Court drawing for notebooks (matplotlib). |
 | `ruff.toml` | Formatter + linter settings (`ruff format .`, `ruff check .`). |
@@ -187,7 +187,7 @@ servers, so collection runs from a home or work machine, never a cloud host.
   1,230 games per past season, 82 per team, no gaps or duplicates, player points add up to team points.
   **Tracking (home PC):** `tracking` (passes, touches, drives) and `game_matchups` (who guarded whom) for 2025-26 and
   2026-27; assists match the box score exactly, matchup points correlate 0.995 with box points. Six games NBA.com only
-  sends stubs for are left out and retried each run (#145). The Mac gets them on its
+  sends stubs for are left out and retried each run (#145). **Injury reports:** two per game day back to 2024-25 (#156). The Mac gets them on its
   next update (last season needs `update.py --season 2025-26`). Kept for this season and last only (owner's rule).
 - **App:** 23 pages, search, any team, any season, player pages, exports, recaps, glossary,
   win probability (v2), Predictions, Home tab with standings / leaders / upcoming games,
@@ -198,13 +198,15 @@ servers, so collection runs from a home or work machine, never a cloud host.
   shots by ball-handling role points the right way (finishers gain) but is too small (#121). Everything else is untested.
   **Miss review (#150):** picks show no pattern (calibrated, no team stays misjudged). Props minutes run high for heavy-minute
   players in expected blowouts and for players back from missed games: fixed in props-v4 (#151) and v3 (#152).
+  **Honest check (#156):** built from the injury report before tip-off instead of who sat, picks are 67.3% (not 67.5%)
+  and props points miss 4.837 (not 4.830): the track record barely flatters itself.
   **Defense from who guarded whom (described, not yet tested in a model):** which defenders offenses attack repeats season
   to season (0.69), and so do switch-like defenses (cross-size matchups, 0.80). Zone vs. man isn't readable yet. The
   defenders a scorer draws don't change his points or threes, even in hindsight (#130).
 - **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines, the season outlook,
   tracking (published the next day) and who guarded whom (2+ days later, #119). The app grades the picks. Fine-tuning waits
   for ~200+ graded games; read the market scoreboard after a few weeks.
-- **Next up (owner picks; details in the issues):** round 2 of the miss review (#150), then the tracking ideas (`topic: tracking`). In progress: what's being abused
+- **Next up (owner picks; details in the issues):** more seasons of history (#157), round 2 of the miss review (#150), then the tracking ideas (`topic: tracking`). In progress: what's being abused
   (#125: measured; no help in props, #130; next, a team's exposure in picks) and zone vs. man (#126: switching found, zone needs a check); #138 collects what rebounding, threes, hustle and
   defense ideas need. Video is parked until there's legal footage. The homelab (Windows) happens whenever there's time for
   hands-on setup.

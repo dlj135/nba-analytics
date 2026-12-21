@@ -533,7 +533,7 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21, mar
     dropped; their minutes and usage shift to healthy teammates (absence_adjust).
     margins: predict.upcoming_margins(...), for the blowout cut. None = no cut.
     """
-    from injuries import plain  # local import keeps this module usable without pdfplumber
+    from injuries import name_key  # local import keeps this module usable without pdfplumber
 
     # only the current season matters here; skipping the full history keeps this fast
     season = player_games[player_games["SEASON_ID"] == player_games["SEASON_ID"].max()].copy()
@@ -567,10 +567,10 @@ def upcoming(player_games, team_games, games, injuries=None, recent_days=21, mar
     if injuries is not None and len(injuries):
         inj = (
             injuries.drop_duplicates("player", keep="last")
-            .assign(KEY=lambda d: d["player"].map(plain))
+            .assign(KEY=lambda d: d["player"].map(name_key))
             .set_index("KEY")
         )
-        key = roster["PLAYER_NAME"].map(plain)
+        key = roster["PLAYER_NAME"].map(name_key)
         roster["STATUS"] = key.map(inj["status"]).fillna("")
         roster["REASON"] = key.map(inj["reason"]).fillna("")
 

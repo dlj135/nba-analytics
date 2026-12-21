@@ -5,6 +5,34 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: Past injury reports: the track record was honest
+
+**Question (#156):** every backtest decides "who was out" from who actually sat, which the live model can't know. How much
+does that flatter the track record?
+
+**Built:** two past injury reports per game day (about 11 AM and 5 PM ET) back to 2024-25: 757 of 758 found, ~68,000 rows
+(the league's PDFs are still online; older seasons are named `_05PM`, newer `_05_00PM`). The daily run now also keeps the
+last week's. `availability.reported_absences()` builds "who's missing" from the last report 30+ minutes before tip-off,
+weighted the way live picks weight it. `past_absences` now shares `regulars_before()` with it (same output, checked row by row).
+
+**Found (`python misses.py honest`, all 2,575 games):**
+| Built from | Picks right | Picks Brier | Points miss | Minutes miss |
+|---|---|---|---|---|
+| Who actually sat | 67.5% | 0.2061 | 4.830 | 4.742 |
+| Report before tip-off | 67.3% | 0.2074 | 4.837 | 4.761 |
+
+So the track record barely flatters itself. Also: regulars listed Questionable sat 47% of the time (2,193 cases; live assumes
+30%), Doubtful 98.6% (assumes 80%). But learned rates didn't help on the later half (picks unchanged, t -0.2; props points a
+bit worse, t +2.0: the rate drifts, 51% then 44%), and Questionable or Probable players who play get their usual minutes.
+Nothing in the models changes.
+
+**Bug found and fixed:** the report sometimes drops "Jr." ("Bobby Portis" vs. the box score's "Bobby Portis Jr."), so those
+players never matched, live picks and props included. New `injuries.name_key()` (accents, suffixes and punctuation ignored)
+is used wherever a report name is matched to a player; `plain()` stays as it was for free text (the question box uses it).
+Sportsbook names have the same problem: #160. Also: names like "Udeh, Jr., Ernest" now parse right.
+
+---
+
 ## 2026-12-20: Props v4: starters sit in expected blowouts
 
 **Change (#151):** when the game pick expects a lopsided game, starters get fewer projected minutes (every stat moves with

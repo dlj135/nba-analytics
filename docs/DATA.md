@@ -220,7 +220,7 @@ One row per player who started a game or played in the NBA Cup final. Replaced e
 | `STARTS` | Games started. Adds up to 10 per game played |
 | `CUP_FINAL_MIN` | Minutes in the NBA Cup final (empty if not in it). Counts for the 65-game rule, not for stats |
 
-### `injuries`: official NBA injury reports (current season, appended each run)
+### `injuries`: official NBA injury reports (2024-25 on, appended each run)
 One row per player per report. Source: the league's injury report PDF, read by `injuries.py`.
 
 | Column | Meaning |
@@ -233,6 +233,11 @@ One row per player per report. Source: the league's injury report PDF, read by `
 | `report_time`, `report_url` | Which report (the league posts a new one every 15 min on game days) |
 
 Use `db.injuries_latest()` for the newest report only.
+
+**Past reports (#156):** two per game day, about 11 AM and 5 PM ET, from 2024-25 on (`update.py --season YYYY-YY
+--past-injuries`; the daily run fills the last 7 days). `availability.report_before_tip()` picks, for each game, the last
+report posted 30+ minutes before tip-off. Times are Eastern; `game_time` has no AM/PM (10 and 11 are morning, the rest
+afternoon or evening). 757 of 758 found for 2024-25 to 2026-12-20.
 
 ### `lines`: sportsbook prices (current season, appended each run; only with an Odds API key)
 One row per bookmaker x market x outcome, each time `update.py` pulls. Source: The Odds API.
