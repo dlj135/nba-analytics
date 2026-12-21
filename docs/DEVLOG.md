@@ -5,6 +5,14 @@ Newest at the top.
 
 ---
 
+## 2026-12-20: GitHub lookups on Haiku
+
+**Changed (#168):** the `github-check` helper runs on Haiku at low effort instead of Sonnet at medium. It only runs a few
+`gh` commands and summarizes them, and a test run on Haiku gave the same kind of answer. Part of a wider effort to spend the
+cheapest tokens that still do the job well; the main session keeps the analysis and the decisions.
+
+---
+
 ## 2026-12-20: Miss review, round 2
 
 **Question (#150):** round 1 found the minutes problems (fixed in props-v3 and v4). What else goes wrong, and does it hold

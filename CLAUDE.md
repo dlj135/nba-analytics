@@ -75,8 +75,8 @@ The order of work is under "Next up" in [Current state](#current-state-update-th
   one `type:` label and, when one fits, an `area:` label. `priority: next` = up next,
   `status: blocked` = waiting on something (say what in the issue). A theme that spans many issues gets a `topic:` label
   (`topic: tracking`), not an index issue: every issue has to be closable by a pull request.
-- **GitHub lookups go to the `github-check` helper** (`.claude/agents/`: Sonnet, medium effort), never the main agent: issues, pull requests,
-  comments, checks. If that agent type isn't available, use a general one with `model: sonnet`, `effort: medium`. The main agent still
+- **GitHub lookups go to the `github-check` helper** (`.claude/agents/`: Haiku, low effort), never the main agent: issues, pull requests,
+  comments, checks. If that agent type isn't available, use a general one with `model: haiku`, `effort: low`. The main agent still
   writes: creating issues, comments and pull requests.
 - **Between issues, look for new ones.** Before starting an issue and after opening its pull request, have `github-check` list open issues
   Claude didn't create since the last check, and tell the owner about any before moving on. Label every issue Claude opens `by: claude`:
