@@ -1937,7 +1937,35 @@ if PAGE == "record":
         "tip-off. Small samples are flagged."
     )
     P = load_predictions(season)
+    PR = load_props(season)
     s_ = P["summary"]
+    # ---- the two live records, side by side so they can't be mistaken for each other ----
+    games_, props_ = st.columns(2)
+    with games_.container(border=True, height="stretch"):
+        st.markdown("**Game picks: which team wins**")
+        live_ = predict.live_summary(P["live"])
+        if live_:
+            st.markdown(
+                f"### {round(live_['accuracy'] * live_['games'])} of {live_['games']} right ({live_['accuracy']:.0%})"
+            )
+            st.caption(
+                "One pick per game, saved before tip-off."
+                + (" Too few games to judge yet." if live_["games"] < 100 else "")
+            )
+        else:
+            st.caption("Fills in once games with a saved pick are final.")
+    with props_.container(border=True, height="stretch"):
+        st.markdown("**Player props: over or under**")
+        rec_ = projections.props_record(PR["graded"] if PR else None)
+        if len(rec_):
+            r_, days_ = rec_.iloc[0], PR["graded"]["DAY"].nunique()
+            st.markdown(f"### {r_['Right']:.0f} of {r_['Props']:,.0f} right ({r_['Hit rate']:.0%})")
+            st.caption(
+                f"Every prop with a sportsbook line, over {days_} day{'s' if days_ != 1 else ''}. Break-even at standard "
+                f"prices is {projections.BREAK_EVEN:.1%}." + (" Too few nights to judge yet." if days_ < 14 else "")
+            )
+        else:
+            st.caption("Fills in once games with sportsbook lines are final.")
     st.markdown("## Game picks")
     # ---- how much to trust these picks: plain words first, stats for the curious ----
     st.markdown("#### How much to trust the picks")
@@ -1972,7 +2000,9 @@ if PAGE == "record":
 
     live_ = predict.live_summary(P["live"])
     with st.container(border=True):
-        st.markdown("**Live record** · picks locked in before tip-off, checked after the final buzzer")
+        st.markdown(
+            "**Live record: game picks (which team wins)** · picks locked in before tip-off, checked after the final buzzer"
+        )
         if not live_:
             st.caption(
                 "The test above replays the past. This is the real thing: every `update.py` run locks in the next "
@@ -2084,7 +2114,6 @@ if PAGE == "record":
         )
 
     st.markdown("## Player props")
-    PR = load_props(season)
     if PR is None:
         st.caption("Needs player box scores: run `python update.py`.")
     else:
@@ -2148,6 +2177,17 @@ if PAGE == "record":
             st.caption(
                 "Rule of thumb: beating the market's Brier score over hundreds of props would be genuinely "
                 "impressive. Over a few dozen it's noise either way."
+            )
+            st.markdown("#### Hit rate by gap and by stat")
+            for col_, by_, name_ in zip(st.columns(2), ("gap", "stat"), ("Gap (points)", "Stat"), strict=True):
+                col_.dataframe(
+                    projections.props_record(PR["graded"], by_).rename_axis(name_).style.format({"Hit rate": "{:.0%}"}),
+                    width="stretch",
+                )
+            st.caption(
+                "Gap = our chance of the over minus the books' chance, in percentage points. Plus means we take the "
+                "over, minus the under. No gap size counts as a strong pick until its hit rate stays above "
+                f"{projections.BREAK_EVEN:.1%} over a few hundred props."
             )
 
     st.markdown("## Did the last change help?")
@@ -5190,7 +5230,7 @@ Not in the model yet: who has the ball, timeouts and fouls. Those matter most in
 | **Opp factor** | How much of a stat an opponent allows vs. league average. 1.10 = 10% more. |
 | **Vig / juice** | The book's cut. Both sides at -110 add up to 104.8%: the extra 4.8% is the vig. |
 | **Fair probability** | The book's price with the vig removed, so over + under = 100% |
-| **Gap (edge)** | Model's chance of the over minus the market's fair chance. Big gaps usually mean missing news. |
+| **Gap (edge)** | Model's chance of the over minus the market's fair chance. Plus leans over, minus leans under. A bigger gap is a bigger disagreement with the books, not a surer pick: it often means news the model is missing. |
 | **Closing line** | A line's final number at tip-off. The sharpest number there is: beating it consistently is the real test. |
 | **Hit rate** | How often a player went over a line in recent games. Small samples, so a lead, not a verdict. |
 | **Injury report** | The league's official list (Out / Doubtful / Questionable / Probable), posted through the day before games |

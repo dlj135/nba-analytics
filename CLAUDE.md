@@ -48,7 +48,7 @@ status really changes, not for every task.
 | App | Make it all easy to see and use | Every page, dark theme, Home / Props / Overview from the mockups, exports | Headline-first pages | `area: app` |
 | Scouting | Prepare for an opponent | Scouting report, lineups, schemes; from who guarded whom: defenders offenses attack, stoppers, hidden players, switch-like defenses (not in the app yet) | Zone vs. man, what's being abused, switching, sets from tracking (`topic: tracking`); opponent lineups | `area: scouting` |
 | Predictions | Who wins, by how much, how often it's right | Win probability, game picks, season outlook, live grading, matchup model profiles (team styles tested: no help picking winners) | Tune from live results, new inputs from the tracking ideas (`topic: tracking`) | `area: predictions` |
-| Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading, fewer minutes in the first games back and for starters in expected blowouts; tested who picks up a missing teammate's shots (finishers, too small to use) and the defender a scorer draws (his total doesn't move); miss review done: threes chances, late-season minutes are next (#164, #165); opponent paint touches tested, too small for one player (#166) | First honest read vs. the market; assists, threes, rebounds and defender-adjusted props from tracking | `area: props` |
+| Props | Player projections, checked against the market | Projections, injuries, sportsbook lines, grading (live hit rate by gap size and stat), fewer minutes in the first games back and for starters in expected blowouts; tested who picks up a missing teammate's shots (finishers, too small to use) and the defender a scorer draws (his total doesn't move); miss review done: threes chances, late-season minutes are next (#164, #165); opponent paint touches tested, too small for one player (#166) | First honest read vs. the market; assists, threes, rebounds and defender-adjusted props from tracking | `area: props` |
 | Beyond the game | The league around the games | Official injury report (and past reports back to 2024-25), fantasy page, award races, salaries, draft history, all-time lists, pick value, prospects with college stats, transactions | More history | `area: league` |
 | AI | Ask in plain English | Question box on a free local model | Follow-up questions, more accuracy | `area: ai` |
 | Video | Positioning and spacing from game footage | Finds players in real NBA clips (86%) and puts them on a 2D court, about a third of a foot off; keeping the right number on each is still shaky (52%). Measures spacing and speed. Behind the scenes only: a hidden check page (`?page=video`) | Parked until there's legal footage of recent games (#99, #109): live video and NBA.com clips are out. The NBA's own camera data stands in meanwhile | `area: video` |
@@ -181,7 +181,7 @@ servers, so collection runs from a home or work machine, never a cloud host.
 
 ## Current state (update this section every session)
 
-*Last updated: 2026-12-20*
+*Last updated: 2026-12-21*
 
 - **Data:** 2024-25, 2025-26, 2026-27 (to date) on both machines; the home PC also has 2021-22 to 2023-24 (box scores, no
   play-by-play, #157). Home PC backfill checked 2026-12-19 and 2026-12-20: 1,230 games per past season, 82 per team, no gaps or duplicates, player points add up to team points.
@@ -209,7 +209,8 @@ servers, so collection runs from a home or work machine, never a cloud host.
   to season (0.69), and so do switch-like defenses (cross-size matchups, 0.80). Zone vs. man isn't readable yet. The
   defenders a scorer draws don't change his points or threes, even in hindsight (#130).
 - **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines, the season outlook,
-  tracking (published the next day) and who guarded whom (2+ days later, #119). The app grades the picks. Fine-tuning waits
+  tracking (published the next day) and who guarded whom (2+ days later, #119). The app grades the picks, with separate live records for game picks and props (#176). First 3 nights of props: 48% right on 574, and
+  bigger gaps to the books weren't right more often, so there is no "strong pick" cutoff yet. Fine-tuning waits
   for ~200+ graded games; read the market scoreboard after a few weeks.
 - **Next up (owner picks; details in the issues):** the two fixes left from the miss review (#164, #165), then the tracking ideas (`topic: tracking`). In progress: what's being abused
   (#125: measured; no help in props, #130; next, a team's exposure in picks) and zone vs. man (#126: switching found, zone needs a check); #138 collects what rebounding, threes, hustle and

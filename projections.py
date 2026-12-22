@@ -40,6 +40,7 @@ MODEL_VERSION = "props-v4"  # bump when the method changes, so saved projections
 # Props learn from the last 3 seasons only (#157): with 6, minutes got a hair better but points, assists and threes
 # worse on the same 2025-26 games (older seasons, different game). Picks use every season.
 PROPS_SEASONS = 3
+BREAK_EVEN = 110 / 210  # share of over/under picks that must be right at standard -110 prices
 
 
 def recent_seasons(df, n=PROPS_SEASONS):
@@ -731,6 +732,7 @@ def grade_vs_market(log, lines, player_games, spread=None):
     m["ACTUAL"] = [r[r["STAT"]] for _, r in m.iterrows()]
     m["MODEL_OVER"] = [float(prob_over(r["PROJ"], r["line"], r["STAT"], spread)) for _, r in m.iterrows()]
     m["WENT_OVER"] = (m["ACTUAL"] > m["line"]).astype(int)
+    m = m[m["ACTUAL"] != m["line"]]  # landed exactly on the line (a push): nobody was right or wrong
     return m[["DAY", "PLAYER_NAME", "STAT", "line", "PROJ", "ACTUAL", "MODEL_OVER", "fair_over", "WENT_OVER"]]
 
 
@@ -753,6 +755,34 @@ def market_summary(graded):
         "big_gaps": len(big),
         "big_gaps_model_right": big_right,
     }
+
+
+def props_record(graded, by=None):
+    """
+    How often our side of the line was right: over when our chance beats the books' chance, under when it's lower.
+    One row for everything, or one per gap size (by="gap", percentage points) or stat (by="stat").
+    """
+    columns = ["Props", "Right", "Hit rate"]
+    if graded is None or graded.empty:
+        return pd.DataFrame(columns=columns)
+    g = graded[graded["MODEL_OVER"] != graded["fair_over"]].copy()
+    g["Right"] = ((g["MODEL_OVER"] > g["fair_over"]) == (g["WENT_OVER"] == 1)).astype(int)
+    if by == "gap":
+        g["Gap"] = (g["MODEL_OVER"] - g["fair_over"]).abs()
+        labels = ["Under 5", "5 to 10", "10 to 15", "15 to 20", "20 or more"]
+        g["Group"] = pd.cut(g["Gap"], [0, 0.05, 0.10, 0.15, 0.20, 1], labels=labels, right=False, include_lowest=True)
+    elif by == "stat":
+        g["Group"] = g["STAT"].map({s: name.capitalize() for s, name in STATS.items()})
+    elif by is not None:
+        return pd.DataFrame(columns=columns)
+    if by is None:
+        return (
+            pd.DataFrame({"Props": [len(g)], "Right": [int(g["Right"].sum())], "Hit rate": [g["Right"].mean()]})
+            if len(g)
+            else pd.DataFrame(columns=columns)
+        )
+    result = g.groupby("Group", observed=True)["Right"].agg([("Props", "size"), ("Right", "sum"), ("Hit rate", "mean")])
+    return result[columns]
 
 
 if __name__ == "__main__":
