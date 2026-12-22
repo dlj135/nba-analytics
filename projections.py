@@ -733,7 +733,9 @@ def grade_vs_market(log, lines, player_games, spread=None):
     m["MODEL_OVER"] = [float(prob_over(r["PROJ"], r["line"], r["STAT"], spread)) for _, r in m.iterrows()]
     m["WENT_OVER"] = (m["ACTUAL"] > m["line"]).astype(int)
     m = m[m["ACTUAL"] != m["line"]]  # landed exactly on the line (a push): nobody was right or wrong
-    return m[["DAY", "PLAYER_NAME", "STAT", "line", "PROJ", "ACTUAL", "MODEL_OVER", "fair_over", "WENT_OVER"]]
+    return m[
+        ["GAME_ID", "DAY", "PLAYER_NAME", "STAT", "line", "PROJ", "ACTUAL", "MODEL_OVER", "fair_over", "WENT_OVER"]
+    ]
 
 
 def market_summary(graded):
@@ -761,28 +763,51 @@ def props_record(graded, by=None):
     """
     How often our side of the line was right: over when our chance beats the books' chance, under when it's lower.
     One row for everything, or one per gap size (by="gap", percentage points) or stat (by="stat").
+    Expected = the average chance we gave our side, so an honest model has Hit rate close to Expected.
     """
-    columns = ["Props", "Right", "Hit rate"]
+    columns = ["Props", "Right", "Hit rate", "Expected"]
     if graded is None or graded.empty:
         return pd.DataFrame(columns=columns)
-    g = graded[graded["MODEL_OVER"] != graded["fair_over"]].copy()
-    g["Right"] = ((g["MODEL_OVER"] > g["fair_over"]) == (g["WENT_OVER"] == 1)).astype(int)
+    gap = graded["MODEL_OVER"] - graded["fair_over"]
+    g = pd.DataFrame(
+        {
+            "Right": ((gap > 0) == (graded["WENT_OVER"] == 1)).astype(int),
+            "Chance": np.where(gap > 0, graded["MODEL_OVER"], 1 - graded["MODEL_OVER"]),
+            "Group": "All",
+        }
+    )
     if by == "gap":
-        g["Gap"] = (g["MODEL_OVER"] - g["fair_over"]).abs()
-        labels = ["Under 5", "5 to 10", "10 to 15", "15 to 20", "20 or more"]
-        g["Group"] = pd.cut(g["Gap"], [0, 0.05, 0.10, 0.15, 0.20, 1], labels=labels, right=False, include_lowest=True)
+        labels = ["Under 5", "5 to 10", "10 to 20", "20 to 30", "30 or more"]
+        g["Group"] = pd.cut(gap.abs(), [0, 0.05, 0.10, 0.20, 0.30, 1.01], labels=labels, right=False)
     elif by == "stat":
-        g["Group"] = g["STAT"].map({s: name.capitalize() for s, name in STATS.items()})
-    elif by is not None:
-        return pd.DataFrame(columns=columns)
-    if by is None:
-        return (
-            pd.DataFrame({"Props": [len(g)], "Right": [int(g["Right"].sum())], "Hit rate": [g["Right"].mean()]})
-            if len(g)
-            else pd.DataFrame(columns=columns)
+        g["Group"] = graded["STAT"].map({s: name.capitalize() for s, name in STATS.items()})
+    return (
+        g[gap != 0]
+        .groupby("Group", observed=True)
+        .agg(
+            **{"Props": ("Right", "size"), "Right": ("Right", "sum"), "Hit rate": ("Right", "mean")},
+            Expected=("Chance", "mean"),
         )
-    result = g.groupby("Group", observed=True)["Right"].agg([("Props", "size"), ("Right", "sum"), ("Hit rate", "mean")])
-    return result[columns]
+    )
+
+
+def gap_trust(graded, tries=4000):
+    """
+    How much of our gap to the books to believe: 0 = go with the books, 1 = our chance is right as it stands.
+    The best fit of (what happened - books' chance) = trust x gap, over every graded prop. The range (95%) redraws whole
+    games, not props: props from one game hit and miss together, so counting them one by one would look too sure (#178).
+    Display only, no projection uses it. None until there are 20 games.
+    """
+    if graded is None or graded.empty or graded["GAME_ID"].nunique() < 20:
+        return None
+    gap = graded["MODEL_OVER"] - graded["fair_over"]
+    parts = pd.DataFrame({"top": (graded["WENT_OVER"] - graded["fair_over"]) * gap, "bottom": gap**2})
+    games = parts.groupby(graded["GAME_ID"]).sum().to_numpy()
+    if games[:, 1].sum() == 0:
+        return None
+    draws = np.random.default_rng(0).multinomial(len(games), np.full(len(games), 1 / len(games)), size=tries) @ games
+    low, high = np.percentile(draws[:, 0] / draws[:, 1], [2.5, 97.5])
+    return {"trust": games[:, 0].sum() / games[:, 1].sum(), "low": low, "high": high, "games": len(games)}
 
 
 if __name__ == "__main__":

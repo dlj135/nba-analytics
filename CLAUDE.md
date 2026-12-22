@@ -210,7 +210,8 @@ servers, so collection runs from a home or work machine, never a cloud host.
   defenders a scorer draws don't change his points or threes, even in hindsight (#130).
 - **Collecting live:** every `update.py` run saves game picks, props projections, sportsbook lines, the season outlook,
   tracking (published the next day) and who guarded whom (2+ days later, #119). The app grades the picks, with separate live records for game picks and props (#176). First 3 nights of props: 48% right on 574, and
-  bigger gaps to the books weren't right more often, so there is no "strong pick" cutoff yet. Fine-tuning waits
+  bigger gaps to the books weren't right more often, so there is no "strong pick" cutoff yet. How far to trust a gap is one number on the Track record page (#178): -0.18, range
+  -0.69 to 0.32, so no sign yet that our gaps add to the books' number. Display only. Fine-tuning waits
   for ~200+ graded games; read the market scoreboard after a few weeks.
 - **Next up (owner picks; details in the issues):** the two fixes left from the miss review (#164, #165), then the tracking ideas (`topic: tracking`). In progress: what's being abused
   (#125: measured; no help in props, #130; next, a team's exposure in picks) and zone vs. man (#126: switching found, zone needs a check); #138 collects what rebounding, threes, hustle and
