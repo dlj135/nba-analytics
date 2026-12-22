@@ -2181,14 +2181,40 @@ if PAGE == "record":
             st.markdown("#### Hit rate by gap and by stat")
             for col_, by_, name_ in zip(st.columns(2), ("gap", "stat"), ("Gap (points)", "Stat"), strict=True):
                 col_.dataframe(
-                    projections.props_record(PR["graded"], by_).rename_axis(name_).style.format({"Hit rate": "{:.0%}"}),
+                    projections.props_record(PR["graded"], by_)
+                    .rename_axis(name_)
+                    .style.format({"Hit rate": "{:.0%}", "Expected": "{:.0%}"}),
                     width="stretch",
                 )
             st.caption(
                 "Gap = our chance of the over minus the books' chance, in percentage points. Plus means we take the "
-                "over, minus the under. No gap size counts as a strong pick until its hit rate stays above "
-                f"{projections.BREAK_EVEN:.1%} over a few hundred props."
+                "over, minus the under. Expected = the average chance we gave our side: a hit rate well under it means we "
+                f"were too sure. Break-even is {projections.BREAK_EVEN:.1%}, and it takes about 900 props in one gap "
+                "range to tell a true 57% from that, so no gap size counts as a strong pick yet."
             )
+            trust_ = projections.gap_trust(PR["graded"])
+            st.markdown("#### How much to trust a gap")
+            if trust_ is None:
+                st.caption("Fills in after 20 games with graded props.")
+            else:
+                if trust_["low"] > 0:
+                    says_ = "Our gaps do add something to the books' number."
+                elif trust_["high"] < 0:
+                    says_ = "Our gaps have pointed the wrong way so far."
+                else:
+                    says_ = "No evidence yet that our gaps add anything to the books' number."
+                if trust_["high"] < 1:
+                    says_ += " Taking them at face value is too much."
+                if PR["graded"]["DAY"].nunique() < 14:
+                    says_ += " Still early: expect this to move a lot."
+                st.markdown(
+                    f"**Trust: {trust_['trust']:.2f}** (plausible range {trust_['low']:.2f} to {trust_['high']:.2f}, from "
+                    f"{trust_['games']} games). {says_}"
+                )
+                st.caption(
+                    "0 = ignore our gap and go with the books. 1 = believe it fully. At 0.30, a 20-point gap would count as 6. "
+                    "Learned from every graded prop at once. For information only: it doesn't change any projection."
+                )
 
     st.markdown("## Did the last change help?")
     table_, made_ = versions.load()

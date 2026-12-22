@@ -76,3 +76,5 @@ paths:
   +1.1-1.5 in both halves, mostly losing teams' bench (#165). Opponent paint touches allowed correlate with the team's points,
   assists and threes misses in both halves (0.06-0.12, #166). Picks: no month pattern holds (October home teams beat the
   pick in both halves, but only 156 games).
+- **Gap to the books (#178):** don't train on hit rates per gap range (too few props at the top). `gap_trust` fits one number on all
+  graded props, by game. Before any projection uses it, test it on later nights than it learned from.

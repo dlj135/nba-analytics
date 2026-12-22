@@ -5,6 +5,25 @@ Newest at the top.
 
 ---
 
+## 2026-12-21: How much to trust a gap to the books
+
+**Question (#178):** should the model learn from the hit rate of each gap range (10 to 20 points, 20 to 30)?
+
+**Answer: track the ranges, but don't train on them.** The top ranges are nearly empty (15 props at 20+), so a model would learn luck.
+Built one "trust" number instead (`projections.gap_trust`): 0 = go with the books, 1 = believe our gap fully. It learns from every
+graded prop at once, and its range redraws whole games because props from one game hit and miss together.
+
+**First look, 3 nights, 574 props:** trust -0.18, plausible range -0.69 to 0.32. No evidence yet that our gaps add anything to the
+books' number, and full trust looks too high. At 10 to 20 points we expected 63% right and got 43% (115 props). The nights disagree:
+bigger gaps helped on the first two and hurt on the third.
+
+**Checked:** on made-up props where the true trust was 0, 0.3 and 1, it found 0.00, 0.30 and 1.00.
+
+**How long it takes:** about 900 props in one range to tell a true 57% from break-even, 2,900 for a true 55%. The 20 to 30 range
+gets about 4 a night. Display only: no projection uses it until it holds up on nights it hasn't seen.
+
+---
+
 ## 2026-12-21: Separate live records for game picks and props
 
 **Why (#176):** the live record on Track record (12 of 14) is game picks only, and it didn't say so. Props had no plain hit rate.
