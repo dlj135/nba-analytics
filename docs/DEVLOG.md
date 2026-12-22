@@ -5,6 +5,30 @@ Newest at the top.
 
 ---
 
+## 2026-12-21: Separate live records for game picks and props
+
+**Why (#176):** the live record on Track record (12 of 14) is game picks only, and it didn't say so. Props had no plain hit rate.
+
+**Built:** two scorecards at the top of Track record, "which team wins" and "over or under", plus props hit rates by gap size
+and by stat (`projections.props_record`). The pick is the side our chance favors more than the books' chance does.
+
+**First look, 3 nights:** 278 of 574 props right (48%; break-even at -110 is 52.4%). Counted again without the app's grading code:
+same numbers, and no projection was saved after tip-off.
+
+| Gap | Props | Right |
+|---|---|---|
+| Under 5 points | 267 | 48% |
+| 5 to 10 | 177 | 53% |
+| 10 to 15 | 83 | 43% |
+| 15 to 20 | 32 | 41% |
+| 20 or more | 15 | 53% |
+
+**No "strong pick" cutoff yet:** bigger gaps haven't been right more often, and three nights can't settle it either way.
+
+**Fixed:** a result exactly on the line counted as an under. Those 6 pushes are now left out.
+
+---
+
 ## 2026-12-20: Opponents that allow paint touches: real for teams, too small for one player
 
 **Question (#166):** the miss review found that teams facing a defense that allows paint touches beat their props
