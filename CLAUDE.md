@@ -99,6 +99,8 @@ Read the issue you're working on, then only the code it touches. Never read [doc
   acting on them. Never loosen either lock, use an API key, or paste `data/` contents or salaries into a message.
 - Secrets (the Odds API and CollegeBasketballData keys) live in `.env`, which `.gitignore` covers. Never paste a key into code or docs.
 - The phone copy runs from this same folder, so whatever branch is checked out is what the phone shows.
+- Betting guidance on props and games is allowed. Always label it a model estimate, show the live record against
+  break-even beside it, and never promise profit. No "strong pick" or "best bet" label until the live record supports it.
 - Cards are HTML (`st.html` + `ui.py`). Anything from data goes through `ui.esc`.
 - A finished season has no games left: check `games_left(schedule)` before anything about upcoming games, and test past seasons too.
 

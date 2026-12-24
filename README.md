@@ -27,7 +27,7 @@ a **team picker** at the top and take on that team's color. The **season** is in
 | 🔮 Predictions | Upcoming games: who wins, win chance, projected score, spread, who's out, why, the model's track record, and a **season outlook** (projected records, playoff and play-in odds from 10,000 simulated seasons) |
 | 🏆 Playoff race | Projected records and playoff, play-in and 1-seed odds for every team, from 10,000 simulated seasons |
 | ✅ Track record | Where the app grades itself: game picks and props, tested on past games and live, with plain-English explanations |
-| 🎲 Props | Projected points, rebounds, assists and threes for upcoming games, adjusted for injuries, opponent and pace. Check any line (chance of the over, hit rates), compare to sportsbook lines, read the official injury report. Analysis, not betting advice |
+| 🎲 Props | Projected points, rebounds, assists and threes for upcoming games, adjusted for injuries, opponent and pace. Check any line (chance of the over, hit rates), compare to sportsbook lines, read the official injury report. Model estimates, not guarantees |
 | 📊 Overview | Record, home/road, offensive/defensive/net rating, the Four Factors with league ranks, a luck check, form, who drives it |
 | 🏀 Game | Any game's **win probability** or lead over all 48 minutes, an auto-written **recap** (scorers, biggest run, comebacks, stat of the night), the **box score**, both teams' shot charts, lineup +/- |
 | 🎯 Shot Chart | Every shot, filterable by player, quarter, 2s/3s, home/road, dates. Hover for details. Zone breakdown vs. the league |
@@ -196,8 +196,10 @@ needed. NBA.com can be slow or flaky, so if a pull times out, just run it again.
 Injuries come from the league's official injury report (a public PDF, one per run).
 Sportsbook lines are optional, from The Odds API's free plan.
 
-Props and predictions are for analysis and fun, not betting advice. Every model
-in the app shows its track record, and sportsbooks are hard to beat.
+Props and predictions are model estimates, not guarantees. You can lose money.
+Only bet what you can afford to lose, and only where it's legal for you. Need
+help? Call 1-800-GAMBLER (US). Every model in the app shows its track record,
+and sportsbooks are hard to beat.
 
 A note on what public data can and can't do: shot locations, play-by-play,
 play types and matchups are all public. Full player positioning and spacing

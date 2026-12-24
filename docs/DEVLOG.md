@@ -5,6 +5,11 @@ Newest at the top.
 
 ---
 
+## 2026-12-24: Betting guidance is allowed (#182)
+
+New rule: the app may guide bets on props and games, always labelled a model estimate (conditions in CLAUDE.md).
+The old disclaimers are replaced by one warning, `ui.WARNING`. Wording only: no features or models changed.
+
 ## 2026-12-24: A shorter CLAUDE.md (#180)
 
 Read every session, so it now holds only how we work (263 lines to 116). Vision, scope, current state and audiences are in

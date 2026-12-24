@@ -26,7 +26,8 @@ Credit budget (free plan = 500 credits/month, resets on the 1st):
   shown in the app's sidebar). update.py also skips lines if
   they were pulled in the last 3 hours, so the app's refresh button can't burn credits.
 
-Odds are stored, never shown as advice. This is analysis, not betting advice.
+Odds are stored as the books post them. Anything the app says about betting is a model
+estimate, not a guarantee.
 """
 
 import os
