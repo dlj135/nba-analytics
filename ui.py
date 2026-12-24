@@ -14,6 +14,12 @@ from matplotlib.colors import LinearSegmentedColormap
 CARD, LINE, TRACK = "#171d24", "#222a33", "#2b343e"
 BLUE, GOLD, MUTED = "#6cb4ee", "#e0b36a", "#6b7785"
 
+# Shown wherever the app gives a pick or a projection. Change it here only.
+WARNING = (
+    "Model estimates, not guarantees. You can lose money. Only bet what you can afford to lose, "
+    "and only where it's legal for you. Need help? Call 1-800-GAMBLER (US)."
+)
+
 # ---------- table colors ----------
 # Made for the dark theme: "average" is the card color, so only numbers that stand out light up.
 # (The stock matplotlib maps fade to bright yellow or white in the middle, which glares.)

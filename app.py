@@ -1498,8 +1498,8 @@ if PAGE == "pred":
     P = load_predictions(season)
     st.markdown("### Who wins next")
     st.caption(
-        "The model's pick for every upcoming game, how sure it is, and why. For fun and analysis, not betting "
-        "advice. How often it's right is further down."
+        "The model's pick for every upcoming game, how sure it is, and why. How often it's right is further down. "
+        + ui.WARNING
     )
 
     s_ = P["summary"]
@@ -1649,9 +1649,9 @@ if PAGE == "pred":
 if PAGE == "props":
     st.markdown("### Player props")
     st.caption(
-        "Projected stat lines for upcoming games, for analysis and fun. **Not betting advice.** "
+        "Projected stat lines for upcoming games. "
         "Sportsbooks know about injuries, lineups and sharp money before this does, and they keep a cut "
-        "on every bet: beating them long-term is rare."
+        "on every bet: beating them long-term is rare. " + ui.WARNING
     )
     PR = load_props(season)
     if PR is None:
@@ -1738,7 +1738,7 @@ if PAGE == "props":
                 verdict_ = f"{ms_['props']:,} props graded. {ahead_} more accurate so far.{few_}"
             rec_.html(
                 f"<div class='nl-card nl-tint' style='--accent:{BLUE}'><b>Track record vs. the books</b><br>{verdict_}"
-                " Analysis, not betting advice.</div>"
+                f"<br>{ui.WARNING}</div>"
             )
             c_ = cmp_[cmp_["STAT"] == stat_].sort_values("EDGE", key=abs, ascending=False) if len(cmp_) else cmp_
             if len(PR["lines"]) == 0:
@@ -2416,7 +2416,7 @@ if PAGE == "home":
                 for _, r in slate.iterrows()
             )
         )
-        st.caption("Blue = home team's chance. Model picks, for analysis and fun, not betting advice.")
+        st.caption("Blue = home team's chance. " + ui.WARNING)
 
     if ag_.empty:
         st.info("No games yet. Run `python update.py`.")

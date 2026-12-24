@@ -21,7 +21,7 @@ Run it:   python projections.py
           land, compared with simply using the season average, and whether "60% chance
           of the over" actually happens about 60% of the time.
 
-Analysis, not betting advice. Books have injury news, lineups and sharp money that
+Model estimates, not guarantees. Books have injury news, lineups and sharp money that
 this doesn't.
 """
 

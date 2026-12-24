@@ -89,6 +89,8 @@ The order of work is under "Next up" in [Current state](#current-state).
 ## Audiences (who it's for)
 
 Fans (stories, recaps), analysts (efficiency, lineups, honest samples), coaches (scouting),
-fantasy and prediction players (who wins, by how much, how often the model is right).
-Predictions and props are framed as analysis and fun, never betting advice, and always show their
-track record (props: vs. the market too).
+fantasy and prediction players (who wins, by how much, how often the model is right), prop bettors (where our
+numbers differ from the books' lines, and how that has gone).
+Betting guidance on props and games is allowed. It's always labelled a model estimate, with the live record against
+break-even beside it, never promises profit, and uses no "strong pick" or "best bet" label until that record supports
+it. Predictions and props always show their track record (props: vs. the market too).
