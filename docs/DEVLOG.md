@@ -5,6 +5,12 @@ Newest at the top.
 
 ---
 
+## 2026-12-24: A shorter CLAUDE.md (#180)
+
+Read every session, so it now holds only how we work (263 lines to 116). Vision, scope, current state and audiences are in
+[PROJECT.md](PROJECT.md), the file table in [ARCHITECTURE.md](ARCHITECTURE.md). New: Claude codes by default, `gh` is run directly
+(the `github-check` helper is gone), one job per session.
+
 ## 2026-12-21: How much to trust a gap to the books
 
 **Question (#178):** should the model learn from the hit rate of each gap range (10 to 20 points, 20 to 30)?
