@@ -54,7 +54,9 @@ Player pages have a one-image **player card**, the Scouting tab exports a full r
 
 ## Project docs
 
-- **[CLAUDE.md](CLAUDE.md):** the project brief: vision, scope, principles, architecture, current state. Start here. Rules for each area are in `.claude/rules/`.
+- **[CLAUDE.md](CLAUDE.md):** how we work: principles, rules, where it runs. Rules for each area are in `.claude/rules/`.
+- **[docs/PROJECT.md](docs/PROJECT.md):** vision, scope, current state and audiences
+- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md):** what each file does, and the data sources
 - **[GitHub issues](https://github.com/dlj135/nba-analytics/issues):** what's next and where it's headed, sorted by label
 - **[docs/DEVLOG.md](docs/DEVLOG.md):** session-by-session notes: what got built, what got found, what went wrong
 - **[docs/DATA.md](docs/DATA.md):** every table in the database, what's in it, and how it gets updated
